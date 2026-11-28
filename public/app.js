@@ -563,7 +563,7 @@ const scanWorkerBridge = /* @__PURE__ */ (() => {
             delete pending[id];
             reject(new Error("Worker timeout"));
           }
-        }, 12e3);
+        }, 5e3);
         pending[id] = {
           resolve: function(v) {
             clearTimeout(timer);
@@ -2293,18 +2293,70 @@ function initPdfScanner() {
     return corners[0].x <= eps && corners[0].y <= eps && corners[1].x >= 1 - eps && corners[1].y <= eps && corners[2].x >= 1 - eps && corners[2].y >= 1 - eps && corners[3].x <= eps && corners[3].y >= 1 - eps;
   }
   function loadImageFromFile(file) {
+    function loadViaDataUrl(f) {
+      return new Promise((resolve, reject) => {
+        try {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = (err) => reject(err);
+            img.src = reader.result;
+          };
+          reader.onerror = (err) => reject(err);
+          reader.readAsDataURL(f);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
+      let url = "";
+      try {
+        url = URL.createObjectURL(file);
+      } catch (e) {
+        loadViaDataUrl(file).then(resolve, reject);
+        return;
+      }
       const img = new Image();
       img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+          resolve(img);
+        } else {
+          loadViaDataUrl(file).then(resolve, reject);
+        }
       };
-      img.onerror = (err) => {
-        URL.revokeObjectURL(url);
-        reject(err);
+      img.onerror = () => {
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        loadViaDataUrl(file).then(resolve, reject);
       };
       img.src = url;
+    });
+  }
+  function normalizeScanImageMemory(img) {
+    const natW = img.naturalWidth || img.width || 0;
+    const natH = img.naturalHeight || img.height || 0;
+    const caps = window.OneoraCapabilities;
+    const maxEdge = (caps && caps.isLowRam) ? 2400 : 3200;
+    if (natW <= maxEdge && natH <= maxEdge) {
+      return Promise.resolve(img);
+    }
+    const ratio = maxEdge / Math.max(natW, natH);
+    const w = Math.max(64, Math.round(natW * ratio));
+    const h = Math.max(64, Math.round(natH * ratio));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    return new Promise((resolve) => {
+      const safeImg = new Image();
+      safeImg.onload = () => resolve(safeImg);
+      safeImg.onerror = () => resolve(img);
+      safeImg.src = c.toDataURL("image/jpeg", 0.94);
     });
   }
   function rotateCanvas90(srcCanvas, times = 1) {
@@ -2927,26 +2979,47 @@ function initPdfScanner() {
     }
     const caps = window.OneoraCapabilities;
     if (!caps || !caps.getUserMedia) {
-      utils.showToast("Using System Camera", "Live viewfinder is unavailable on this browser; opening device camera instead.", "info");
+      utils.showToast("Using System Camera", "Live viewfinder is unavailable on this device; opening system camera instead.", "info");
       cameraInput.click();
       return;
     }
-    const res = await caps.requestCamera({
-      video: {
-        facingMode: { ideal: "environment" },
-        width: { ideal: 4096 },
-        height: { ideal: 3072 }
-      },
-      audio: false
-    });
-    if (!res.ok) {
-      utils.showToast("Camera Permission", res.message || "Camera access denied. Use System Camera or Import Photos.", "warning");
-      return;
+    try {
+      const res = await caps.requestCamera({
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 2560 },
+          height: { ideal: 1920 }
+        },
+        audio: false
+      });
+      if (!res || !res.ok || !res.stream) {
+        const isDenied = res && (res.code === "NotAllowedError" || res.code === "PermissionDeniedError");
+        if (isDenied) {
+          utils.showToast("Camera Permission", (res && res.message) || "Camera permission denied. Use System Camera or Import Photos.", "warning");
+        } else {
+          utils.showToast("Opening System Camera", "Switching to your phone's native camera for best reliability.", "info");
+          cameraInput.click();
+        }
+        return;
+      }
+      liveStream = res.stream;
+      liveCamVideo.muted = true;
+      liveCamVideo.setAttribute("playsinline", "true");
+      liveCamVideo.setAttribute("autoplay", "true");
+      liveCamVideo.srcObject = liveStream;
+      liveCamModal.classList.remove("hidden");
+      liveCamModal.classList.add("flex");
+      try {
+        await liveCamVideo.play();
+      } catch (playErr) {
+        console.warn("Live camera play warning:", playErr);
+      }
+    } catch (err) {
+      console.warn("Live camera failed, falling back to system camera:", err);
+      stopLiveCamera();
+      utils.showToast("Opening System Camera", "Switching to your phone's native camera.", "info");
+      cameraInput.click();
     }
-    liveStream = res.stream;
-    liveCamVideo.srcObject = liveStream;
-    liveCamModal.classList.remove("hidden");
-    liveCamModal.classList.add("flex");
   }
   if (liveCamBtn) liveCamBtn.addEventListener("click", () => {
     retakeTargetIndex = null;
@@ -2961,18 +3034,49 @@ function initPdfScanner() {
   }
   if (liveCamCaptureBtn && liveCamVideo) {
     liveCamCaptureBtn.addEventListener("click", () => {
-      if (!liveCamVideo.videoWidth || !liveCamVideo.videoHeight) return;
+      if (!liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
+        utils.showToast("Camera Starting", "Wait a second for the camera preview to appear, or tap System Camera.", "info");
+        return;
+      }
       const capCanvas = document.createElement("canvas");
       capCanvas.width = liveCamVideo.videoWidth;
       capCanvas.height = liveCamVideo.videoHeight;
       const cctx = capCanvas.getContext("2d");
       cctx.drawImage(liveCamVideo, 0, 0, capCanvas.width, capCanvas.height);
       stopLiveCamera();
-      capCanvas.toBlob(async (blob) => {
+      const deliverBlob = async (blob) => {
         if (!blob) return;
-        const f = new File([blob], "scan_" + Date.now() + ".jpg", { type: "image/jpeg" });
-        await handleIncomingScanFiles([f]);
-      }, "image/jpeg", 0.96);
+        let f;
+        try {
+          f = new File([blob], "scan_" + Date.now() + ".jpg", { type: "image/jpeg" });
+        } catch (e) {
+          blob.name = "scan_" + Date.now() + ".jpg";
+          f = blob;
+        }
+        await handleIncomingScanFiles([f], true);
+      };
+      if (typeof capCanvas.toBlob === "function") {
+        capCanvas.toBlob(async (blob) => {
+          if (blob) {
+            await deliverBlob(blob);
+          } else {
+            try {
+              const dataUrl = capCanvas.toDataURL("image/jpeg", 0.94);
+              const resp = await fetch(dataUrl);
+              await deliverBlob(await resp.blob());
+            } catch (e) {
+              utils.showToast("Capture Failed", "Please try System Camera instead.", "error");
+            }
+          }
+        }, "image/jpeg", 0.95);
+      } else {
+        try {
+          const dataUrl = capCanvas.toDataURL("image/jpeg", 0.94);
+          fetch(dataUrl).then((r) => r.blob()).then(deliverBlob);
+        } catch (e) {
+          utils.showToast("Capture Failed", "Please try System Camera instead.", "error");
+        }
+      }
     });
   }
   if (emptyCameraBtn) emptyCameraBtn.addEventListener("click", () => {
@@ -2991,23 +3095,50 @@ function initPdfScanner() {
     retakeTargetIndex = null;
     galleryInput.click();
   });
-  async function handleIncomingScanFiles(fileList) {
-    const filesArr = Array.from(fileList || []).filter((f) => f && f.type && f.type.indexOf("image/") === 0);
-    if (filesArr.length === 0) return;
+  function isLikelyScanImageFile(f, fromCamera) {
+    if (!f) return false;
+    if (typeof f.size === "number" && f.size === 0) return false;
+    const t = String(f.type || "").toLowerCase();
+    if (t.indexOf("image/") === 0) return true;
+    const name = String(f.name || "").toLowerCase();
+    if (/\.(jpe?g|png|webp|bmp|gif|heic|heif)$/.test(name)) return true;
+    // Android FileProvider camera photos often arrive with empty MIME or application/octet-stream
+    if (fromCamera && (!t || t === "application/octet-stream")) return true;
+    if (!t || t === "application/octet-stream") return true;
+    return false;
+  }
+  async function handleIncomingScanFiles(fileList, fromCamera) {
+    const rawFiles = Array.from(fileList || []);
+    if (rawFiles.length === 0) return;
+    const filesArr = rawFiles.filter((f) => isLikelyScanImageFile(f, Boolean(fromCamera)));
+    if (filesArr.length === 0) {
+      utils.showToast("Unsupported Photo", "Selected file was empty or not an image. Please try again.", "warning");
+      return;
+    }
     utils.showLoader(`Detecting Document Edges (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})...`, "text-cyan-400");
     await new Promise((r) => setTimeout(r, 20));
+    let importedCount = 0;
     try {
       const defaultMode = scanSettings.autoMagic || "original";
       for (const file of filesArr) {
-        const originalBytes = await file.arrayBuffer();
-        const img = await loadImageFromFile(file);
+        let originalBytes = new Uint8Array(0);
+        try {
+          if (typeof file.arrayBuffer === "function") {
+            originalBytes = new Uint8Array(await file.arrayBuffer());
+          }
+        } catch (bufErr) {
+          originalBytes = new Uint8Array(0);
+        }
+        const rawImg = await loadImageFromFile(file);
+        const img = await normalizeScanImageMemory(rawImg);
         const det = await cvUtils.detectDocumentCornersAsync(img);
         const corners = det.corners;
+        const guessedMime = (file.type && file.type.indexOf("image/") === 0) ? file.type : "image/jpeg";
         const newPage = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           originalImg: img,
-          originalBytes: new Uint8Array(originalBytes),
-          originalMime: file.type || "image/jpeg",
+          originalBytes: originalBytes.length > 0 && img === rawImg ? originalBytes : new Uint8Array(0),
+          originalMime: guessedMime,
           corners,
           autoCorners: corners.map((c) => ({ x: c.x, y: c.y })),
           isFullPage: isCornersFullPage(corners),
@@ -3030,26 +3161,29 @@ function initPdfScanner() {
           pages.push(newPage);
           activeIndex = pages.length - 1;
         }
+        importedCount += 1;
       }
-      setStageMode("preview");
-      renderStudioUI();
-      utils.showToast("Scan Ready", `Captured ${filesArr.length} page${filesArr.length > 1 ? "s" : ""} in Original Colours. Tap Crop or Filters anytime.`);
+      if (importedCount > 0) {
+        setStageMode("preview");
+        renderStudioUI();
+        utils.showToast("Scan Ready", `Captured ${importedCount} page${importedCount > 1 ? "s" : ""} in Original Colours. Tap Crop or Filters anytime.`);
+      }
     } catch (err) {
       console.error("Scan ingest error:", err);
-      utils.showToast("Scan Error", "Could not read image. Please try again.", "error");
+      utils.showToast("Scan Error", "Could not read photo from camera. Try Import Photos or lower camera resolution.", "error");
     } finally {
       retakeTargetIndex = null;
       utils.hideLoader();
     }
   }
   cameraInput.addEventListener("change", (e) => {
-    const fl = e.target.files;
-    handleIncomingScanFiles(fl);
+    const fl = e.target.files ? Array.from(e.target.files) : [];
+    handleIncomingScanFiles(fl, true);
     cameraInput.value = "";
   });
   galleryInput.addEventListener("change", (e) => {
-    const fl = e.target.files;
-    handleIncomingScanFiles(fl);
+    const fl = e.target.files ? Array.from(e.target.files) : [];
+    handleIncomingScanFiles(fl, false);
     galleryInput.value = "";
   });
   savePdfBtn.addEventListener("click", async () => {

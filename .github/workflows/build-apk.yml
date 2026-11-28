@@ -97,6 +97,8 @@ jobs:
           node-version: '22'
 
       - name: Build ONEORA Web Bundle & Offline Libraries
+        env:
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -104,6 +106,7 @@ jobs:
           mkdir -p android/app/src/main/assets/www
           cp -r dist/* android/app/src/main/assets/www/
           rm -rf android/app/src/main/assets/www/assets/aistudio
+          test -f android/app/src/main/assets/www/ota-manifest.json
           ls -lh android/app/src/main/assets/www
           ls -lh android/app/src/main/assets/www/vendor
 

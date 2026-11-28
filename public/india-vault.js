@@ -2377,7 +2377,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
         if (window.caches) {
           const names = await caches.keys();
-          await Promise.all(names.filter((n) => n.startsWith("pdf-bondhu-shell")).map((n) => caches.delete(n)));
+          await Promise.all(
+            names
+              .filter((n) => n.startsWith("oneora-shell") || n.startsWith("pdf-bondhu-shell"))
+              .map((n) => caches.delete(n))
+          );
         }
       } catch (e) {
       }

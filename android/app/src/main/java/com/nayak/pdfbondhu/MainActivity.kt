@@ -4,10 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.ConnectivityManager
@@ -74,8 +76,11 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingChooserParams: WebChromeClient.FileChooserParams? = null
     private var cameraPhotoUri: Uri? = null
+    private var cameraPhotoFilePath: String? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var hasLoadedOnce = false
+    private var isFileChooserActive = false
+    private val appLaunchMs = System.currentTimeMillis()
     private var lastBackPressedMs = 0L
     private var lastOtaCheckMs = 0L
     private var otaUpdatePendingApply = false
@@ -91,12 +96,27 @@ class MainActivity : AppCompatActivity() {
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isFileChooserActive = false
             val callback = filePathCallback
             filePathCallback = null
-            if (callback == null) return@registerForActivityResult
+
+            val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            if (cameraPhotoUri == null) {
+                camPrefs.getString("pending_uri", null)?.let { saved ->
+                    cameraPhotoUri = runCatching { Uri.parse(saved) }.getOrNull()
+                }
+            }
+            if (cameraPhotoFilePath == null) {
+                cameraPhotoFilePath = camPrefs.getString("pending_path", null)
+            }
+
+            if (callback == null) {
+                clearPendingCameraState()
+                return@registerForActivityResult
+            }
 
             if (result.resultCode != Activity.RESULT_OK) {
-                cameraPhotoUri = null
+                clearPendingCameraState()
                 callback.onReceiveValue(null)
                 return@registerForActivityResult
             }
@@ -111,14 +131,61 @@ class MainActivity : AppCompatActivity() {
                 }
             } else if (data?.data != null) {
                 uris.add(data.data!!)
-            } else if (cameraPhotoUri != null) {
-                uris.add(cameraPhotoUri!!)
             }
 
-            cameraPhotoUri = null
+            if (uris.isEmpty()) {
+                val pendingUri = cameraPhotoUri
+                val pendingPath = cameraPhotoFilePath
+                val photoFile = pendingPath?.let { File(it) }
+
+                if (pendingUri != null && photoFile != null && photoFile.exists() && photoFile.length() > 0L) {
+                    uris.add(pendingUri)
+                } else {
+                    // Fallback for OEM cameras that ignore EXTRA_OUTPUT and return a Bitmap in extras["data"]
+                    val thumbBitmap: Bitmap? = runCatching {
+                        @Suppress("DEPRECATION")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            data?.extras?.getParcelable("data", Bitmap::class.java)
+                        } else {
+                            data?.extras?.get("data") as? Bitmap
+                        }
+                    }.getOrNull()
+
+                    if (thumbBitmap != null) {
+                        val targetPair = if (pendingUri != null && photoFile != null) {
+                            Pair(pendingUri, photoFile)
+                        } else {
+                            createCameraImageFileAndUri()
+                        }
+                        if (targetPair != null) {
+                            runCatching {
+                                targetPair.second.parentFile?.mkdirs()
+                                FileOutputStream(targetPair.second).use { fos ->
+                                    thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+                                    fos.flush()
+                                }
+                                if (targetPair.second.exists() && targetPair.second.length() > 0L) {
+                                    uris.add(targetPair.first)
+                                }
+                            }
+                        }
+                    } else if (pendingUri != null) {
+                        // Some OEMs write to the ContentProvider URI directly without updating cached File length
+                        val hasBytes = runCatching {
+                            contentResolver.openInputStream(pendingUri)?.use { it.read() != -1 } ?: false
+                        }.getOrDefault(false)
+                        if (hasBytes) {
+                            uris.add(pendingUri)
+                        }
+                    }
+                }
+            }
+
+            clearPendingCameraState()
             if (uris.isNotEmpty()) {
                 callback.onReceiveValue(uris.toTypedArray())
             } else {
+                Toast.makeText(this, "Could not read camera photo. Try Import Photos.", Toast.LENGTH_SHORT).show()
                 callback.onReceiveValue(null)
             }
         }
@@ -139,7 +206,41 @@ class MainActivity : AppCompatActivity() {
             val params = pendingChooserParams
             if (params != null && filePathCallback != null) {
                 pendingChooserParams = null
+                if (!granted && params.isCaptureEnabled) {
+                    Toast.makeText(
+                        this,
+                        "Camera permission denied. Opening gallery picker instead.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
                 launchFileAndCameraChooser(params, allowCamera = granted)
+            }
+        }
+
+    private val webMediaPermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val webReq = pendingWebPermissionRequest ?: return@registerForActivityResult
+            pendingWebPermissionRequest = null
+            val grantedResources = mutableListOf<String>()
+            for (res in webReq.resources) {
+                when (res) {
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> {
+                        if (results[Manifest.permission.CAMERA] == true || hasCameraPermission()) {
+                            grantedResources.add(res)
+                        }
+                    }
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
+                        if (results[Manifest.permission.RECORD_AUDIO] == true || hasAudioPermission()) {
+                            grantedResources.add(res)
+                        }
+                    }
+                    else -> grantedResources.add(res)
+                }
+            }
+            if (grantedResources.isNotEmpty()) {
+                webReq.grant(grantedResources.toTypedArray())
+            } else {
+                webReq.deny()
             }
         }
 
@@ -175,12 +276,35 @@ class MainActivity : AppCompatActivity() {
         val otaPrefs = getSharedPreferences("pdf_bondhu_ota", Context.MODE_PRIVATE)
         if (otaPrefs.getInt("bundled_version_code", -1) != BuildConfig.VERSION_CODE) {
             runCatching {
-                otaDir.listFiles()?.forEach { it.delete() }
+                otaDir.deleteRecursively()
+                otaDir.mkdirs()
             }
             otaPrefs.edit()
                 .remove("ota_hash")
+                .remove("ota_build_hash")
+                .remove("ota_version")
                 .putInt("bundled_version_code", BuildConfig.VERSION_CODE)
                 .apply()
+        }
+
+        // Clean stale temporary camera captures older than 2 hours (never wipe fresh active captures)
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 2 * 60 * 60 * 1000L
+            File(cacheDir, "captures").listFiles()?.forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) f.delete()
+            }
+            externalCacheDir?.let { extCache ->
+                File(extCache, "captures").listFiles()?.forEach { f ->
+                    if (f.isFile && f.lastModified() < cutoff) f.delete()
+                }
+            }
+        }
+
+        savedInstanceState?.let { st ->
+            st.getString("cameraPhotoUri")?.let { s ->
+                cameraPhotoUri = runCatching { Uri.parse(s) }.getOrNull()
+            }
+            cameraPhotoFilePath = st.getString("cameraPhotoFilePath")
         }
 
         configureWebView()
@@ -189,6 +313,12 @@ class MainActivity : AppCompatActivity() {
         handleIncomingDocumentIntent(intent)
         loadAppUrl()
         checkForOtaUpdateAsync(manualTrigger = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        cameraPhotoUri?.let { outState.putString("cameraPhotoUri", it.toString()) }
+        cameraPhotoFilePath?.let { outState.putString("cameraPhotoFilePath", it) }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -561,25 +691,34 @@ class MainActivity : AppCompatActivity() {
                 val acceptsImages = fileChooserParams.acceptTypes.any {
                     it.contains("image", ignoreCase = true) || it == "*/*" || it.isBlank()
                 }
-                val wantsCamera = fileChooserParams.isCaptureEnabled || acceptsImages
+                val isDirectCamera = fileChooserParams.isCaptureEnabled
 
-                if (wantsCamera && !hasCameraPermission()) {
+                if (isDirectCamera && !hasCameraPermission()) {
                     pendingChooserParams = fileChooserParams
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     return true
                 }
 
-                launchFileAndCameraChooser(fileChooserParams, allowCamera = wantsCamera && hasCameraPermission())
+                launchFileAndCameraChooser(
+                    fileChooserParams,
+                    allowCamera = (isDirectCamera || acceptsImages) && hasCameraPermission()
+                )
                 return true
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
                 runOnUiThread {
-                    val needsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                    if (needsCamera && !hasCameraPermission()) {
+                    val missing = mutableListOf<String>()
+                    if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) && !hasCameraPermission()) {
+                        missing.add(Manifest.permission.CAMERA)
+                    }
+                    if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) && !hasAudioPermission()) {
+                        missing.add(Manifest.permission.RECORD_AUDIO)
+                    }
+                    if (missing.isNotEmpty()) {
                         pendingWebPermissionRequest = request
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        webMediaPermissionsLauncher.launch(missing.toTypedArray())
                     } else {
                         request.grant(request.resources)
                     }
@@ -627,28 +766,46 @@ class MainActivity : AppCompatActivity() {
 
         ioExecutor.execute {
             runCatching {
-                val repo = BuildConfig.GITHUB_REPO
+                val repo = BuildConfig.GITHUB_REPO.trim()
                 val stamp = System.currentTimeMillis()
-                val primaryBase = "https://pdf-bondhu-v1.vercel.app"
                 val repoParts = repo.split("/")
                 val pagesBase = if (repoParts.size == 2 && repoParts[0].isNotBlank() && repoParts[1].isNotBlank()) {
                     "https://${repoParts[0]}.github.io/${repoParts[1]}"
                 } else {
                     ""
                 }
-                val fallbackBase = if (repo.isNotBlank()) "https://raw.githubusercontent.com/$repo/main" else ""
+                val rawMainBase = if (repo.isNotBlank()) "https://raw.githubusercontent.com/$repo/main" else ""
+                val vercelBase = "https://pdf-bondhu-v1.vercel.app"
 
+                // 1. Primary path: Manifest-driven differential OTA from GitHub Pages (auto-updated on every git push!)
+                val manifestBases = listOf(pagesBase, vercelBase).filter { it.isNotBlank() }
+                var activeManifestBase = ""
+                var manifestText: String? = null
+                for (base in manifestBases) {
+                    val txt = downloadText("$base/ota-manifest.json?t=$stamp")
+                    if (!txt.isNullOrBlank() && txt.contains("\"files\"") && txt.contains("\"buildHash\"")) {
+                        manifestText = txt
+                        activeManifestBase = base
+                        break
+                    }
+                }
+
+                if (manifestText != null && activeManifestBase.isNotBlank()) {
+                    val handled = applyManifestOtaUpdate(manifestText, activeManifestBase, stamp, manualTrigger)
+                    if (handled) return@runCatching
+                }
+
+                // 2. Fallback path: Direct GitHub Pages / Raw sync if ota-manifest.json isn't live yet
                 fun fetchSmart(webPath: String, githubPath: String): String? {
-                    val primary = downloadText("$primaryBase/$webPath?t=$stamp")
-                    if (!primary.isNullOrBlank()) return primary
                     if (pagesBase.isNotBlank()) {
                         val fromPages = downloadText("$pagesBase/$webPath?t=$stamp")
                         if (!fromPages.isNullOrBlank()) return fromPages
                     }
-                    if (fallbackBase.isNotBlank()) {
-                        return downloadText("$fallbackBase/$githubPath?t=$stamp")
+                    if (rawMainBase.isNotBlank()) {
+                        val fromRaw = downloadText("$rawMainBase/$githubPath?t=$stamp")
+                        if (!fromRaw.isNullOrBlank()) return fromRaw
                     }
-                    return null
+                    return downloadText("$vercelBase/$webPath?t=$stamp")
                 }
 
                 val remoteHtml = fetchSmart("index.html", "index.html")
@@ -658,37 +815,43 @@ class MainActivity : AppCompatActivity() {
                     !(remoteHtml.contains("ONEORA") || remoteHtml.contains("PDF Bondhu")) || remoteJs.length < 5000
                 ) {
                     if (manualTrigger) {
-                        notifyWebUpdateStatus("error", "Could not reach update server. Try again in a moment.")
+                        notifyWebUpdateStatus("error", "Could not reach GitHub update server. Try again in a moment.")
                     }
                     return@runCatching
                 }
 
                 val extraModules = mutableListOf(
+                    "oneora-compat.js",
                     "i18n.js",
                     "pdf-office-pro.js",
+                    "oneora-universal-reader.js",
+                    "scanner-worker.js",
                     "daily-utilities.js",
                     "india-vault.js",
+                    "pastel-tool-template.js",
                     "oneora-design-system.css",
                     "oneora-planner.js",
                     "oneora-money.js",
+                    "oneora-khata.js",
+                    "oneora-fin-calculators.js",
+                    "oneora-social-tools.js",
+                    "oneora-voice-helper.js",
+                    "oneora-office-pro.js",
+                    "oneora-utilities-safety.js",
                     "oneora-ai-extras.js",
                     "oneora-shell.js",
                     "oneora-onboarding.js",
+                    "oneora-profile.js",
                     "oneora-db.js",
                     "oneora-monetization.js",
                     "oneora-smarthub.js",
                     "oneora-companion.js",
                     "admob-service.js",
-                    "vendor/pdf-lib.min.js",
-                    "vendor/xlsx.full.min.js",
-                    "vendor/jszip.min.js",
-                    "vendor/mammoth.browser.min.js",
-                    "vendor/jsQR.js",
+                    "sw.js",
                     "icon.svg",
                     "manifest.json",
                     "version.json"
                 )
-                // Also discover and sync any Vite-built /assets/*.js or /assets/*.css referenced in remoteHtml
                 val assetRegex = Regex("""(?:src|href)=["']\.?/?(assets/[A-Za-z0-9._\-]+\.(?:js|css))["']""")
                 assetRegex.findAll(remoteHtml).forEach { match ->
                     val assetPath = match.groupValues[1]
@@ -713,22 +876,7 @@ class MainActivity : AppCompatActivity() {
                 val savedHash = prefs.getString("ota_hash", null) ?: computeBundledHash()
 
                 if (remoteHash == savedHash) {
-                    if (manualTrigger) {
-                        if (otaUpdatePendingApply) {
-                            otaUpdatePendingApply = false
-                            runOnUiThread {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Applying latest ONEORA update...",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                webView.clearCache(true)
-                                webView.reload()
-                            }
-                        } else {
-                            notifyWebUpdateStatus("uptodate", "ONEORA is already on the latest version!")
-                        }
-                    }
+                    handleAlreadyUpToDate(manualTrigger)
                     return@runCatching
                 }
 
@@ -740,6 +888,7 @@ class MainActivity : AppCompatActivity() {
                 jsTmp.renameTo(File(otaDir, "app.js"))
 
                 for ((mod, content) in fetchedExtras) {
+                    if (!isSafeRelativePath(mod)) continue
                     val targetMod = File(otaDir, mod)
                     targetMod.parentFile?.mkdirs()
                     val modTmp = File(otaDir, "$mod.tmp")
@@ -749,34 +898,210 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 prefs.edit().putString("ota_hash", remoteHash).apply()
-
-                runOnUiThread {
-                    if (manualTrigger) {
-                        otaUpdatePendingApply = false
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Update installed! Refreshing PDF Bondhu...",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        webView.clearCache(true)
-                        webView.reload()
-                    } else {
-                        otaUpdatePendingApply = true
-                        Toast.makeText(
-                            this@MainActivity,
-                            "New PDF Bondhu update ready! Tap Refresh.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        webView.evaluateJavascript(
-                            "window.onPdfBondhuUpdateReady && window.onPdfBondhuUpdateReady();",
-                            null
-                        )
-                    }
-                }
+                finishOtaInstallOnUiThread(manualTrigger, "latest")
             }.onFailure {
                 if (manualTrigger) {
                     notifyWebUpdateStatus("error", "Update check failed. Please try again.")
                 }
+            }
+        }
+    }
+
+    private fun isSafeRelativePath(relPath: String): Boolean {
+        if (relPath.isBlank()) return false
+        if (relPath.startsWith("/") || relPath.startsWith("\\")) return false
+        if (relPath.contains("..") || relPath.contains("\\")) return false
+        return true
+    }
+
+    private fun readManifestFileHashes(manifestJsonText: String?): Map<String, String> {
+        if (manifestJsonText.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(manifestJsonText)
+            val filesObj = obj.optJSONObject("files") ?: return emptyMap()
+            val map = mutableMapOf<String, String>()
+            val keys = filesObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val entry = filesObj.opt(key)
+                val hash = when (entry) {
+                    is JSONObject -> entry.optString("sha256", "")
+                    is String -> entry
+                    else -> ""
+                }
+                if (hash.isNotBlank()) map[key] = hash
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun readBundledManifestText(): String? {
+        return runCatching {
+            assets.open("www/ota-manifest.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull()
+    }
+
+    private fun applyManifestOtaUpdate(
+        remoteManifestText: String,
+        baseUrl: String,
+        stamp: Long,
+        manualTrigger: Boolean
+    ): Boolean {
+        val remoteJson = runCatching { JSONObject(remoteManifestText) }.getOrNull() ?: return false
+        val remoteBuildHash = remoteJson.optString("buildHash", "")
+        val remoteVersion = remoteJson.optString("version", BuildConfig.VERSION_NAME)
+        val remoteFilesObj = remoteJson.optJSONObject("files") ?: return false
+        if (remoteBuildHash.isBlank() || remoteFilesObj.length() == 0) return false
+
+        val prefs = getSharedPreferences("pdf_bondhu_ota", Context.MODE_PRIVATE)
+        val bundledManifestText = readBundledManifestText()
+        val bundledBuildHash = runCatching {
+            bundledManifestText?.let { JSONObject(it).optString("buildHash", "") }
+        }.getOrNull().orEmpty()
+        val activeBuildHash = prefs.getString("ota_build_hash", null) ?: bundledBuildHash
+
+        if (remoteBuildHash == activeBuildHash) {
+            handleAlreadyUpToDate(manualTrigger)
+            return true
+        }
+
+        // Build map of currently available local file hashes (bundled + verified OTA overrides)
+        val localHashes = mutableMapOf<String, String>()
+        localHashes.putAll(readManifestFileHashes(bundledManifestText))
+        val activeOtaManifestFile = File(otaDir, "ota-manifest.json")
+        val previousOtaHashes = if (activeOtaManifestFile.exists()) {
+            readManifestFileHashes(runCatching { activeOtaManifestFile.readText(Charsets.UTF_8) }.getOrNull())
+        } else {
+            emptyMap()
+        }
+        for ((path, hash) in previousOtaHashes) {
+            if (isSafeRelativePath(path) && File(otaDir, path).exists()) {
+                localHashes[path] = hash
+            }
+        }
+
+        val remoteEntries = mutableMapOf<String, String>()
+        val keys = remoteFilesObj.keys()
+        while (keys.hasNext()) {
+            val relPath = keys.next()
+            if (!isSafeRelativePath(relPath)) continue
+            val item = remoteFilesObj.opt(relPath)
+            val expectedHash = when (item) {
+                is JSONObject -> item.optString("sha256", "")
+                is String -> item
+                else -> ""
+            }
+            if (expectedHash.isNotBlank()) {
+                remoteEntries[relPath] = expectedHash
+            }
+        }
+        if (!remoteEntries.containsKey("index.html") || !remoteEntries.containsKey("app.js")) {
+            return false
+        }
+
+        val toDownload = remoteEntries.filter { (relPath, expectedHash) ->
+            localHashes[relPath] != expectedHash
+        }
+
+        val stagingDir = File(filesDir, "ota_staging")
+        runCatching { stagingDir.deleteRecursively() }
+        stagingDir.mkdirs()
+
+        for ((relPath, expectedHash) in toDownload) {
+            val encodedPath = relPath.split("/").joinToString("/") { Uri.encode(it) }
+            val bytes = downloadBytes("$baseUrl/$encodedPath?t=$stamp")
+            if (bytes == null || bytes.isEmpty()) {
+                runCatching { stagingDir.deleteRecursively() }
+                if (manualTrigger) {
+                    notifyWebUpdateStatus("error", "Update download interrupted ($relPath). Will retry automatically.")
+                }
+                return true
+            }
+            val actualHash = sha256Bytes(bytes)
+            if (!actualHash.equals(expectedHash, ignoreCase = true)) {
+                runCatching { stagingDir.deleteRecursively() }
+                if (manualTrigger) {
+                    notifyWebUpdateStatus("error", "Update integrity check failed ($relPath). Will retry shortly.")
+                }
+                return true
+            }
+            val stagedFile = File(stagingDir, relPath)
+            stagedFile.parentFile?.mkdirs()
+            FileOutputStream(stagedFile).use { it.write(bytes) }
+        }
+
+        // Commit staged files atomically into otaDir
+        for (relPath in toDownload.keys) {
+            val src = File(stagingDir, relPath)
+            val dst = File(otaDir, relPath)
+            dst.parentFile?.mkdirs()
+            if (dst.exists()) dst.delete()
+            if (!src.renameTo(dst)) {
+                src.copyTo(dst, overwrite = true)
+                src.delete()
+            }
+        }
+
+        // Clean up any stale files from previous OTA updates that were removed in this release
+        for (oldPath in previousOtaHashes.keys) {
+            if (!remoteEntries.containsKey(oldPath) && isSafeRelativePath(oldPath)) {
+                runCatching { File(otaDir, oldPath).delete() }
+            }
+        }
+
+        File(otaDir, "ota-manifest.json").writeText(remoteManifestText, Charsets.UTF_8)
+        runCatching { stagingDir.deleteRecursively() }
+
+        prefs.edit()
+            .putString("ota_build_hash", remoteBuildHash)
+            .putString("ota_version", remoteVersion)
+            .apply()
+
+        finishOtaInstallOnUiThread(manualTrigger, remoteVersion)
+        return true
+    }
+
+    private fun handleAlreadyUpToDate(manualTrigger: Boolean) {
+        if (!manualTrigger) return
+        if (otaUpdatePendingApply) {
+            otaUpdatePendingApply = false
+            runOnUiThread {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Applying latest ONEORA update...",
+                    Toast.LENGTH_SHORT
+                ).show()
+                webView.clearCache(true)
+                webView.reload()
+            }
+        } else {
+            notifyWebUpdateStatus("uptodate", "ONEORA is already on the latest version!")
+        }
+    }
+
+    private fun finishOtaInstallOnUiThread(manualTrigger: Boolean, versionLabel: String) {
+        runOnUiThread {
+            val isFreshLaunch = (System.currentTimeMillis() - appLaunchMs) < 15_000L
+            if (manualTrigger || (isFreshLaunch && !isFileChooserActive)) {
+                otaUpdatePendingApply = false
+                Toast.makeText(
+                    this@MainActivity,
+                    "ONEORA updated ($versionLabel)! Loading latest version...",
+                    Toast.LENGTH_SHORT
+                ).show()
+                webView.clearCache(true)
+                webView.reload()
+            } else {
+                otaUpdatePendingApply = true
+                Toast.makeText(
+                    this@MainActivity,
+                    "New ONEORA update ready! Tap Refresh.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                webView.evaluateJavascript(
+                    "window.onPdfBondhuUpdateReady && window.onPdfBondhuUpdateReady();",
+                    null
+                )
             }
         }
     }
@@ -798,26 +1123,33 @@ class MainActivity : AppCompatActivity() {
             val bundledJs = assets.open("www/app.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val sb = StringBuilder("$bundledHtml\n---\n$bundledJs")
             val extras = listOf(
+                "oneora-compat.js",
                 "i18n.js",
                 "pdf-office-pro.js",
+                "oneora-universal-reader.js",
+                "scanner-worker.js",
                 "daily-utilities.js",
                 "india-vault.js",
+                "pastel-tool-template.js",
                 "oneora-design-system.css",
                 "oneora-planner.js",
                 "oneora-money.js",
+                "oneora-khata.js",
+                "oneora-fin-calculators.js",
+                "oneora-social-tools.js",
+                "oneora-voice-helper.js",
+                "oneora-office-pro.js",
+                "oneora-utilities-safety.js",
                 "oneora-ai-extras.js",
                 "oneora-shell.js",
                 "oneora-onboarding.js",
+                "oneora-profile.js",
                 "oneora-db.js",
                 "oneora-monetization.js",
                 "oneora-smarthub.js",
                 "oneora-companion.js",
                 "admob-service.js",
-                "vendor/pdf-lib.min.js",
-                "vendor/xlsx.full.min.js",
-                "vendor/jszip.min.js",
-                "vendor/mammoth.browser.min.js",
-                "vendor/jsQR.js",
+                "sw.js",
                 "icon.svg",
                 "manifest.json",
                 "version.json"
@@ -833,16 +1165,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadText(urlString: String): String? {
+        val bytes = downloadBytes(urlString) ?: return null
+        return runCatching { String(bytes, Charsets.UTF_8) }.getOrNull()
+    }
+
+    private fun downloadBytes(urlString: String): ByteArray? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 12000
+                connectTimeout = 10000
+                readTimeout = 20000
+                instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty("Cache-Control", "no-cache")
             }
             if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.inputStream.use { it.readBytes() }
         } catch (_: Exception) {
             null
         } finally {
@@ -851,7 +1189,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return sha256Bytes(input.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun sha256Bytes(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return digest.joinToString("") { "%02x".format(it) }
     }
 
@@ -882,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
 
             val mimeType = when {
                 cleanPath.endsWith(".html", true) -> "text/html"
-                cleanPath.endsWith(".js", true) -> "application/javascript"
+                cleanPath.endsWith(".js", true) || cleanPath.endsWith(".mjs", true) -> "application/javascript"
                 cleanPath.endsWith(".css", true) -> "text/css"
                 cleanPath.endsWith(".json", true) -> "application/json"
                 cleanPath.endsWith(".svg", true) -> "image/svg+xml"
@@ -890,9 +1232,17 @@ class MainActivity : AppCompatActivity() {
                 cleanPath.endsWith(".jpg", true) || cleanPath.endsWith(".jpeg", true) -> "image/jpeg"
                 cleanPath.endsWith(".webp", true) -> "image/webp"
                 cleanPath.endsWith(".ico", true) -> "image/x-icon"
+                cleanPath.endsWith(".woff2", true) -> "font/woff2"
+                cleanPath.endsWith(".woff", true) -> "font/woff"
+                cleanPath.endsWith(".ttf", true) -> "font/ttf"
+                cleanPath.endsWith(".wasm", true) -> "application/wasm"
                 else -> "application/octet-stream"
             }
-            val encoding = if (mimeType.startsWith("image/") && mimeType != "image/svg+xml") null else "UTF-8"
+            val isBinary = (mimeType.startsWith("image/") && mimeType != "image/svg+xml") ||
+                mimeType.startsWith("font/") ||
+                mimeType == "application/wasm" ||
+                mimeType == "application/octet-stream"
+            val encoding = if (isBinary) null else "UTF-8"
             val headers = mapOf(
                 "Access-Control-Allow-Origin" to "*",
                 "Cache-Control" to "no-cache"
@@ -947,6 +1297,13 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun hasAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return false
@@ -954,24 +1311,87 @@ class MainActivity : AppCompatActivity() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    private fun grantUriPermissionsForIntent(intent: Intent, uri: Uri) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val resolved = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrDefault(emptyList())
+
+        for (info in resolved) {
+            val pkg = info.activityInfo?.packageName ?: continue
+            runCatching { grantUriPermission(pkg, uri, flags) }
+        }
+    }
+
+    private fun buildDirectCameraIntent(uri: Uri): Intent {
+        return Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newRawUri("scan_photo", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }.also { intent ->
+            grantUriPermissionsForIntent(intent, uri)
+        }
+    }
+
+    private fun savePendingCameraState(uri: Uri, filePath: String) {
+        cameraPhotoUri = uri
+        cameraPhotoFilePath = filePath
+        getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            .edit()
+            .putString("pending_uri", uri.toString())
+            .putString("pending_path", filePath)
+            .apply()
+    }
+
+    private fun clearPendingCameraState() {
+        cameraPhotoUri = null
+        cameraPhotoFilePath = null
+        getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            .edit()
+            .remove("pending_uri")
+            .remove("pending_path")
+            .apply()
+    }
+
     private fun launchFileAndCameraChooser(
         params: WebChromeClient.FileChooserParams,
         allowCamera: Boolean
     ) {
-        val extraIntents = mutableListOf<Intent>()
-        cameraPhotoUri = null
+        clearPendingCameraState()
+        isFileChooserActive = true
 
-        if (allowCamera) {
-            createCameraImageUri()?.let { uri ->
-                cameraPhotoUri = uri
-                val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                }
-                if (captureIntent.resolveActivity(packageManager) != null) {
-                    extraIntents.add(captureIntent)
-                }
+        // Direct camera capture (<input capture="environment">) — bypasses buggy OEM ACTION_CHOOSER wrappers!
+        if (params.isCaptureEnabled && allowCamera) {
+            val pair = createCameraImageFileAndUri()
+            if (pair != null) {
+                val (uri, file) = pair
+                savePendingCameraState(uri, file.absolutePath)
+                val captureIntent = buildDirectCameraIntent(uri)
+                val launched = runCatching {
+                    fileChooserLauncher.launch(captureIntent)
+                    true
+                }.getOrDefault(false)
+                if (launched) return
+                clearPendingCameraState()
+            }
+        }
+
+        val extraIntents = mutableListOf<Intent>()
+        val isMulti = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+        if (allowCamera && !isMulti) {
+            createCameraImageFileAndUri()?.let { (uri, file) ->
+                savePendingCameraState(uri, file.absolutePath)
+                val captureIntent = buildDirectCameraIntent(uri)
+                extraIntents.add(captureIntent)
             }
         }
 
@@ -992,7 +1412,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+            if (isMulti) {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
         }
@@ -1008,6 +1428,8 @@ class MainActivity : AppCompatActivity() {
         try {
             fileChooserLauncher.launch(chooserIntent)
         } catch (e: Exception) {
+            isFileChooserActive = false
+            clearPendingCameraState()
             filePathCallback?.onReceiveValue(null)
             filePathCallback = null
             Toast.makeText(this, "Could not open file picker", Toast.LENGTH_SHORT).show()
@@ -1037,11 +1459,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createCameraImageUri(): Uri? {
+    private fun createCameraImageFileAndUri(): Pair<Uri, File>? {
         return runCatching {
             val dir = File(cacheDir, "captures").apply { mkdirs() }
             val imageFile = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-            FileProvider.getUriForFile(this, "${packageName}.fileprovider", imageFile)
+            if (!imageFile.exists()) imageFile.createNewFile()
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", imageFile)
+            Pair(uri, imageFile)
         }.getOrNull()
     }
 
@@ -1404,8 +1828,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         runCatching {
-            val captureDir = File(cacheDir, "captures")
-            if (captureDir.exists()) captureDir.deleteRecursively()
+            // Only remove external opened docs; preserve fresh camera captures across process/activity restarts
             if (externalDocDir.exists()) externalDocDir.deleteRecursively()
         }
         ioExecutor.shutdownNow()

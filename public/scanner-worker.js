@@ -625,37 +625,76 @@ function enhanceRgba(rgba, w, h, filterMode, bright, contr, sharp) {
 self.onmessage = function (e) {
   var msg = e.data || {};
   var id = msg.id;
+  var cmd = msg.cmd || msg.type;
+  var p = msg.payload || msg;
   try {
-    if (msg.type === 'detectEdges') {
-      var rgba = new Uint8ClampedArray(msg.buffer);
-      var res = detectDocumentQuad(rgba, msg.width, msg.height);
+    if (cmd === 'detectEdges') {
+      var buf = p.rgba || p.buffer || msg.buffer;
+      var w = p.width || msg.width;
+      var h = p.height || msg.height;
+      var rgba = new Uint8ClampedArray(buf);
+      var res = detectDocumentQuad(rgba, w, h);
       self.postMessage({ id: id, ok: true, result: res });
-    } else if (msg.type === 'warpAndEnhance') {
-      var src = new Uint8ClampedArray(msg.buffer);
-      var warped = msg.skipWarp
+    } else if (cmd === 'warpAndEnhance') {
+      var srcBuf = p.rgba || p.buffer || msg.buffer;
+      var srcW = p.srcW || p.srcWidth || msg.srcWidth;
+      var srcH = p.srcH || p.srcHeight || msg.srcHeight;
+      var corners = p.corners || msg.corners;
+      var skipWarp = Boolean(p.skipWarp || p.isFullPage || msg.skipWarp);
+      var outW = p.outWidth || msg.outWidth || srcW;
+      var outH = p.outHeight || msg.outHeight || srcH;
+      if (!skipWarp && corners && corners.length === 4 && (!p.outWidth && !msg.outWidth)) {
+        var ord = orderPoints(corners.map(function (c) {
+          return { x: c.x * srcW, y: c.y * srcH };
+        }));
+        var wTop = Math.hypot(ord[1].x - ord[0].x, ord[1].y - ord[0].y);
+        var wBot = Math.hypot(ord[2].x - ord[3].x, ord[2].y - ord[3].y);
+        var hLeft = Math.hypot(ord[3].x - ord[0].x, ord[3].y - ord[0].y);
+        var hRight = Math.hypot(ord[2].x - ord[1].x, ord[2].y - ord[1].y);
+        var targetW = Math.max(64, Math.round(Math.max(wTop, wBot)));
+        var targetH = Math.max(64, Math.round(Math.max(hLeft, hRight)));
+        var maxDim = Math.max(800, Number(p.maxDim || msg.maxDim) || 2400);
+        var longSide = Math.max(targetW, targetH);
+        if (longSide > maxDim) {
+          var scale = maxDim / longSide;
+          targetW = Math.max(64, Math.round(targetW * scale));
+          targetH = Math.max(64, Math.round(targetH * scale));
+        }
+        outW = targetW;
+        outH = targetH;
+      }
+      var src = new Uint8ClampedArray(srcBuf);
+      var warped = skipWarp
         ? src
-        : warpPerspective(src, msg.srcWidth, msg.srcHeight, msg.corners, msg.outWidth, msg.outHeight);
+        : warpPerspective(src, srcW, srcH, corners, outW, outH);
+      var finalW = skipWarp ? srcW : outW;
+      var finalH = skipWarp ? srcH : outH;
       var finalRgba = enhanceRgba(
         warped,
-        msg.skipWarp ? msg.srcWidth : msg.outWidth,
-        msg.skipWarp ? msg.srcHeight : msg.outHeight,
-        msg.filter || 'original',
-        Number(msg.brightness) || 0,
-        Number(msg.contrast) || 0,
-        Number(msg.sharpness) || 0
+        finalW,
+        finalH,
+        p.filter || msg.filter || 'original',
+        Number(p.brightness != null ? p.brightness : msg.brightness) || 0,
+        Number(p.contrast != null ? p.contrast : msg.contrast) || 0,
+        Number(p.sharpness != null ? p.sharpness : msg.sharpness) || 0
       );
       self.postMessage(
         {
           id: id,
           ok: true,
-          width: msg.skipWarp ? msg.srcWidth : msg.outWidth,
-          height: msg.skipWarp ? msg.srcHeight : msg.outHeight,
-          buffer: finalRgba.buffer
+          width: finalW,
+          height: finalH,
+          buffer: finalRgba.buffer,
+          result: {
+            width: finalW,
+            height: finalH,
+            rgba: finalRgba.buffer
+          }
         },
         [finalRgba.buffer]
       );
     } else {
-      self.postMessage({ id: id, ok: false, error: 'Unknown worker command: ' + msg.type });
+      self.postMessage({ id: id, ok: false, error: 'Unknown worker command: ' + cmd });
     }
   } catch (err) {
     self.postMessage({ id: id, ok: false, error: err && err.message ? err.message : String(err) });

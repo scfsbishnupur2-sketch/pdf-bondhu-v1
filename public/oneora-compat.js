@@ -284,32 +284,55 @@
     }
   }
 
-  // Permission-safe camera request with clear denial guidance
+  // Permission-safe camera request with multi-tier constraint fallback & consistent { ok, stream, message } result
   Capabilities.requestCamera = function (constraints) {
     if (!Capabilities.getUserMedia) {
-      return Promise.reject(new Error('Live camera preview is not supported in this browser. Use the Capture Photo button instead.'));
+      return Promise.resolve({
+        ok: false,
+        code: 'unsupported',
+        message: 'Live camera preview is not supported in this browser. Opening System Camera instead.'
+      });
     }
-    var opts = constraints || {
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 4096 },
-        height: { ideal: 3072 }
-      },
+    var attempts = [];
+    if (constraints) attempts.push(constraints);
+    attempts.push({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
-    };
-    return nav.mediaDevices.getUserMedia(opts).catch(function (err) {
-      var name = (err && err.name) || '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        throw new Error('Camera permission was denied. Enable Camera permission in Android App Settings or use Gallery / System Camera capture.');
-      }
-      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        throw new Error('No rear camera detected on this device. You can still scan from Gallery photos.');
-      }
-      if (name === 'NotReadableError' || name === 'TrackStartError') {
-        throw new Error('Camera is currently in use by another app. Close other camera apps and try again.');
-      }
-      throw new Error('Camera unavailable (' + (err && err.message ? err.message : 'error') + '). Tap System Camera or Gallery instead.');
     });
+    attempts.push({
+      video: { facingMode: 'environment' },
+      audio: false
+    });
+    attempts.push({ video: true, audio: false });
+
+    function tryIndex(idx, lastErr) {
+      if (idx >= attempts.length) {
+        var name = (lastErr && lastErr.name) || '';
+        var msg = 'Camera unavailable. Tap System Camera or Import Photos instead.';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          msg = 'Camera permission was denied. Enable Camera permission in Android App Settings or use System Camera / Gallery.';
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          msg = 'No camera detected on this device. You can still scan from Gallery photos.';
+        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+          msg = 'Camera is currently in use by another app. Close other camera apps or use System Camera.';
+        } else if (lastErr && lastErr.message) {
+          msg = 'Live camera unavailable (' + lastErr.message + '). Use System Camera or Gallery instead.';
+        }
+        return Promise.resolve({ ok: false, code: name || 'error', message: msg });
+      }
+      return nav.mediaDevices.getUserMedia(attempts[idx]).then(function (stream) {
+        return { ok: true, stream: stream };
+      }).catch(function (err) {
+        var name = (err && err.name) || '';
+        // Stop retrying immediately on explicit permission denial
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          return tryIndex(attempts.length, err);
+        }
+        return tryIndex(idx + 1, err);
+      });
+    }
+
+    return tryIndex(0, null);
   };
 
   Capabilities.requestNotifications = function () {
@@ -765,6 +788,27 @@
   function registerOneoraServiceWorker() {
     if (!Capabilities.serviceWorker) return;
     if (global.location && global.location.protocol === 'file:') return;
+    var isNativeAndroidApk = Boolean(global.AndroidBridge) ||
+      (global.location && global.location.hostname === 'appassets.androidplatform.net');
+    if (isNativeAndroidApk) {
+      // Native APK serves all offline & OTA files directly via WebViewAssetLoader;
+      // unregister any stale SW so GitHub-pushed OTA files always take effect immediately.
+      try {
+        nav.serviceWorker.getRegistrations().then(function (regs) {
+          (regs || []).forEach(function (r) { try { r.unregister(); } catch (e) {} });
+        }).catch(function () {});
+        if (global.caches && typeof global.caches.keys === 'function') {
+          global.caches.keys().then(function (names) {
+            (names || []).forEach(function (n) {
+              if (n.indexOf('oneora-shell') === 0 || n.indexOf('pdf-bondhu-shell') === 0) {
+                global.caches.delete(n);
+              }
+            });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+      return;
+    }
     try {
       var refreshing = false;
       nav.serviceWorker.addEventListener('controllerchange', function () {

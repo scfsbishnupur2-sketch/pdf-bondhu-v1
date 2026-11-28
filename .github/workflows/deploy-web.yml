@@ -31,7 +31,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build Full ONEORA Bundle
+      - name: Build Full ONEORA Bundle & OTA Manifest
+        env:
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -40,6 +42,8 @@ jobs:
           cp -r dist/* _site/
           rm -rf _site/assets/aistudio
           touch _site/.nojekyll
+          test -f _site/ota-manifest.json
+          cat _site/version.json
           ls -lh _site
           ls -lh _site/vendor
 

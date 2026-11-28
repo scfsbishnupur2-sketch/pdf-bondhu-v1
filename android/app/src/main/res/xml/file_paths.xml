@@ -3,6 +3,15 @@
     <cache-path
         name="camera_captures"
         path="captures/" />
+    <cache-path
+        name="cache_root"
+        path="." />
+    <external-cache-path
+        name="ext_camera_captures"
+        path="captures/" />
+    <files-path
+        name="app_files"
+        path="." />
     <external-path
         name="downloads"
         path="Download/" />
