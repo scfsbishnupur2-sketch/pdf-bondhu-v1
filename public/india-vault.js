@@ -2338,18 +2338,43 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       });
     }
   }
-  const CURRENT_BUILD = "20261126-7";
-  const CURRENT_VERSION = "3.0.0";
+  let CURRENT_BUILD = "";
+  let CURRENT_VERSION = "3.0.4";
   function initLiveAutoUpdater() {
+    const isAndroidApk = Boolean(global.AndroidBridge && typeof global.AndroidBridge.checkForUpdateNow === "function");
     const banner = document.getElementById("liveUpdateBanner");
     const applyBtn = document.getElementById("liveUpdateApplyBtn");
     const dismissBtn = document.getElementById("liveUpdateDismissBtn");
     const headerRefreshBtn = document.getElementById("headerRefreshUpdateBtn");
     const settingsCheckBtn = document.getElementById("settingsCheckUpdateBtn");
     const versionText = document.getElementById("settingsAppVersionText");
-    if (versionText) {
-      versionText.textContent = `ONEORA v${CURRENT_VERSION} · Build ${CURRENT_BUILD} · Auto-Updates Enabled`;
+
+    function updateVersionLabel(ver, build) {
+      if (!versionText) return;
+      const vStr = ver || CURRENT_VERSION;
+      const bStr = build ? ` · Build ${build}` : "";
+      versionText.textContent = `ONEORA v${vStr}${bStr} · Auto-Updates Enabled`;
     }
+    updateVersionLabel(
+      isAndroidApk && typeof global.AndroidBridge.getAppVersion === "function"
+        ? global.AndroidBridge.getAppVersion()
+        : CURRENT_VERSION,
+      ""
+    );
+
+    // Record the build that is currently loaded in this session (never trigger a banner from the initial read)
+    (async () => {
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const info = await res.json();
+        if (info && info.version) CURRENT_VERSION = String(info.version);
+        if (info && info.build) CURRENT_BUILD = String(info.build);
+        updateVersionLabel(CURRENT_VERSION, CURRENT_BUILD);
+      } catch (e) {
+      }
+    })();
+
     function showUpdateBanner(note) {
       if (!banner) return;
       const msgEl = document.getElementById("liveUpdateBannerText");
@@ -2357,7 +2382,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       banner.classList.remove("hidden");
       banner.classList.add("flex");
     }
+    function hideUpdateBanner() {
+      if (!banner) return;
+      banner.classList.add("hidden");
+      banner.classList.remove("flex");
+    }
     async function applyFreshReload() {
+      hideUpdateBanner();
       if (global.AndroidBridge && typeof global.AndroidBridge.reloadApp === "function") {
         global.AndroidBridge.reloadApp();
         return;
@@ -2393,9 +2424,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (manual) global.utils.showToast("Offline Mode", "Connect to internet once to check for new updates.", "info");
         return;
       }
-      if (manual && global.AndroidBridge && typeof global.AndroidBridge.checkForUpdateNow === "function") {
-        global.utils.showToast("Checking Updates...", "Syncing latest ONEORA version from server...", "info");
-        global.AndroidBridge.checkForUpdateNow();
+      // Inside native Android APK, MainActivity.kt manages SHA-256 OTA updates exclusively
+      if (isAndroidApk) {
+        if (manual) {
+          global.utils.showToast("Checking Updates...", "Syncing latest ONEORA version from server...", "info");
+          global.AndroidBridge.checkForUpdateNow();
+        }
         return;
       }
       if (manual) {
@@ -2405,7 +2439,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) throw new Error("offline");
         const info = await res.json();
-        if (info && info.build && info.build !== CURRENT_BUILD) {
+        const remoteBuild = info && info.build ? String(info.build) : "";
+        if (!CURRENT_BUILD && remoteBuild) {
+          CURRENT_BUILD = remoteBuild;
+          if (info && info.version) CURRENT_VERSION = String(info.version);
+          updateVersionLabel(CURRENT_VERSION, CURRENT_BUILD);
+          if (manual) {
+            global.utils.showToast("You Are Up to Date!", `ONEORA v${CURRENT_VERSION} is the latest version.`);
+          }
+          return;
+        }
+        if (remoteBuild && CURRENT_BUILD && remoteBuild !== CURRENT_BUILD) {
           if (manual) {
             global.utils.showToast("Update Found!", `Updating to v${info.version || "Latest"}...`);
             setTimeout(() => applyFreshReload(), 600);
@@ -2421,7 +2465,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
       } catch (e) {
         if (manual) {
-          applyFreshReload();
+          global.utils.showToast("Up to Date", "Could not reach update server right now.", "info");
         }
       }
     }
@@ -2429,6 +2473,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       showUpdateBanner("New ONEORA update downloaded! Tap Refresh — no new APK needed.");
     };
     global.onPdfBondhuUpdateStatus = (status, message) => {
+      if (status === "uptodate") hideUpdateBanner();
       global.utils.showToast(
         status === "uptodate" ? "Up to Date" : "App Update",
         message || "Update check complete.",
@@ -2436,20 +2481,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       );
     };
     if (applyBtn) applyBtn.addEventListener("click", applyFreshReload);
-    if (dismissBtn && banner) {
-      dismissBtn.addEventListener("click", () => {
-        banner.classList.add("hidden");
-        banner.classList.remove("flex");
-      });
-    }
+    if (dismissBtn) dismissBtn.addEventListener("click", hideUpdateBanner);
     if (headerRefreshBtn) headerRefreshBtn.addEventListener("click", () => checkLiveUpdate(true));
     if (settingsCheckBtn) settingsCheckBtn.addEventListener("click", () => checkLiveUpdate(true));
-    setTimeout(() => checkLiveUpdate(false), 3500);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        checkLiveUpdate(false);
-      }
-    });
+    if (!isAndroidApk) {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          checkLiveUpdate(false);
+        }
+      });
+    }
   }
   function initFeedbackComposer() {
     const modal = document.getElementById("feedbackModal");
