@@ -25,8 +25,10 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -89,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingExternalDocMime: String? = null
     @Volatile private var pendingExternalMultiDocsJson: String? = null
     @Volatile private var pendingShortcutTool: String? = null
+    @Volatile private var pendingRecoveredScanUrl: String? = null
     private var isFlashlightOn = false
 
     private val notificationPermissionLauncher =
@@ -110,14 +113,9 @@ class MainActivity : AppCompatActivity() {
                 cameraPhotoFilePath = camPrefs.getString("pending_path", null)
             }
 
-            if (callback == null) {
-                clearPendingCameraState()
-                return@registerForActivityResult
-            }
-
             if (result.resultCode != Activity.RESULT_OK) {
                 clearPendingCameraState()
-                callback.onReceiveValue(null)
+                callback?.onReceiveValue(null)
                 return@registerForActivityResult
             }
 
@@ -182,6 +180,15 @@ class MainActivity : AppCompatActivity() {
             }
 
             clearPendingCameraState()
+            if (callback == null) {
+                // Activity was recreated by Android's Low Memory Killer while the Camera app was open!
+                // Recover the captured photo into the Document Scanner automatically instead of losing it.
+                val firstUri = uris.firstOrNull()
+                if (firstUri != null) {
+                    recoverCapturedPhotoIntoScanner(firstUri)
+                }
+                return@registerForActivityResult
+            }
             if (uris.isNotEmpty()) {
                 callback.onReceiveValue(uris.toTypedArray())
             } else {
@@ -307,11 +314,16 @@ class MainActivity : AppCompatActivity() {
             cameraPhotoFilePath = st.getString("cameraPhotoFilePath")
         }
 
-        configureWebView()
+        runCatching { configureWebView() }.onFailure {
+            Toast.makeText(this, "Updating Android System WebView may be required.", Toast.LENGTH_LONG).show()
+        }
         setupBackNavigation()
-        requestNotificationPermissionIfNeeded()
-        handleIncomingDocumentIntent(intent)
-        loadAppUrl()
+        runCatching { handleIncomingDocumentIntent(intent) }
+        runCatching { loadAppUrl() }
+        // Defer notification permission prompt slightly so startup & splash never collide on Android 13-15
+        if (::webView.isInitialized) {
+            webView.postDelayed({ runCatching { requestNotificationPermissionIfNeeded() } }, 1500L)
+        }
         checkForOtaUpdateAsync(manualTrigger = false)
     }
 
@@ -321,6 +333,40 @@ class MainActivity : AppCompatActivity() {
         cameraPhotoFilePath?.let { outState.putString("cameraPhotoFilePath", it) }
     }
 
+    private fun recoverCapturedPhotoIntoScanner(uri: Uri) {
+        ioExecutor.execute {
+            runCatching {
+                externalDocDir.mkdirs()
+                val token = "recovered_scan_${System.currentTimeMillis()}.jpg"
+                val destFile = File(externalDocDir, token)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                    }
+                } ?: return@runCatching
+                if (destFile.exists() && destFile.length() > 0L) {
+                    pendingRecoveredScanUrl = "./__external_doc__/$token"
+                    runOnUiThread {
+                        if (hasLoadedOnce) dispatchPendingRecoveredScanToWeb()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun dispatchPendingRecoveredScanToWeb() {
+        val url = pendingRecoveredScanUrl ?: return
+        pendingRecoveredScanUrl = null
+        val qUrl = JSONObject.quote(url)
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(
+                "window.openScannedPhotoFromAndroid && window.openScannedPhotoFromAndroid($qUrl);",
+                null
+            )
+        }
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(
@@ -328,7 +374,9 @@ class MainActivity : AppCompatActivity() {
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                runCatching {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         }
     }
@@ -627,7 +675,7 @@ class MainActivity : AppCompatActivity() {
                     if (uri.host == WebViewAssetLoader.DEFAULT_DOMAIN || uri.host == targetHost) {
                         return false
                     }
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     return true
                 }
 
@@ -658,6 +706,7 @@ class MainActivity : AppCompatActivity() {
                 dispatchPendingExternalDocToWeb()
                 dispatchPendingExternalMultiDocsToWeb()
                 dispatchPendingShortcutToWeb()
+                dispatchPendingRecoveredScanToWeb()
             }
 
             override fun onReceivedError(
@@ -670,6 +719,35 @@ class MainActivity : AppCompatActivity() {
                     splashOverlay.visibility = View.GONE
                     offlineOverlay.visibility = View.VISIBLE
                 }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                // Recover gracefully instead of letting Android hard-crash the entire app on low-RAM / GPU resets
+                runOnUiThread {
+                    runCatching {
+                        val parent = webView.parent as? ViewGroup
+                        val idx = parent?.indexOfChild(webView) ?: 0
+                        val lp = webView.layoutParams
+                        parent?.removeView(webView)
+                        webView.destroy()
+                        val fresh = WebView(this@MainActivity)
+                        fresh.id = R.id.webView
+                        fresh.layoutParams = lp
+                        parent?.addView(fresh, idx)
+                        webView = fresh
+                        configureWebView()
+                        loadAppUrl()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "ONEORA recovered from low memory.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                return true
             }
         }
 
@@ -769,16 +847,19 @@ class MainActivity : AppCompatActivity() {
                 val repo = BuildConfig.GITHUB_REPO.trim()
                 val stamp = System.currentTimeMillis()
                 val repoParts = repo.split("/")
+                val rawGhPagesBase = if (repo.isNotBlank()) "https://raw.githubusercontent.com/$repo/gh-pages" else ""
                 val pagesBase = if (repoParts.size == 2 && repoParts[0].isNotBlank() && repoParts[1].isNotBlank()) {
                     "https://${repoParts[0]}.github.io/${repoParts[1]}"
                 } else {
                     ""
                 }
+                val jsDelivrGhPagesBase = if (repo.isNotBlank()) "https://cdn.jsdelivr.net/gh/$repo@gh-pages" else ""
                 val rawMainBase = if (repo.isNotBlank()) "https://raw.githubusercontent.com/$repo/main" else ""
                 val vercelBase = "https://pdf-bondhu-v1.vercel.app"
 
-                // 1. Primary path: Manifest-driven differential OTA from GitHub Pages (auto-updated on every git push!)
-                val manifestBases = listOf(pagesBase, vercelBase).filter { it.isNotBlank() }
+                // 1. Primary path: Manifest-driven differential OTA from gh-pages branch (auto-published on EVERY git push!)
+                val manifestBases = listOf(rawGhPagesBase, pagesBase, jsDelivrGhPagesBase, vercelBase)
+                    .filter { it.isNotBlank() }
                 var activeManifestBase = ""
                 var manifestText: String? = null
                 for (base in manifestBases) {
@@ -795,8 +876,12 @@ class MainActivity : AppCompatActivity() {
                     if (handled) return@runCatching
                 }
 
-                // 2. Fallback path: Direct GitHub Pages / Raw sync if ota-manifest.json isn't live yet
+                // 2. Fallback path: Direct GitHub gh-pages / Pages / Raw sync if ota-manifest.json isn't live yet
                 fun fetchSmart(webPath: String, githubPath: String): String? {
+                    if (rawGhPagesBase.isNotBlank()) {
+                        val fromGhPages = downloadText("$rawGhPagesBase/$webPath?t=$stamp")
+                        if (!fromGhPages.isNullOrBlank()) return fromGhPages
+                    }
                     if (pagesBase.isNotBlank()) {
                         val fromPages = downloadText("$pagesBase/$webPath?t=$stamp")
                         if (!fromPages.isNullOrBlank()) return fromPages
@@ -1249,7 +1334,7 @@ class MainActivity : AppCompatActivity() {
             )
 
             val otaFile = File(otaDir, cleanPath)
-            if (otaFile.exists() && otaFile.isFile) {
+            if (otaFile.exists() && otaFile.isFile && otaFile.length() > 0L) {
                 return runCatching {
                     WebResourceResponse(mimeType, encoding, 200, "OK", headers, FileInputStream(otaFile))
                 }.getOrNull()
@@ -1305,10 +1390,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isNetworkAvailable(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(false)
     }
 
     private fun grantUriPermissionsForIntent(intent: Intent, uri: Uri) {
@@ -1460,13 +1547,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createCameraImageFileAndUri(): Pair<Uri, File>? {
-        return runCatching {
-            val dir = File(cacheDir, "captures").apply { mkdirs() }
-            val imageFile = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-            if (!imageFile.exists()) imageFile.createNewFile()
-            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", imageFile)
-            Pair(uri, imageFile)
-        }.getOrNull()
+        val candidates = listOfNotNull(
+            externalCacheDir?.let { File(it, "captures") },
+            File(cacheDir, "captures")
+        )
+        for (dir in candidates) {
+            val res = runCatching {
+                dir.mkdirs()
+                val imageFile = File(dir, "scan_${System.currentTimeMillis()}.jpg")
+                if (!imageFile.exists()) imageFile.createNewFile()
+                val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", imageFile)
+                Pair(uri, imageFile)
+            }.getOrNull()
+            if (res != null) return res
+        }
+        return null
     }
 
     inner class AndroidBridge {
@@ -1480,12 +1575,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun shareText(title: String, text: String) {
             runOnUiThread {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, title)
-                    putExtra(Intent.EXTRA_TEXT, text)
+                runCatching {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(sendIntent, title))
                 }
-                startActivity(Intent.createChooser(sendIntent, title))
             }
         }
 
@@ -1831,8 +1928,13 @@ class MainActivity : AppCompatActivity() {
             // Only remove external opened docs; preserve fresh camera captures across process/activity restarts
             if (externalDocDir.exists()) externalDocDir.deleteRecursively()
         }
-        ioExecutor.shutdownNow()
-        webView.destroy()
+        runCatching { ioExecutor.shutdownNow() }
+        runCatching {
+            if (::webView.isInitialized) {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            }
+        }
         super.onDestroy()
     }
 }

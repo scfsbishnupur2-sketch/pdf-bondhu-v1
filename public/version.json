@@ -1,6 +1,6 @@
 {
-  "version": "3.0.3",
-  "build": "20261127-10",
-  "updatedAt": "2026-11-27",
-  "notes": "ONEORA v3.0.3 — Universal Android Camera Scanner Fix + Manifest-Driven GitHub Push Auto-Update (OTA)"
+  "version": "3.0.4",
+  "build": "20261128-11",
+  "updatedAt": "2026-11-28",
+  "notes": "ONEORA v3.0.4 — Android Crash Fixes (Android 8-15), Low-RAM Camera Recovery & Zero-Config GitHub Push Auto-Update (OTA)"
 }

@@ -57,7 +57,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -67,7 +67,9 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentIntent(contentPending)
             .build()
 
-        manager.notify(id.hashCode(), notification)
+        runCatching {
+            manager.notify(id.hashCode(), notification)
+        }
     }
 
     companion object {

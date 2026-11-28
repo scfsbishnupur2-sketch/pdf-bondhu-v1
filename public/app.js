@@ -3186,6 +3186,27 @@ function initPdfScanner() {
     handleIncomingScanFiles(fl, false);
     galleryInput.value = "";
   });
+  window.openScannedPhotoFromAndroid = async (localUrl) => {
+    if (!localUrl) return;
+    try {
+      if (typeof window.openPdfBondhuTool === "function") {
+        window.openPdfBondhuTool("pdfScanner");
+      }
+      const resp = await fetch(localUrl, { cache: "no-store" });
+      if (!resp.ok) return;
+      const blob = await resp.blob();
+      let f;
+      try {
+        f = new File([blob], "scan_" + Date.now() + ".jpg", { type: blob.type || "image/jpeg" });
+      } catch (e) {
+        blob.name = "scan_" + Date.now() + ".jpg";
+        f = blob;
+      }
+      await handleIncomingScanFiles([f], true);
+    } catch (err) {
+      console.error("Recovered Android scan photo failed:", err);
+    }
+  };
   savePdfBtn.addEventListener("click", async () => {
     if (pages.length === 0) return;
     if (stageMode !== "preview") setStageMode("preview");

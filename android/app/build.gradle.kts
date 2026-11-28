@@ -19,8 +19,8 @@ android {
         applicationId = "com.nayak.pdfbondhu"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10
-        versionName = "3.0.3"
+        versionCode = 11
+        versionName = "3.0.4"
 
         buildConfigField("String", "APP_URL", "\"$configuredAppUrl\"")
         buildConfigField("String", "GITHUB_REPO", "\"$configuredGithubRepo\"")
