@@ -121,10 +121,35 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
   }
   function computeTriggerMs(dateKey, timeStr) {
-    const dPart = dateKey || todayKey();
-    const tPart = timeStr || "09:00";
+    const dPart = String(dateKey || todayKey()).trim();
+    const tPart = String(timeStr || "09:00").trim();
+    const dm = dPart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    const tm = tPart.match(/^(\d{1,2}):(\d{1,2})/);
+    if (dm) {
+      const dtNum = new Date(
+        Number(dm[1]),
+        Number(dm[2]) - 1,
+        Number(dm[3]),
+        tm ? Number(tm[1]) : 9,
+        tm ? Number(tm[2]) : 0,
+        0,
+        0
+      );
+      if (!isNaN(dtNum.getTime())) return dtNum.getTime();
+    }
     const dt = /* @__PURE__ */ new Date(`${dPart}T${tPart}:00`);
     return isNaN(dt.getTime()) ? Date.now() + 6e4 : dt.getTime();
+  }
+  function syncAllActiveNativeReminders() {
+    if (!(global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function")) return;
+    const now = Date.now();
+    loadItems().forEach((item) => {
+      if (item.kind !== "reminder" || item.status !== "active") return;
+      const trig = computeTriggerMs(item.dateKey, item.timeStr);
+      if (trig > now) {
+        scheduleNativeOrWebReminder(item);
+      }
+    });
   }
   function scheduleNativeOrWebReminder(item) {
     if (item.kind !== "reminder" || item.status !== "active") return;
@@ -506,14 +531,25 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function renderRemindersView(items) {
     const reminders = items.filter((i) => i.kind === "reminder" && i.status !== "archived").sort((a, b) => computeTriggerMs(a.dateKey, a.timeStr) - computeTriggerMs(b.dateKey, b.timeStr));
-    const notifSupported = "Notification" in global || global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function";
+    const hasNative = Boolean(global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function");
+    const nativeNotifBlocked = Boolean(hasNative && typeof global.AndroidBridge.areNotificationsEnabled === "function" && !global.AndroidBridge.areNotificationsEnabled());
+    const notifSupported = "Notification" in global || hasNative;
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <form id="oneoraReminderForm" class="lg:col-span-5 pastel-stage3-card p-5 space-y-3">
-          <div>
-            <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Set Reliable Reminder</h3>
-            <p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-0.5">${global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function" ? "Backed by Android AlarmManager & reboot persistence." : notifSupported ? "Uses Browser Notification Alerts while ONEORA is open." : "In-app visual reminder alert."}</p>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Set Reliable Reminder</h3>
+              <p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-0.5">${hasNative ? "Backed by exact Android AlarmClock & reboot persistence." : notifSupported ? "Uses Browser Notification Alerts while ONEORA is open." : "In-app visual reminder alert."}</p>
+            </div>
+            <button type="button" id="remTestNotifBtn" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-[11px] font-extrabold shrink-0 min-h-[36px] hover:opacity-90 transition">Test Alert</button>
           </div>
+          ${nativeNotifBlocked ? `
+            <div class="rounded-2xl bg-[#FFF1A8] dark:bg-[#3A3219] border border-[#EAB308]/40 p-3 flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-[#6B5000] dark:text-[#FDE68A]">Notifications are off for ONEORA. Turn them on so reminders can ring.</p>
+              <button type="button" id="remOpenNotifSettingsBtn" class="px-3 py-1.5 rounded-full bg-[#5B3FD0] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Enable</button>
+            </div>
+          ` : ""}
           <div class="flex flex-wrap gap-1.5">
             ${["Medicine", "Bill Payment", "Birthday", "Document Renewal", "Meeting"].map((p) => `
               <button type="button" data-rem-preset="${p}" class="px-3 py-1.5 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold hover:bg-[#5B3FD0] hover:text-white min-h-[38px] transition">${p}</button>
@@ -858,6 +894,54 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         render();
       });
     });
+    const testNotifBtn = root.querySelector("#remTestNotifBtn");
+    if (testNotifBtn) {
+      testNotifBtn.addEventListener("click", () => {
+        if (global.AndroidBridge && typeof global.AndroidBridge.sendTestNotification === "function") {
+          try {
+            global.AndroidBridge.sendTestNotification();
+          } catch (e) {}
+          return;
+        }
+        if ("Notification" in global) {
+          if (Notification.permission === "granted") {
+            try {
+              new Notification("ONEORA Reminder Working!", {
+                body: "Notifications are enabled for your scheduled reminders.",
+                icon: "./pwa-192x192.png"
+              });
+            } catch (e) {}
+            notifyToast("Test Alert Sent", "Check your notification tray.", "success");
+          } else {
+            Notification.requestPermission().then((perm) => {
+              if (perm === "granted") {
+                try {
+                  new Notification("ONEORA Reminder Working!", {
+                    body: "Notifications are now active.",
+                    icon: "./pwa-192x192.png"
+                  });
+                } catch (e) {}
+                notifyToast("Notifications Enabled", "Your reminders will alert you.", "success");
+              } else {
+                notifyToast("Notifications Blocked", "Enable notification permission in browser/phone settings.", "warning");
+              }
+            }).catch(() => {});
+          }
+        } else {
+          notifyToast("Reminder Alert Ready", "In-app reminder alerts are active.", "info");
+        }
+      });
+    }
+    const openNotifSettingsBtn = root.querySelector("#remOpenNotifSettingsBtn");
+    if (openNotifSettingsBtn) {
+      openNotifSettingsBtn.addEventListener("click", () => {
+        if (global.AndroidBridge && typeof global.AndroidBridge.openNotificationSettings === "function") {
+          try {
+            global.AndroidBridge.openNotificationSettings();
+          } catch (e) {}
+        }
+      });
+    }
     root.querySelectorAll("[data-pl-del]").forEach((btn) => {
       btn.addEventListener("click", () => {
         deleteItem(btn.getAttribute("data-pl-del"));
@@ -868,6 +952,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const OneoraPlanner = {
     init() {
       startWebReminderWatcher();
+      syncAllActiveNativeReminders();
       render();
     },
     render,

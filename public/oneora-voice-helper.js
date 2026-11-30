@@ -457,9 +457,23 @@
     // Schedule native Android reminder bridge if running in APK
     try {
       if (global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function") {
-        var dt = new Date(rec.dateKey + "T" + rec.timeStr + ":00");
-        var triggerMs = isNaN(dt.getTime()) ? Date.now() + 60000 : dt.getTime();
-        global.AndroidBridge.scheduleReminder(rec.id, rec.title, rec.body || rec.category, triggerMs);
+        var triggerMs = Date.now() + 60000;
+        var dm = String(rec.dateKey || "").trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        var tm = String(rec.timeStr || "09:00").trim().match(/^(\d{1,2}):(\d{1,2})/);
+        if (dm) {
+          var dt = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), tm ? Number(tm[1]) : 9, tm ? Number(tm[2]) : 0, 0, 0);
+          if (!isNaN(dt.getTime())) triggerMs = dt.getTime();
+        } else {
+          var dtFallback = new Date(rec.dateKey + "T" + rec.timeStr + ":00");
+          if (!isNaN(dtFallback.getTime())) triggerMs = dtFallback.getTime();
+        }
+        global.AndroidBridge.scheduleReminder(
+          String(rec.id),
+          String(rec.title || "ONEORA Reminder"),
+          String(rec.body || rec.category || "Scheduled reminder from ONEORA"),
+          Number(triggerMs),
+          String(rec.repeat || "none")
+        );
       }
     } catch (e) {}
     return rec;

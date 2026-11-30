@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
@@ -30,55 +32,82 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, id: String, title: String, body: String) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "ONEORA Reminders",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Daily planner, bill, and document expiry reminders"
-                enableVibration(true)
-            }
-            manager.createNotificationChannel(channel)
-        }
-
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            action = "com.nayak.pdfbondhu.ACTION_SHORTCUT"
-            putExtra("shortcut_tool", "oneoraPlannerTab")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPending = PendingIntent.getActivity(
-            context,
-            id.hashCode(),
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setAutoCancel(true)
-            .setContentIntent(contentPending)
-            .build()
-
-        runCatching {
-            manager.notify(id.hashCode(), notification)
-        }
-    }
-
     companion object {
         const val PREFS_NAME = "oneora_reminders_store"
-        const val CHANNEL_ID = "oneora_reminders"
+        const val CHANNEL_ID = "oneora_reminders_v2"
         const val EXTRA_ID = "reminder_id"
         const val EXTRA_TITLE = "reminder_title"
         const val EXTRA_BODY = "reminder_body"
         const val EXTRA_REPEAT = "reminder_repeat"
+
+        fun ensureNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "ONEORA Reminders & Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Daily planner, medicine, bill, and document expiry reminders"
+                enableLights(true)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 300L, 150L, 300L)
+                setSound(soundUri, audioAttrs)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        fun showNotification(context: Context, id: String, title: String, body: String) {
+            ensureNotificationChannel(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                action = "com.nayak.pdfbondhu.ACTION_SHORTCUT"
+                putExtra("shortcut_tool", "oneoraPlannerTab")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentPending = PendingIntent.getActivity(
+                context,
+                id.hashCode(),
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setSound(soundUri)
+                .setVibrate(longArrayOf(0L, 300L, 150L, 300L))
+                .setAutoCancel(true)
+                .setContentIntent(contentPending)
+                .build()
+
+            runCatching {
+                manager.notify(id.hashCode(), notification)
+            }
+        }
+
+        fun showTestNotification(context: Context) {
+            showNotification(
+                context,
+                "oneora_test_alert_${System.currentTimeMillis()}",
+                "ONEORA Reminder Working!",
+                "Notifications are active on this phone. Your scheduled reminders will ring on time."
+            )
+        }
 
         fun scheduleReminder(
             context: Context,
@@ -88,6 +117,7 @@ class ReminderReceiver : BroadcastReceiver() {
             triggerAtMillis: Long,
             repeat: String
         ) {
+            ensureNotificationChannel(context)
             val now = System.currentTimeMillis()
             val safeTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -105,20 +135,44 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val showIntent = Intent(context, MainActivity::class.java).apply {
+                action = "com.nayak.pdfbondhu.ACTION_SHORTCUT"
+                putExtra("shortcut_tool", "oneoraPlannerTab")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val showPending = PendingIntent.getActivity(
+                context,
+                (id.hashCode() xor 0x5A5A),
+                showIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 alarmManager.canScheduleExactAlarms()
             } else {
                 true
             }
 
-            try {
-                if (canExact) {
+            // Use setAlarmClock first: it bypasses OEM Doze restrictions (Oppo/Realme/Vivo/Xiaomi/Samsung)
+            // and delivers the reminder on the exact second even when the app is closed.
+            var scheduled = false
+            if (canExact) {
+                scheduled = runCatching {
+                    val info = AlarmManager.AlarmClockInfo(safeTrigger, showPending)
+                    alarmManager.setAlarmClock(info, pending)
+                    true
+                }.getOrDefault(false)
+            }
+            if (!scheduled && canExact) {
+                scheduled = runCatching {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)
-                } else {
+                    true
+                }.getOrDefault(false)
+            }
+            if (!scheduled) {
+                runCatching {
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)
                 }
-            } catch (_: SecurityException) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)
             }
 
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -194,6 +248,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 "monthly" -> {
                     cal.add(Calendar.MONTH, 1)
+                    cal.timeInMillis
+                }
+                "yearly" -> {
+                    cal.add(Calendar.YEAR, 1)
                     cal.timeInMillis
                 }
                 else -> null

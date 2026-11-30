@@ -10,8 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.ExifInterface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -23,6 +26,7 @@ import android.print.PrintManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +50,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -72,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val otaDir: File by lazy { File(filesDir, "ota_www").apply { mkdirs() } }
     private val externalDocDir: File by lazy { File(cacheDir, "external_doc").apply { mkdirs() } }
+    private val scanReadyDir: File by lazy { File(filesDir, "scan_ready").apply { mkdirs() } }
     private val adManager: OneoraAdManager by lazy { OneoraAdManager(this) }
     private val billingManager: OneoraBillingManager by lazy { OneoraBillingManager(this) }
 
@@ -79,12 +85,14 @@ class MainActivity : AppCompatActivity() {
     private var pendingChooserParams: WebChromeClient.FileChooserParams? = null
     private var cameraPhotoUri: Uri? = null
     private var cameraPhotoFilePath: String? = null
+    private var cameraPhotoIsMediaStore: Boolean = false
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var hasLoadedOnce = false
     private var isFileChooserActive = false
     private val appLaunchMs = System.currentTimeMillis()
     private var lastBackPressedMs = 0L
     private var lastOtaCheckMs = 0L
+    private var lastNotifPromptMs = 0L
     private var otaUpdatePendingApply = false
     @Volatile private var pendingExternalDocUrl: String? = null
     @Volatile private var pendingExternalDocName: String? = null
@@ -112,8 +120,19 @@ class MainActivity : AppCompatActivity() {
             if (cameraPhotoFilePath == null) {
                 cameraPhotoFilePath = camPrefs.getString("pending_path", null)
             }
+            if (!cameraPhotoIsMediaStore) {
+                cameraPhotoIsMediaStore = camPrefs.getBoolean("pending_is_mediastore", false)
+            }
+
+            val pendingUri = cameraPhotoUri
+            val pendingPath = cameraPhotoFilePath
+            val pendingIsMediaStore = cameraPhotoIsMediaStore
 
             if (result.resultCode != Activity.RESULT_OK) {
+                // Remove empty MediaStore placeholder row if user cancelled the camera
+                if (pendingIsMediaStore && pendingUri != null) {
+                    runCatching { contentResolver.delete(pendingUri, null, null) }
+                }
                 clearPendingCameraState()
                 callback?.onReceiveValue(null)
                 return@registerForActivityResult
@@ -132,11 +151,17 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (uris.isEmpty()) {
-                val pendingUri = cameraPhotoUri
-                val pendingPath = cameraPhotoFilePath
                 val photoFile = pendingPath?.let { File(it) }
+                val hasFileBytes = photoFile != null && photoFile.exists() && photoFile.length() > 0L
+                val hasStreamBytes = if (!hasFileBytes && pendingUri != null) {
+                    runCatching {
+                        contentResolver.openInputStream(pendingUri)?.use { it.read() != -1 } ?: false
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
 
-                if (pendingUri != null && photoFile != null && photoFile.exists() && photoFile.length() > 0L) {
+                if (pendingUri != null && (hasFileBytes || hasStreamBytes)) {
                     uris.add(pendingUri)
                 } else {
                     // Fallback for OEM cameras that ignore EXTRA_OUTPUT and return a Bitmap in extras["data"]
@@ -150,50 +175,57 @@ class MainActivity : AppCompatActivity() {
                     }.getOrNull()
 
                     if (thumbBitmap != null) {
-                        val targetPair = if (pendingUri != null && photoFile != null) {
-                            Pair(pendingUri, photoFile)
-                        } else {
-                            createCameraImageFileAndUri()
-                        }
-                        if (targetPair != null) {
-                            runCatching {
-                                targetPair.second.parentFile?.mkdirs()
-                                FileOutputStream(targetPair.second).use { fos ->
-                                    thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
-                                    fos.flush()
-                                }
-                                if (targetPair.second.exists() && targetPair.second.length() > 0L) {
-                                    uris.add(targetPair.first)
-                                }
+                        runCatching {
+                            scanReadyDir.mkdirs()
+                            val outFile = File(scanReadyDir, "scan_thumb_${System.currentTimeMillis()}.jpg")
+                            FileOutputStream(outFile).use { fos ->
+                                thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                fos.flush()
                             }
-                        }
-                    } else if (pendingUri != null) {
-                        // Some OEMs write to the ContentProvider URI directly without updating cached File length
-                        val hasBytes = runCatching {
-                            contentResolver.openInputStream(pendingUri)?.use { it.read() != -1 } ?: false
-                        }.getOrDefault(false)
-                        if (hasBytes) {
-                            uris.add(pendingUri)
+                            if (outFile.exists() && outFile.length() > 0L) {
+                                val outUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", outFile)
+                                uris.add(outUri)
+                            }
                         }
                     }
                 }
             }
 
+            // If user picked from Gallery in chooser instead of Camera, remove unused empty MediaStore row
+            val usedPendingCameraUri = pendingUri != null && uris.contains(pendingUri)
+            if (pendingIsMediaStore && pendingUri != null && !usedPendingCameraUri) {
+                runCatching { contentResolver.delete(pendingUri, null, null) }
+            }
+
             clearPendingCameraState()
-            if (callback == null) {
-                // Activity was recreated by Android's Low Memory Killer while the Camera app was open!
-                // Recover the captured photo into the Document Scanner automatically instead of losing it.
-                val firstUri = uris.firstOrNull()
-                if (firstUri != null) {
-                    recoverCapturedPhotoIntoScanner(firstUri)
-                }
+
+            if (uris.isEmpty()) {
+                Toast.makeText(this, "Could not read camera photo. Try Import Photos.", Toast.LENGTH_SHORT).show()
+                callback?.onReceiveValue(null)
                 return@registerForActivityResult
             }
-            if (uris.isNotEmpty()) {
-                callback.onReceiveValue(uris.toTypedArray())
+
+            if (callback == null) {
+                // Activity was recreated by Android's Low Memory Killer while the Camera app was open!
+                recoverCapturedPhotoIntoScanner(uris.first(), deleteSourceMediaStore = pendingIsMediaStore && usedPendingCameraUri)
+                return@registerForActivityResult
+            }
+
+            if (usedPendingCameraUri) {
+                // Downscale huge 48MP-108MP camera captures natively (<= 2200px, upright EXIF) on background thread
+                // so WebView never runs out of memory on 3GB-4GB RAM phones, and clean temp MediaStore entry.
+                val rawList = uris.toList()
+                ioExecutor.execute {
+                    val processed = rawList.map { rawUri ->
+                        val isTempMedia = pendingIsMediaStore && rawUri == pendingUri
+                        prepareWebSafeImageUri(rawUri, deleteSourceMediaStore = isTempMedia)
+                    }
+                    runOnUiThread {
+                        runCatching { callback.onReceiveValue(processed.toTypedArray()) }
+                    }
+                }
             } else {
-                Toast.makeText(this, "Could not read camera photo. Try Import Photos.", Toast.LENGTH_SHORT).show()
-                callback.onReceiveValue(null)
+                callback.onReceiveValue(uris.toTypedArray())
             }
         }
 
@@ -297,12 +329,17 @@ class MainActivity : AppCompatActivity() {
         // Clean stale temporary camera captures older than 2 hours (never wipe fresh active captures)
         runCatching {
             val cutoff = System.currentTimeMillis() - 2 * 60 * 60 * 1000L
-            File(cacheDir, "captures").listFiles()?.forEach { f ->
-                if (f.isFile && f.lastModified() < cutoff) f.delete()
-            }
-            externalCacheDir?.let { extCache ->
-                File(extCache, "captures").listFiles()?.forEach { f ->
-                    if (f.isFile && f.lastModified() < cutoff) f.delete()
+            listOfNotNull(
+                File(cacheDir, "captures"),
+                externalCacheDir?.let { File(it, "captures") },
+                File(filesDir, "captures"),
+                scanReadyDir,
+                getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            ).forEach { dir ->
+                dir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.startsWith("scan_") && f.lastModified() < cutoff) {
+                        f.delete()
+                    }
                 }
             }
         }
@@ -312,6 +349,7 @@ class MainActivity : AppCompatActivity() {
                 cameraPhotoUri = runCatching { Uri.parse(s) }.getOrNull()
             }
             cameraPhotoFilePath = st.getString("cameraPhotoFilePath")
+            cameraPhotoIsMediaStore = st.getBoolean("cameraPhotoIsMediaStore", false)
         }
 
         runCatching { configureWebView() }.onFailure {
@@ -320,6 +358,8 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         runCatching { handleIncomingDocumentIntent(intent) }
         runCatching { loadAppUrl() }
+        // Ensure high-priority reminder channel exists early
+        runCatching { ReminderReceiver.ensureNotificationChannel(this) }
         // Defer notification permission prompt slightly so startup & splash never collide on Android 13-15
         if (::webView.isInitialized) {
             webView.postDelayed({ runCatching { requestNotificationPermissionIfNeeded() } }, 1500L)
@@ -331,15 +371,17 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         cameraPhotoUri?.let { outState.putString("cameraPhotoUri", it.toString()) }
         cameraPhotoFilePath?.let { outState.putString("cameraPhotoFilePath", it) }
+        outState.putBoolean("cameraPhotoIsMediaStore", cameraPhotoIsMediaStore)
     }
 
-    private fun recoverCapturedPhotoIntoScanner(uri: Uri) {
+    private fun recoverCapturedPhotoIntoScanner(uri: Uri, deleteSourceMediaStore: Boolean = false) {
         ioExecutor.execute {
             runCatching {
+                val safeUri = prepareWebSafeImageUri(uri, deleteSourceMediaStore)
                 externalDocDir.mkdirs()
                 val token = "recovered_scan_${System.currentTimeMillis()}.jpg"
                 val destFile = File(externalDocDir, token)
-                contentResolver.openInputStream(uri)?.use { input ->
+                contentResolver.openInputStream(safeUri)?.use { input ->
                     FileOutputStream(destFile).use { output ->
                         input.copyTo(output)
                         output.flush()
@@ -1429,23 +1471,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun savePendingCameraState(uri: Uri, filePath: String) {
-        cameraPhotoUri = uri
-        cameraPhotoFilePath = filePath
+    private data class CameraOutputTarget(
+        val uri: Uri,
+        val filePath: String?,
+        val isMediaStore: Boolean
+    )
+
+    private fun savePendingCameraState(target: CameraOutputTarget) {
+        cameraPhotoUri = target.uri
+        cameraPhotoFilePath = target.filePath
+        cameraPhotoIsMediaStore = target.isMediaStore
         getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
             .edit()
-            .putString("pending_uri", uri.toString())
-            .putString("pending_path", filePath)
+            .putString("pending_uri", target.uri.toString())
+            .putString("pending_path", target.filePath)
+            .putBoolean("pending_is_mediastore", target.isMediaStore)
             .apply()
     }
 
     private fun clearPendingCameraState() {
         cameraPhotoUri = null
         cameraPhotoFilePath = null
+        cameraPhotoIsMediaStore = false
         getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
             .edit()
             .remove("pending_uri")
             .remove("pending_path")
+            .remove("pending_is_mediastore")
             .apply()
     }
 
@@ -1458,16 +1510,18 @@ class MainActivity : AppCompatActivity() {
 
         // Direct camera capture (<input capture="environment">) — bypasses buggy OEM ACTION_CHOOSER wrappers!
         if (params.isCaptureEnabled && allowCamera) {
-            val pair = createCameraImageFileAndUri()
-            if (pair != null) {
-                val (uri, file) = pair
-                savePendingCameraState(uri, file.absolutePath)
-                val captureIntent = buildDirectCameraIntent(uri)
+            val target = createCameraOutputUri()
+            if (target != null) {
+                savePendingCameraState(target)
+                val captureIntent = buildDirectCameraIntent(target.uri)
                 val launched = runCatching {
                     fileChooserLauncher.launch(captureIntent)
                     true
                 }.getOrDefault(false)
                 if (launched) return
+                if (target.isMediaStore) {
+                    runCatching { contentResolver.delete(target.uri, null, null) }
+                }
                 clearPendingCameraState()
             }
         }
@@ -1475,9 +1529,9 @@ class MainActivity : AppCompatActivity() {
         val extraIntents = mutableListOf<Intent>()
         val isMulti = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
         if (allowCamera && !isMulti) {
-            createCameraImageFileAndUri()?.let { (uri, file) ->
-                savePendingCameraState(uri, file.absolutePath)
-                val captureIntent = buildDirectCameraIntent(uri)
+            createCameraOutputUri()?.let { target ->
+                savePendingCameraState(target)
+                val captureIntent = buildDirectCameraIntent(target.uri)
                 extraIntents.add(captureIntent)
             }
         }
@@ -1516,6 +1570,9 @@ class MainActivity : AppCompatActivity() {
             fileChooserLauncher.launch(chooserIntent)
         } catch (e: Exception) {
             isFileChooserActive = false
+            if (cameraPhotoIsMediaStore && cameraPhotoUri != null) {
+                runCatching { contentResolver.delete(cameraPhotoUri!!, null, null) }
+            }
             clearPendingCameraState()
             filePathCallback?.onReceiveValue(null)
             filePathCallback = null
@@ -1546,22 +1603,141 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createCameraImageFileAndUri(): Pair<Uri, File>? {
+    /**
+     * Creates a camera output URI that NEVER triggers the Oppo/Realme/Vivo/Xiaomi/Samsung
+     * "Out of space" OEM camera error:
+     * - Android 10+ (API 29+): uses MediaStore.Images.Media.EXTERNAL_CONTENT_URI (shared storage,
+     *   zero runtime storage permissions needed, full free-space visibility for OEM Camera apps).
+     * - Android 7-9 (API 24-28) or fallback: uses app-specific Pictures/ or files/ directory via
+     *   FileProvider WITHOUT pre-creating a 0-byte file and NEVER using cacheDir/externalCacheDir.
+     */
+    private fun createCameraOutputUri(): CameraOutputTarget? {
+        val stamp = System.currentTimeMillis()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val mediaUri = runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "ONEORA_scan_$stamp.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ONEORA Scans")
+                }
+                contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull()
+            if (mediaUri != null) {
+                return CameraOutputTarget(mediaUri, null, isMediaStore = true)
+            }
+        }
+
         val candidates = listOfNotNull(
-            externalCacheDir?.let { File(it, "captures") },
-            File(cacheDir, "captures")
+            getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+            File(filesDir, "captures")
         )
         for (dir in candidates) {
-            val res = runCatching {
+            val target = runCatching {
                 dir.mkdirs()
-                val imageFile = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-                if (!imageFile.exists()) imageFile.createNewFile()
+                val imageFile = File(dir, "scan_$stamp.jpg")
+                // Do NOT call imageFile.createNewFile() — OEM cameras treat pre-created 0-byte files as quota errors
                 val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", imageFile)
-                Pair(uri, imageFile)
+                CameraOutputTarget(uri, imageFile.absolutePath, isMediaStore = false)
             }.getOrNull()
-            if (res != null) return res
+            if (target != null) return target
         }
         return null
+    }
+
+    /**
+     * Downscales high-megapixel (48MP-108MP) camera photos natively to <= 2200px long edge,
+     * applies EXIF rotation upright, writes a lightweight ~350KB JPEG to filesDir/scan_ready/,
+     * and deletes the temporary MediaStore capture so Gallery stays clean and WebView never OOMs.
+     */
+    private fun prepareWebSafeImageUri(rawUri: Uri, deleteSourceMediaStore: Boolean): Uri {
+        val maxEdge = 2200
+        return runCatching {
+            // 1. Read dimensions only (0 KB bitmap RAM)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(rawUri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) {
+                return rawUri
+            }
+
+            // 2. Read EXIF orientation safely (built-in API 24+)
+            val orientation = runCatching {
+                contentResolver.openInputStream(rawUri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                }
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            // 3. Calculate power-of-2 inSampleSize to stay well within low-RAM limits
+            var inSampleSize = 1
+            val longest = maxOf(srcW, srcH)
+            while ((longest / (inSampleSize * 2)) >= maxEdge) {
+                inSampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                this.inSampleSize = inSampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = contentResolver.openInputStream(rawUri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOpts)
+            } ?: return rawUri
+
+            // 4. Apply exact scale (<= maxEdge) + EXIF rotation in a single transform pass
+            val matrix = Matrix()
+            val curLong = maxOf(decoded.width, decoded.height)
+            if (curLong > maxEdge) {
+                val scale = maxEdge.toFloat() / curLong.toFloat()
+                matrix.postScale(scale, scale)
+            }
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+            }
+
+            val finalBitmap = if (!matrix.isIdentity) {
+                val transformed = Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, matrix, true
+                )
+                if (transformed !== decoded) decoded.recycle()
+                transformed
+            } else {
+                decoded
+            }
+
+            scanReadyDir.mkdirs()
+            val outFile = File(scanReadyDir, "scan_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(outFile).use { fos ->
+                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                fos.flush()
+            }
+            finalBitmap.recycle()
+
+            if (outFile.exists() && outFile.length() > 0L) {
+                if (deleteSourceMediaStore) {
+                    runCatching { contentResolver.delete(rawUri, null, null) }
+                }
+                FileProvider.getUriForFile(this, "${packageName}.fileprovider", outFile)
+            } else {
+                rawUri
+            }
+        }.getOrDefault(rawUri)
     }
 
     inner class AndroidBridge {
@@ -1837,6 +2013,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long) {
+            scheduleReminder(id, title, body, triggerAtMillis, "none")
+        }
+
+        @JavascriptInterface
         fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long, repeat: String) {
             runCatching {
                 ReminderReceiver.scheduleReminder(
@@ -1847,6 +2028,86 @@ class MainActivity : AppCompatActivity() {
                     triggerAtMillis,
                     repeat.ifBlank { "none" }
                 )
+            }
+            // Ensure notifications are permitted on Android 13-15 when the user schedules a reminder
+            // (skip during initial 4s startup sync so it never spams prompts or collides with splash)
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - appLaunchMs > 4_000L && nowMs - lastNotifPromptMs > 10_000L) {
+                runOnUiThread {
+                    val enabled = areNotificationsEnabled()
+                    if (!enabled) {
+                        lastNotifPromptMs = System.currentTimeMillis()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestNotificationPermissionIfNeeded()
+                        } else {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Please enable ONEORA notifications in Phone Settings so reminders can ring.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun areNotificationsEnabled(): Boolean {
+            return runCatching {
+                val notifOn = NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifOn && ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                } else {
+                    notifOn
+                }
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runOnUiThread {
+                runCatching {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        }
+                    } else {
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                    }
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, "Open Settings -> Apps -> ONEORA -> Notifications", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun sendTestNotification() {
+            runOnUiThread {
+                if (!areNotificationsEnabled()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Allow ONEORA notifications first, then tap Test Alert again.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@runOnUiThread
+                }
+                ReminderReceiver.showTestNotification(this@MainActivity)
+                Toast.makeText(this@MainActivity, "Test notification sent!", Toast.LENGTH_SHORT).show()
             }
         }
 

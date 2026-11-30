@@ -1,6 +1,6 @@
 {
-  "version": "3.0.4",
-  "build": "20261128-11",
-  "updatedAt": "2026-11-28",
-  "notes": "ONEORA v3.0.4 — Android Crash Fixes (Android 8-15), Low-RAM Camera Recovery & Zero-Config GitHub Push Auto-Update (OTA)"
+  "version": "3.0.5",
+  "build": "20261129-12",
+  "updatedAt": "2026-11-29",
+  "notes": "ONEORA v3.0.5 — Fixed Android Camera 'Out of space' error on Oppo/Realme/Vivo/Xiaomi/Samsung phones, Native Auto-Downscaler & Exact Reminder Notifications"
 }

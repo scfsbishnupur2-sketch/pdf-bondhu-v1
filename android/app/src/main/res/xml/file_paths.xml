@@ -12,6 +12,9 @@
     <files-path
         name="app_files"
         path="." />
+    <external-files-path
+        name="ext_pictures"
+        path="Pictures/" />
     <external-path
         name="downloads"
         path="Download/" />
