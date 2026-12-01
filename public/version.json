@@ -1,6 +1,6 @@
 {
-  "version": "3.0.5",
-  "build": "20261129-12",
-  "updatedAt": "2026-11-29",
-  "notes": "ONEORA v3.0.5 — Fixed Android Camera 'Out of space' error on Oppo/Realme/Vivo/Xiaomi/Samsung phones, Native Auto-Downscaler & Exact Reminder Notifications"
+  "version": "3.0.6",
+  "build": "20261130-13",
+  "updatedAt": "2026-11-30",
+  "notes": "ONEORA v3.0.6 — Fixed ONEORA Website links in APK, Vercel & GitHub Pages"
 }

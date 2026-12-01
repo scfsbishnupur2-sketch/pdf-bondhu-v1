@@ -1326,7 +1326,11 @@ class MainActivity : AppCompatActivity() {
 
     private inner class LocalAndOtaPathHandler : WebViewAssetLoader.PathHandler {
         override fun handle(path: String): WebResourceResponse? {
-            val cleanPath = path.trimStart('/').ifEmpty { "index.html" }
+            val rawPath = path.trimStart('/').trimEnd('/').ifEmpty { "index.html" }
+            val cleanPath = when (rawPath.lowercase()) {
+                "website", "about", "pricing", "privacy", "terms" -> "landing.html"
+                else -> rawPath
+            }
             if (cleanPath.contains("..")) return null
 
             // Stream externally opened phone documents (PDF, Word, Excel, PPT, CSV, TXT) directly from private cache

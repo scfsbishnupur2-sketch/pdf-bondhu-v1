@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/website", "destination": "/landing.html" },
+    { "source": "/about", "destination": "/landing.html" },
+    { "source": "/pricing", "destination": "/landing.html" },
+    { "source": "/privacy", "destination": "/landing.html" },
+    { "source": "/terms", "destination": "/landing.html" }
+  ]
+}
