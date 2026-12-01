@@ -1,0 +1,9 @@
+{
+  "version": "3.0.6",
+  "build": "05e0c5e7459e",
+  "updatedAt": "2026-12-01",
+  "notes": "ONEORA v3.0.6 — Fixed ONEORA Website links in APK, Vercel & GitHub Pages",
+  "buildHash": "05e0c5e7459e599493ef98e2d5522746a09e36d406150cc846209039f4049a90",
+  "commitSha": "2ac0dc8f788c",
+  "builtAt": "2026-12-01T11:10:33.755Z"
+}
