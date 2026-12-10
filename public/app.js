@@ -516,8 +516,8 @@ const scanSettings = {
   // 'standard' (2400px/0.92), 'high' (3200px/0.95), 'original' (native/lossless embed)
   quality: 0.95,
   // Always >= 0.92
-  autoMagic: "original"
-  // 'original' (default), 'magic', 'gray', 'bw'
+  autoMagic: "magic"
+  // 'magic' (default — Flatbed White Paper + True Vivid Ink), 'vivid', 'original', 'gray', 'bw'
 };
 const scanWorkerBridge = /* @__PURE__ */ (() => {
   let worker = null;
@@ -563,7 +563,7 @@ const scanWorkerBridge = /* @__PURE__ */ (() => {
             delete pending[id];
             reject(new Error("Worker timeout"));
           }
-        }, 5e3);
+        }, 18e3);
         pending[id] = {
           resolve: function(v) {
             clearTimeout(timer);
@@ -1151,8 +1151,8 @@ const cvUtils = {
     fCtx.drawImage(small, 0, 0, w, h);
     return fCtx.getImageData(0, 0, w, h).data;
   },
-  // Studio-grade document enhancement: Magic Color, Auto Pro, Crisp B&W, Whiteboard, Grayscale, Original
-  enhanceScanCanvas: (srcCanvas, filterMode = "magic", adjustments = { brightness: 0, contrast: 0, sharpness: 30 }, maxDim = 2e3) => {
+  // Studio-grade document enhancement: Magic Colour (default), Vibrant Colour, Original, Grayscale, Crisp B&W
+  enhanceScanCanvas: (srcCanvas, filterMode = "magic", adjustments = { brightness: 0, contrast: 0, sharpness: 0 }, maxDim = 2e3) => {
     let w = srcCanvas.width;
     let h = srcCanvas.height;
     if (w > maxDim || h > maxDim) {
@@ -1177,86 +1177,86 @@ const cvUtils = {
     const data = imgData.data;
     const needsBg = filterMode !== "original";
     const bgData = needsBg ? cvUtils._buildIlluminationMap(canvas, w, h) : null;
-    const contrastFactor = 259 * (contr * 2.2 + 255) / (255 * (259 - contr * 2.2));
-    const brightOffset = bright * 1.65;
+    const contrastFactor = 259 * (contr * 2.1 + 255) / (255 * (259 - contr * 2.1));
+    const brightOffset = bright * 1.5;
+    const isVivid = filterMode === "vivid" || filterMode === "autopro" || filterMode === "whiteboard";
+    const isMagic = filterMode === "magic" || isVivid;
+    const whiteCut = isVivid ? 0.84 : 0.87;
+    const whiteSoft = isVivid ? 0.70 : 0.74;
+    const inkGamma = isVivid ? 1.38 : 1.28;
+    const satBoost = isVivid ? 1.60 : 1.38;
+
     for (let i = 0; i < data.length; i += 4) {
       let r = data[i];
       let g = data[i + 1];
       let b = data[i + 2];
-      if (filterMode === "magic") {
-        const bgLum = Math.max(58, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
-        const gain = Math.min(1.65, 246 / bgLum);
-        let nr = Math.min(255, r * gain);
-        let ng = Math.min(255, g * gain);
-        let nb = Math.min(255, b * gain);
-        nr = nr * 0.68 + r * 0.32;
-        ng = ng * 0.68 + g * 0.32;
-        nb = nb * 0.68 + b * 0.32;
-        const maxC = Math.max(nr, ng, nb);
-        const minC = Math.min(nr, ng, nb);
+      if (isMagic) {
+        const bgR = Math.max(46, bgData[i]);
+        const bgG = Math.max(46, bgData[i + 1]);
+        const bgB = Math.max(46, bgData[i + 2]);
+        let rr = r / bgR; if (rr > 1) rr = 1;
+        let gg = g / bgG; if (gg > 1) gg = 1;
+        let bb = b / bgB; if (bb > 1) bb = 1;
+        const maxC = Math.max(rr, gg, bb);
+        const minC = Math.min(rr, gg, bb);
         const chroma = maxC - minC;
-        const lum = nr * 0.299 + ng * 0.587 + nb * 0.114;
-        if (lum > 224 && chroma < 24) {
-          const t = Math.min(1, (lum - 224) / 26);
-          nr = nr + (255 - nr) * t;
-          ng = ng + (255 - ng) * t;
-          nb = nb + (255 - nb) * t;
+        const lum = rr * 0.299 + gg * 0.587 + bb * 0.114;
+        if (lum >= whiteCut && chroma < 0.13) {
+          r = 255;
+          g = 255;
+          b = 255;
         } else {
-          nr = (nr - 128) * 1.08 + 128;
-          ng = (ng - 128) * 1.08 + 128;
-          nb = (nb - 128) * 1.08 + 128;
+          let whitePull = 0;
+          if (lum > whiteSoft && chroma < 0.15) {
+            const t = Math.min(1, (lum - whiteSoft) / (whiteCut - whiteSoft));
+            const smoothT = t * t * (3 - 2 * t);
+            whitePull = smoothT * (1 - Math.min(1, chroma / 0.15));
+          }
+          let cr = Math.pow(rr, inkGamma);
+          let cg = Math.pow(gg, inkGamma);
+          let cb = Math.pow(bb, inkGamma);
+          cr = Math.max(0, Math.min(1, (cr - 0.035) / 0.915));
+          cg = Math.max(0, Math.min(1, (cg - 0.035) / 0.915));
+          cb = Math.max(0, Math.min(1, (cb - 0.035) / 0.915));
+          if (chroma > 0.055) {
+            const avg = (cr + cg + cb) / 3;
+            const boost = 1 + (satBoost - 1) * Math.min(1, (chroma - 0.055) / 0.16);
+            cr = Math.max(0, Math.min(1, avg + (cr - avg) * boost));
+            cg = Math.max(0, Math.min(1, avg + (cg - avg) * boost));
+            cb = Math.max(0, Math.min(1, avg + (cb - avg) * boost));
+          }
+          if (whitePull > 0) {
+            cr += (1 - cr) * whitePull;
+            cg += (1 - cg) * whitePull;
+            cb += (1 - cb) * whitePull;
+          }
+          r = cr * 255;
+          g = cg * 255;
+          b = cb * 255;
         }
-        r = nr;
-        g = ng;
-        b = nb;
-      } else if (filterMode === "autopro") {
-        const bgR = Math.max(40, bgData[i]);
-        const bgG = Math.max(40, bgData[i + 1]);
-        const bgB = Math.max(40, bgData[i + 2]);
-        const nr = Math.min(255, r / bgR * 246);
-        const ng = Math.min(255, g / bgG * 246);
-        const nb = Math.min(255, b / bgB * 246);
-        r = nr * 0.72 + r * 0.28;
-        g = ng * 0.72 + g * 0.28;
-        b = nb * 0.72 + b * 0.28;
-        const avg = (r + g + b) / 3;
-        r = avg + (r - avg) * 1.12;
-        g = avg + (g - avg) * 1.12;
-        b = avg + (b - avg) * 1.12;
-      } else if (filterMode === "whiteboard") {
-        const bgR = Math.max(36, bgData[i]);
-        const bgG = Math.max(36, bgData[i + 1]);
-        const bgB = Math.max(36, bgData[i + 2]);
-        let nr = Math.min(255, r / bgR * 260);
-        let ng = Math.min(255, g / bgG * 260);
-        let nb = Math.min(255, b / bgB * 260);
-        const lum = nr * 0.299 + ng * 0.587 + nb * 0.114;
-        if (lum > 196) {
-          nr = ng = nb = 255;
-        } else {
-          const avg = (nr + ng + nb) / 3;
-          nr = avg + (nr - avg) * 1.42;
-          ng = avg + (ng - avg) * 1.42;
-          nb = avg + (nb - avg) * 1.42;
-        }
-        r = nr;
-        g = ng;
-        b = nb;
       } else if (filterMode === "bw") {
         const lum = r * 0.299 + g * 0.587 + b * 0.114;
-        const bgLum = Math.max(32, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
+        const bgLum = Math.max(40, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
         const ratio = lum / bgLum;
         let v;
-        if (ratio >= 0.85) v = 255;
-        else if (ratio <= 0.62) v = 12;
-        else v = (ratio - 0.62) / 0.23 * 243 + 12;
+        if (ratio >= 0.83) v = 255;
+        else if (ratio <= 0.58) v = 10;
+        else {
+          const bt = (ratio - 0.58) / 0.25;
+          v = bt * bt * (3 - 2 * bt) * 245 + 10;
+        }
         r = g = b = v;
       } else if (filterMode === "gray") {
         const lum = r * 0.299 + g * 0.587 + b * 0.114;
-        const bgLum = Math.max(34, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
-        let v = Math.min(255, lum / bgLum * 250);
-        v = v > 224 ? 255 : Math.max(0, (v - 14) * 1.08);
-        r = g = b = v;
+        const bgLum = Math.max(44, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
+        const gr = Math.min(1, lum / bgLum);
+        let gv;
+        if (gr >= 0.87) gv = 255;
+        else {
+          const gc = Math.max(0, Math.min(1, (Math.pow(gr, 1.32) - 0.04) / 0.88));
+          gv = gc * 255;
+        }
+        r = g = b = gv;
       }
       if (bright !== 0 || contr !== 0) {
         r = contrastFactor * (r + brightOffset - 128) + 128;
@@ -1267,17 +1267,19 @@ const cvUtils = {
       data[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
       data[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
     }
-    if (sharp > 4) {
-      const amount = sharp / 100 * 0.85;
+    const effectiveSharp = sharp > 0 ? sharp : (isVivid ? 48 : isMagic ? 34 : filterMode === "gray" ? 28 : 0);
+    if (effectiveSharp > 4) {
+      const amount = effectiveSharp / 100 * 0.65;
       const copy = new Uint8ClampedArray(data);
       const stride = w * 4;
       for (let y = 1; y < h - 1; y++) {
         for (let x = 1; x < w - 1; x++) {
           const idx = y * stride + x * 4;
+          if (copy[idx] >= 253 && copy[idx + 1] >= 253 && copy[idx + 2] >= 253) continue;
           for (let c = 0; c < 3; c++) {
             const center = copy[idx + c];
-            const neighbors = copy[idx - 4 + c] + copy[idx + 4 + c] + copy[idx - stride + c] + copy[idx + stride + c];
-            const val = center + amount * (center * 4 - neighbors);
+            const blurVal = (copy[idx - 4 + c] + copy[idx + 4 + c] + copy[idx - stride + c] + copy[idx + stride + c]) * 0.25;
+            const val = center + (center - blurVal) * amount;
             data[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
           }
         }
@@ -2267,16 +2269,17 @@ function initPdfScanner() {
   if (setAutoMagic) {
     setAutoMagic.value = scanSettings.autoMagic;
     setAutoMagic.addEventListener("change", (e) => {
-      scanSettings.autoMagic = e.target.value || "original";
+      scanSettings.autoMagic = e.target.value || "magic";
     });
   }
   const filterLabels = {
-    original: "Original Colours",
-    magic: "Magic Colour",
+    magic: "Magic Colour (Pro)",
+    vivid: "Vibrant Colour",
+    original: "Original Photo",
     gray: "Grayscale",
-    bw: "B&W",
-    autopro: "Auto Pro",
-    whiteboard: "Whiteboard"
+    bw: "Crisp B&W",
+    autopro: "Vibrant Colour",
+    whiteboard: "Vibrant Colour"
   };
   let pages = [];
   let activeIndex = -1;
@@ -3119,7 +3122,7 @@ function initPdfScanner() {
     await new Promise((r) => setTimeout(r, 20));
     let importedCount = 0;
     try {
-      const defaultMode = scanSettings.autoMagic || "original";
+      const defaultMode = scanSettings.autoMagic || "magic";
       for (const file of filesArr) {
         let originalBytes = new Uint8Array(0);
         try {
@@ -3166,7 +3169,8 @@ function initPdfScanner() {
       if (importedCount > 0) {
         setStageMode("preview");
         renderStudioUI();
-        utils.showToast("Scan Ready", `Captured ${importedCount} page${importedCount > 1 ? "s" : ""} in Original Colours. Tap Crop or Filters anytime.`);
+        const modeLabel = filterLabels[defaultMode] || "Magic Colour (Pro)";
+        utils.showToast("Scan Ready", `Enhanced ${importedCount} page${importedCount > 1 ? "s" : ""} with ${modeLabel} — clean white paper & crisp colours.`);
       }
     } catch (err) {
       console.error("Scan ingest error:", err);
@@ -3186,14 +3190,19 @@ function initPdfScanner() {
     handleIncomingScanFiles(fl, false);
     galleryInput.value = "";
   });
+  let lastRecoveredScanUrl = "";
   window.openScannedPhotoFromAndroid = async (localUrl) => {
-    if (!localUrl) return;
+    if (!localUrl || localUrl === lastRecoveredScanUrl) return "ok";
+    lastRecoveredScanUrl = localUrl;
     try {
       if (typeof window.openPdfBondhuTool === "function") {
         window.openPdfBondhuTool("pdfScanner");
       }
       const resp = await fetch(localUrl, { cache: "no-store" });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        lastRecoveredScanUrl = "";
+        return "err";
+      }
       const blob = await resp.blob();
       let f;
       try {
@@ -3203,10 +3212,23 @@ function initPdfScanner() {
         f = blob;
       }
       await handleIncomingScanFiles([f], true);
+      return "ok";
     } catch (err) {
+      lastRecoveredScanUrl = "";
       console.error("Recovered Android scan photo failed:", err);
+      return "err";
     }
   };
+  if (window.AndroidBridge && typeof window.AndroidBridge.getPendingRecoveredScanUrl === "function") {
+    try {
+      const pendingRecovered = window.AndroidBridge.getPendingRecoveredScanUrl();
+      if (pendingRecovered) {
+        setTimeout(() => {
+          window.openScannedPhotoFromAndroid(pendingRecovered);
+        }, 60);
+      }
+    } catch (e) {}
+  }
   savePdfBtn.addEventListener("click", async () => {
     if (pages.length === 0) return;
     if (stageMode !== "preview") setStageMode("preview");

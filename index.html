@@ -1142,8 +1142,9 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">Default Capture Colour</label>
                 <select id="scanSetAutoMagic" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs font-medium outline-none focus:border-cyan-400 min-h-[44px]">
-                  <option value="original" selected>Original Colours (Default)</option>
-                  <option value="magic">Magic Colour (Preserve Ink Hue)</option>
+                  <option value="magic" selected>Magic Colour (Pro White Paper · Default)</option>
+                  <option value="vivid">Vibrant Colour (Extra Punch &amp; Stamps)</option>
+                  <option value="original">Original Photo</option>
                   <option value="gray">Grayscale</option>
                   <option value="bw">B&amp;W (Crisp Text)</option>
                 </select>
@@ -1203,7 +1204,7 @@
 
                 <!-- Active Filter Badge Overlay -->
                 <div id="scanActiveFilterBadge" class="absolute top-3 left-3 bg-slate-900/90 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                  Original Colours
+                  Magic Colour (Pro)
                 </div>
 
                 <!-- Quick Auto / Full Page Toggle Pill -->
@@ -1242,8 +1243,9 @@
                   <button type="button" id="scanApplyFilterAllBtn" class="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 underline">Apply to all pages</button>
                 </div>
                 <div class="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
-                  <button type="button" data-filter="original" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950 whitespace-nowrap min-h-[40px]">Original</button>
-                  <button type="button" data-filter="magic" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Magic Colour</button>
+                  <button type="button" data-filter="magic" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950 whitespace-nowrap min-h-[40px]">Magic Colour</button>
+                  <button type="button" data-filter="vivid" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Vibrant Colour</button>
+                  <button type="button" data-filter="original" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Original</button>
                   <button type="button" data-filter="gray" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Grayscale</button>
                   <button type="button" data-filter="bw" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">B&amp;W</button>
                 </div>

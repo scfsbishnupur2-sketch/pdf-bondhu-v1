@@ -1,9 +1,11 @@
 /* ==========================================================================
-   ONEORA — High-Precision Offline Document Scanner Web Worker (Pure ES2017)
+   ONEORA — Studio-Grade Offline Document Scanner Web Worker (Pure ES2017)
    - Document edge detection (background chroma + Sobel + largest convex quad)
    - Ignores table/background, computes auto-straighten angle
    - Exact inverse homography perspective warp at >= 2400px off the main thread
-   - Hue-preserving filters: Original (default), Magic Colour, Grayscale, B&W
+   - Per-channel RGB local illumination normalization (Flatbed White Paper +
+     True Vivid Ink / Stamp Colours + Crisp Dark Text + Unsharp Clarity)
+   - Modes: Magic Colour (default), Vibrant Colour, Original, Grayscale, B&W
    ========================================================================== */
 'use strict';
 
@@ -89,7 +91,6 @@ function simplifyHullToQuad(hull) {
   if (hull.length < 4) return null;
   if (hull.length === 4) return orderPoints(hull);
 
-  // Pick 4 initial corners using extreme diagonal sums/diffs
   var tl = hull[0], tr = hull[0], br = hull[0], bl = hull[0];
   for (var i = 0; i < hull.length; i++) {
     var p = hull[i];
@@ -101,7 +102,6 @@ function simplifyHullToQuad(hull) {
   var best = [tl, tr, br, bl];
   var bestArea = quadArea(best);
 
-  // Refine each vertex along hull to maximize enclosed quadrilateral area (3 passes)
   for (var pass = 0; pass < 3; pass++) {
     for (var k = 0; k < 4; k++) {
       for (var h = 0; h < hull.length; h++) {
@@ -126,7 +126,6 @@ function detectDocumentQuad(rgba, w, h) {
   var gArr = new Float32Array(total);
   var bArr = new Float32Array(total);
 
-  // 1. Sample outer border ring (3.5% margin) to model table/background color
   var bgR = 0, bgG = 0, bgB = 0, bgL = 0, bgCnt = 0;
   var bx = Math.max(2, Math.floor(w * 0.035));
   var by = Math.max(2, Math.floor(h * 0.035));
@@ -152,7 +151,6 @@ function detectDocumentQuad(rgba, w, h) {
     bgR /= bgCnt; bgG /= bgCnt; bgB /= bgCnt; bgL /= bgCnt;
   }
 
-  // 2. Sample central 40% region as document interior prior
   var fgR = 0, fgG = 0, fgB = 0, fgL = 0, fgCnt = 0;
   var cx0 = Math.floor(w * 0.30), cx1 = Math.floor(w * 0.70);
   var cy0 = Math.floor(h * 0.30), cy1 = Math.floor(h * 0.70);
@@ -166,14 +164,12 @@ function detectDocumentQuad(rgba, w, h) {
     fgR /= fgCnt; fgG /= fgCnt; fgB /= fgCnt; fgL /= fgCnt;
   }
 
-  // 3. Build foreground document score map (color distance from table + closeness to paper)
   var bgFgDist = Math.sqrt(
     (fgR - bgR) * (fgR - bgR) +
     (fgG - bgG) * (fgG - bgG) +
     (fgB - bgB) * (fgB - bgB)
   );
 
-  // 4. 3x3 box blur luminance for Sobel edge detection
   var blur = new Float32Array(total);
   for (var y2 = 1; y2 < h - 1; y2++) {
     for (var x2 = 1; x2 < w - 1; x2++) {
@@ -201,7 +197,6 @@ function detectDocumentQuad(rgba, w, h) {
 
   var candidates = [];
 
-  // Method A: Paper-vs-Table foreground mask + largest connected component convex hull
   if (bgFgDist > 24) {
     var mask = new Uint8Array(total);
     for (var p = 0; p < total; p++) {
@@ -215,14 +210,12 @@ function detectDocumentQuad(rgba, w, h) {
         (gArr[p] - fgG) * (gArr[p] - fgG) +
         (bArr[p] - fgB) * (bArr[p] - fgB)
       );
-      // Pixel belongs to document if closer to paper tone or bright low-saturation interior
       var isBrightNeutral = lum[p] > Math.max(125, bgL + 18) && (Math.max(rArr[p], gArr[p], bArr[p]) - Math.min(rArr[p], gArr[p], bArr[p])) < 55;
       if (dBg > bgFgDist * 0.44 && (dFg < dBg * 1.15 || isBrightNeutral)) {
         mask[p] = 1;
       }
     }
 
-    // Flood-fill largest connected component (BFS) to discard stray desk highlights
     var visited = new Uint8Array(total);
     var bestComp = null;
     var bestCount = 0;
@@ -275,7 +268,6 @@ function detectDocumentQuad(rgba, w, h) {
     }
   }
 
-  // Method B: Strong outer Sobel edge hull (handles white paper on light table with shadow border)
   var edgeThresh = Math.max(28, maxGrad * 0.22);
   var edgePts = [];
   for (var ey = by; ey < h - by; ey += 2) {
@@ -293,7 +285,6 @@ function detectDocumentQuad(rgba, w, h) {
     }
   }
 
-  // Score candidate quads by area ratio, convexity, aspect sanity, and edge gradient support
   function scoreQuad(q) {
     var area = quadArea(q);
     var areaRatio = area / total;
@@ -306,7 +297,6 @@ function detectDocumentQuad(rgba, w, h) {
     var minSide = Math.min(wTop, wBot, hLeft, hRight);
     if (minSide < Math.min(w, h) * 0.22) return -1;
 
-    // Sample gradient along all 4 sides
     var sideSupport = 0;
     var samples = 24;
     for (var s = 0; s < 4; s++) {
@@ -363,7 +353,6 @@ function detectDocumentQuad(rgba, w, h) {
     ];
   }
 
-  // Estimate document skew angle in degrees from top & bottom edge vectors
   var topAngle = Math.atan2(normCorners[1].y - normCorners[0].y, normCorners[1].x - normCorners[0].x) * 180 / Math.PI;
   var botAngle = Math.atan2(normCorners[2].y - normCorners[3].y, normCorners[2].x - normCorners[3].x) * 180 / Math.PI;
   var skewDeg = Math.round(((topAngle + botAngle) * 0.5) * 10) / 10;
@@ -446,93 +435,144 @@ function warpPerspective(srcRgba, sw, sh, corners, outW, outH) {
   return out;
 }
 
-// Fast local luminance background map (preserves RGB hue — divides ONLY luminance, never distorts green/blue ink!)
-function estimateLuminanceBackground(rgba, w, h) {
-  var scale = Math.min(1, 72 / Math.max(w, h));
-  var bw = Math.max(12, Math.round(w * scale));
-  var bh = Math.max(12, Math.round(h * scale));
-  var small = new Float32Array(bw * bh);
-
-  for (var sy = 0; sy < bh; sy++) {
-    var oy = Math.min(h - 1, Math.floor(sy / scale));
-    for (var sx = 0; sx < bw; sx++) {
-      var ox = Math.min(w - 1, Math.floor(sx / scale));
-      var o = (oy * w + ox) * 4;
-      small[sy * bw + sx] = rgba[o] * 0.299 + rgba[o + 1] * 0.587 + rgba[o + 2] * 0.114;
-    }
-  }
-
-  // Morphological max (radius 3) + 3x3 smooth blur estimates paper brightness under shadows
+/* --------------------------------------------------------------------------
+   Studio Flatbed RGB Paper Illumination Estimator
+   Estimates local paper color (R, G, B) under shadows, folds, and warm/cool
+   room lighting so paper becomes pure snow-white (#FFFFFF) while preserving
+   exact blue/red/green pen ink, official stamps, and crisp dark printed text.
+   -------------------------------------------------------------------------- */
+function morphDilateAndSmoothChannel(small, bw, bh, rad, blurRad) {
   var hMax = new Float32Array(bw * bh);
   var vMax = new Float32Array(bw * bh);
-  var rad = 3;
+  var hBlur = new Float32Array(bw * bh);
+  var out = new Float32Array(bw * bh);
+
+  // Horizontal max (dilation removes thin dark text & lines)
   for (var y = 0; y < bh; y++) {
+    var row = y * bw;
     for (var x = 0; x < bw; x++) {
       var m = 0;
-      for (var k = -rad; k <= rad; k++) {
-        var nx = x + k < 0 ? 0 : x + k >= bw ? bw - 1 : x + k;
-        var val = small[y * bw + nx];
-        if (val > m) m = val;
+      var xStart = x - rad < 0 ? 0 : x - rad;
+      var xEnd = x + rad >= bw ? bw - 1 : x + rad;
+      for (var k = xStart; k <= xEnd; k++) {
+        var v = small[row + k];
+        if (v > m) m = v;
       }
-      hMax[y * bw + x] = m;
+      hMax[row + x] = m;
     }
   }
+  // Vertical max
   for (var y2 = 0; y2 < bh; y2++) {
+    var yStart = y2 - rad < 0 ? 0 : y2 - rad;
+    var yEnd = y2 + rad >= bh ? bh - 1 : y2 + rad;
     for (var x2 = 0; x2 < bw; x2++) {
       var m2 = 0;
-      for (var k2 = -rad; k2 <= rad; k2++) {
-        var ny = y2 + k2 < 0 ? 0 : y2 + k2 >= bh ? bh - 1 : y2 + k2;
-        var val2 = hMax[ny * bw + x2];
-        if (val2 > m2) m2 = val2;
+      for (var k2 = yStart; k2 <= yEnd; k2++) {
+        var v2 = hMax[k2 * bw + x2];
+        if (v2 > m2) m2 = v2;
       }
       vMax[y2 * bw + x2] = m2;
     }
   }
-  var smooth = new Float32Array(bw * bh);
+  // Separable smooth box blur (prevents halos near dark stamps/photos)
   for (var y3 = 0; y3 < bh; y3++) {
+    var r3 = y3 * bw;
     for (var x3 = 0; x3 < bw; x3++) {
-      var sum = 0, cnt = 0;
-      for (var dy = -2; dy <= 2; dy++) {
-        var ny3 = y3 + dy < 0 ? 0 : y3 + dy >= bh ? bh - 1 : y3 + dy;
-        for (var dx = -2; dx <= 2; dx++) {
-          var nx3 = x3 + dx < 0 ? 0 : x3 + dx >= bw ? bw - 1 : x3 + dx;
-          sum += vMax[ny3 * bw + nx3];
-          cnt++;
-        }
+      var s = 0, c = 0;
+      var xs = x3 - blurRad < 0 ? 0 : x3 - blurRad;
+      var xe = x3 + blurRad >= bw ? bw - 1 : x3 + blurRad;
+      for (var kx = xs; kx <= xe; kx++) {
+        s += vMax[r3 + kx];
+        c++;
       }
-      smooth[y3 * bw + x3] = sum / cnt;
+      hBlur[r3 + x3] = s / c;
     }
   }
-  return { map: smooth, bw: bw, bh: bh };
+  for (var y4 = 0; y4 < bh; y4++) {
+    var ys = y4 - blurRad < 0 ? 0 : y4 - blurRad;
+    var ye = y4 + blurRad >= bh ? bh - 1 : y4 + blurRad;
+    for (var x4 = 0; x4 < bw; x4++) {
+      var s2 = 0, c2 = 0;
+      for (var ky = ys; ky <= ye; ky++) {
+        s2 += hBlur[ky * bw + x4];
+        c2++;
+      }
+      out[y4 * bw + x4] = s2 / c2;
+    }
+  }
+  return out;
 }
 
-function sampleBg(bg, x, y, w, h) {
-  var fx = (x / Math.max(1, w - 1)) * (bg.bw - 1);
-  var fy = (y / Math.max(1, h - 1)) * (bg.bh - 1);
-  var x0 = Math.floor(fx);
-  var y0 = Math.floor(fy);
-  var x1 = Math.min(bg.bw - 1, x0 + 1);
-  var y1 = Math.min(bg.bh - 1, y0 + 1);
+function estimatePaperBackgroundRGB(rgba, w, h) {
+  var scale = Math.min(1, 96 / Math.max(w, h));
+  var bw = Math.max(16, Math.round(w * scale));
+  var bh = Math.max(16, Math.round(h * scale));
+  var total = bw * bh;
+  var sR = new Float32Array(total);
+  var sG = new Float32Array(total);
+  var sB = new Float32Array(total);
+
+  // Sample 2x2 neighborhood max per grid cell to avoid landing on thin ink strokes
+  for (var sy = 0; sy < bh; sy++) {
+    var oy0 = Math.min(h - 1, Math.floor(sy / scale));
+    var oy1 = Math.min(h - 1, oy0 + 1);
+    for (var sx = 0; sx < bw; sx++) {
+      var ox0 = Math.min(w - 1, Math.floor(sx / scale));
+      var ox1 = Math.min(w - 1, ox0 + 1);
+      var o00 = (oy0 * w + ox0) * 4;
+      var o10 = (oy0 * w + ox1) * 4;
+      var o01 = (oy1 * w + ox0) * 4;
+      var o11 = (oy1 * w + ox1) * 4;
+      var idx = sy * bw + sx;
+      sR[idx] = Math.max(rgba[o00], rgba[o10], rgba[o01], rgba[o11]);
+      sG[idx] = Math.max(rgba[o00 + 1], rgba[o10 + 1], rgba[o01 + 1], rgba[o11 + 1]);
+      sB[idx] = Math.max(rgba[o00 + 2], rgba[o10 + 2], rgba[o01 + 2], rgba[o11 + 2]);
+    }
+  }
+
+  return {
+    r: morphDilateAndSmoothChannel(sR, bw, bh, 4, 3),
+    g: morphDilateAndSmoothChannel(sG, bw, bh, 4, 3),
+    b: morphDilateAndSmoothChannel(sB, bw, bh, 4, 3),
+    bw: bw,
+    bh: bh
+  };
+}
+
+function sampleBgChannel(arr, bw, bh, x, y, w, h) {
+  var fx = (x / Math.max(1, w - 1)) * (bw - 1);
+  var fy = (y / Math.max(1, h - 1)) * (bh - 1);
+  var x0 = fx | 0;
+  var y0 = fy | 0;
+  var x1 = x0 + 1 < bw ? x0 + 1 : bw - 1;
+  var y1 = y0 + 1 < bh ? y0 + 1 : bh - 1;
   var tx = fx - x0;
   var ty = fy - y0;
-  var v00 = bg.map[y0 * bg.bw + x0];
-  var v10 = bg.map[y0 * bg.bw + x1];
-  var v01 = bg.map[y1 * bg.bw + x0];
-  var v11 = bg.map[y1 * bg.bw + x1];
-  return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+  var row0 = y0 * bw;
+  var row1 = y1 * bw;
+  var top = arr[row0 + x0] + (arr[row0 + x1] - arr[row0 + x0]) * tx;
+  var bot = arr[row1 + x0] + (arr[row1 + x1] - arr[row1 + x0]) * tx;
+  return top + (bot - top) * ty;
 }
 
-// Hue-preserving filter processor
+// Studio-Grade Document Colour & Flatbed White-Paper Processor
 function enhanceRgba(rgba, w, h, filterMode, bright, contr, sharp) {
   var out = new Uint8ClampedArray(rgba);
   if (filterMode === 'original' && !bright && !contr && !sharp) {
     return out;
   }
 
-  var needsBg = filterMode === 'magic' || filterMode === 'bw' || filterMode === 'gray' || filterMode === 'autopro' || filterMode === 'whiteboard';
-  var bg = needsBg ? estimateLuminanceBackground(out, w, h) : null;
+  var needsBg = filterMode !== 'original';
+  var bg = needsBg ? estimatePaperBackgroundRGB(out, w, h) : null;
   var contrastFactor = (259 * (contr * 2.1 + 255)) / (255 * (259 - contr * 2.1));
   var brightOffset = bright * 1.5;
+
+  var isVivid = filterMode === 'vivid' || filterMode === 'autopro' || filterMode === 'whiteboard';
+  var isMagic = filterMode === 'magic' || isVivid;
+  var whiteCut = isVivid ? 0.84 : 0.87;
+  var whiteSoft = isVivid ? 0.70 : 0.74;
+  var inkGamma = isVivid ? 1.38 : 1.28;
+  var satBoost = isVivid ? 1.60 : 1.38;
 
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
@@ -541,49 +581,100 @@ function enhanceRgba(rgba, w, h, filterMode, bright, contr, sharp) {
       var g = out[i + 1];
       var b = out[i + 2];
 
-      if (filterMode === 'magic' || filterMode === 'autopro') {
-        // Hue-preserving mild shadow removal & contrast boost:
-        // Scales ALL 3 channels by the SAME scalar luminance gain so green signatures & blue ink keep exact hue!
-        var lum = r * 0.299 + g * 0.587 + b * 0.114;
-        var bgLum = Math.max(60, sampleBg(bg, x, y, w, h));
-        // Gentle shadow lift (blend 58% normalized + 42% original)
-        var targetGain = Math.min(1.85, 246 / bgLum);
-        var gain = 1 + (targetGain - 1) * 0.62;
-        var nr = Math.min(255, r * gain);
-        var ng = Math.min(255, g * gain);
-        var nb = Math.min(255, b * gain);
+      if (isMagic) {
+        // 1. Per-channel local illumination division -> removes shadows, creases & yellow/gray cast
+        var bgR = Math.max(46, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
+        var bgG = Math.max(46, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
+        var bgB = Math.max(46, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
 
-        // Mild paper white cleanup ONLY on very light, low-saturation paper pixels (never touches colored ink!)
-        var maxC = Math.max(nr, ng, nb);
-        var minC = Math.min(nr, ng, nb);
-        var sat = maxC > 0 ? (maxC - minC) / maxC : 0;
-        var nLum = nr * 0.299 + ng * 0.587 + nb * 0.114;
-        if (nLum > 218 && sat < 0.16) {
-          var t = Math.min(1, (nLum - 218) / 30);
-          nr = nr + (255 - nr) * t * 0.85;
-          ng = ng + (255 - ng) * t * 0.85;
-          nb = nb + (255 - nb) * t * 0.85;
+        var rr = r / bgR; if (rr > 1.0) rr = 1.0;
+        var gg = g / bgG; if (gg > 1.0) gg = 1.0;
+        var bb = b / bgB; if (bb > 1.0) bb = 1.0;
+
+        var maxC = rr > gg ? (rr > bb ? rr : bb) : (gg > bb ? gg : bb);
+        var minC = rr < gg ? (rr < bb ? rr : bb) : (gg < bb ? gg : bb);
+        var chroma = maxC - minC;
+        var lum = rr * 0.299 + gg * 0.587 + bb * 0.114;
+
+        // 2. Crisp flatbed white-paper floor (only snaps neutral light paper; NEVER erases blue/red/green ink!)
+        if (lum >= whiteCut && chroma < 0.13) {
+          r = 255; g = 255; b = 255;
         } else {
-          // Gentle contrast curve around midpoint preserving channel ratios
-          nr = 128 + (nr - 128) * 1.08;
-          ng = 128 + (ng - 128) * 1.08;
-          nb = 128 + (nb - 128) * 1.08;
+          // Smooth anti-aliased paper whitening near edges & creases
+          var whitePull = 0;
+          if (lum > whiteSoft && chroma < 0.15) {
+            var t = (lum - whiteSoft) / (whiteCut - whiteSoft);
+            if (t > 1) t = 1;
+            // Smoothstep curve for silk-smooth text anti-aliasing
+            var smoothT = t * t * (3 - 2 * t);
+            var chromaAtten = 1 - Math.min(1, chroma / 0.15);
+            whitePull = smoothT * chromaAtten;
+          }
+
+          // 3. Rich ink darkening & black-point stretch (turns faint gray pen/Xerox into crisp dark ink)
+          // Preserve color ratios via luminance-preserving gamma + subtle black stretch
+          var cr = Math.pow(rr, inkGamma);
+          var cg = Math.pow(gg, inkGamma);
+          var cb = Math.pow(bb, inkGamma);
+
+          // Gentle black-point stretch (0.04 -> 0.0, 0.94 -> 1.0) for laser-print clarity
+          cr = (cr - 0.035) / 0.915; if (cr < 0) cr = 0; else if (cr > 1) cr = 1;
+          cg = (cg - 0.035) / 0.915; if (cg < 0) cg = 0; else if (cg > 1) cg = 1;
+          cb = (cb - 0.035) / 0.915; if (cb < 0) cb = 0; else if (cb > 1) cb = 1;
+
+          // 4. Selective colour vibrancy boost ONLY for real colored ink/stamps (keeps black text pure black)
+          if (chroma > 0.055) {
+            var avg = (cr + cg + cb) / 3;
+            var boost = 1 + (satBoost - 1) * Math.min(1, (chroma - 0.055) / 0.16);
+            cr = avg + (cr - avg) * boost;
+            cg = avg + (cg - avg) * boost;
+            cb = avg + (cb - avg) * boost;
+            if (cr < 0) cr = 0; else if (cr > 1) cr = 1;
+            if (cg < 0) cg = 0; else if (cg > 1) cg = 1;
+            if (cb < 0) cb = 0; else if (cb > 1) cb = 1;
+          }
+
+          // Blend with smooth white-paper lift
+          if (whitePull > 0) {
+            cr = cr + (1 - cr) * whitePull;
+            cg = cg + (1 - cg) * whitePull;
+            cb = cb + (1 - cb) * whitePull;
+          }
+
+          r = cr * 255;
+          g = cg * 255;
+          b = cb * 255;
         }
-        r = nr; g = ng; b = nb;
       } else if (filterMode === 'gray') {
+        var gBgR = Math.max(44, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
+        var gBgG = Math.max(44, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
+        var gBgB = Math.max(44, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
         var gLum = r * 0.299 + g * 0.587 + b * 0.114;
-        var gBg = Math.max(48, sampleBg(bg, x, y, w, h));
-        var gv = Math.min(255, (gLum / gBg) * 248);
-        gv = gv > 228 ? 255 : Math.max(0, 128 + (gv - 128) * 1.12);
+        var gBg = gBgR * 0.299 + gBgG * 0.587 + gBgB * 0.114;
+        var gr = Math.min(1, gLum / Math.max(44, gBg));
+        var gv;
+        if (gr >= 0.87) gv = 255;
+        else {
+          var gc = Math.pow(gr, 1.32);
+          gc = (gc - 0.04) / 0.88;
+          if (gc < 0) gc = 0; else if (gc > 1) gc = 1;
+          gv = gc * 255;
+        }
         r = g = b = gv;
       } else if (filterMode === 'bw') {
+        var bwBgR = Math.max(40, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
+        var bwBgG = Math.max(40, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
+        var bwBgB = Math.max(40, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
         var bwLum = r * 0.299 + g * 0.587 + b * 0.114;
-        var bwBg = Math.max(40, sampleBg(bg, x, y, w, h));
-        var ratio = bwLum / bwBg;
+        var bwBg = bwBgR * 0.299 + bwBgG * 0.587 + bwBgB * 0.114;
+        var ratio = bwLum / Math.max(40, bwBg);
         var v;
-        if (ratio >= 0.85) v = 255;
-        else if (ratio <= 0.62) v = 12;
-        else v = ((ratio - 0.62) / 0.23) * 243 + 12;
+        if (ratio >= 0.83) v = 255;
+        else if (ratio <= 0.58) v = 10;
+        else {
+          var bt = (ratio - 0.58) / 0.25;
+          v = (bt * bt * (3 - 2 * bt)) * 245 + 10;
+        }
         r = g = b = v;
       }
 
@@ -600,15 +691,20 @@ function enhanceRgba(rgba, w, h, filterMode, bright, contr, sharp) {
     }
   }
 
-  // Mild unsharp mask if sharpness > 0
-  if (sharp > 0) {
-    var amt = (sharp / 100) * 0.55;
+  // Automatic crisp-text unsharp mask for Magic / Vibrant / Gray + user slider sharpness
+  var effectiveSharp = sharp > 0 ? sharp : (isVivid ? 48 : isMagic ? 34 : filterMode === 'gray' ? 28 : 0);
+  if (effectiveSharp > 0) {
+    var amt = (effectiveSharp / 100) * 0.65;
     var src = new Uint8ClampedArray(out);
+    var stride = w * 4;
     for (var sy = 1; sy < h - 1; sy++) {
+      var rowOff = sy * stride;
       for (var sx = 1; sx < w - 1; sx++) {
-        var idx = (sy * w + sx) * 4;
-        var top = idx - w * 4;
-        var bot = idx + w * 4;
+        var idx = rowOff + sx * 4;
+        // Skip pure white paper pixels for speed & zero noise
+        if (src[idx] >= 253 && src[idx + 1] >= 253 && src[idx + 2] >= 253) continue;
+        var top = idx - stride;
+        var bot = idx + stride;
         for (var ch = 0; ch < 3; ch++) {
           var center = src[idx + ch];
           var blurVal = (src[top + ch] + src[bot + ch] + src[idx - 4 + ch] + src[idx + 4 + ch]) * 0.25;
@@ -673,7 +769,7 @@ self.onmessage = function (e) {
         warped,
         finalW,
         finalH,
-        p.filter || msg.filter || 'original',
+        p.filter || msg.filter || 'magic',
         Number(p.brightness != null ? p.brightness : msg.brightness) || 0,
         Number(p.contrast != null ? p.contrast : msg.contrast) || 0,
         Number(p.sharpness != null ? p.sharpness : msg.sharpness) || 0

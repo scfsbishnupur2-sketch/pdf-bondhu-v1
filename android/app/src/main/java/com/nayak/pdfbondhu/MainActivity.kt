@@ -3,6 +3,7 @@ package com.nayak.pdfbondhu
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ContentValues
@@ -21,6 +22,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.AlarmClock
@@ -89,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var hasLoadedOnce = false
     private var isFileChooserActive = false
+    @Volatile private var rendererRecreatedDuringCapture = false
     private val appLaunchMs = System.currentTimeMillis()
     private var lastBackPressedMs = 0L
     private var lastOtaCheckMs = 0L
@@ -108,7 +111,9 @@ class MainActivity : AppCompatActivity() {
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             isFileChooserActive = false
-            val callback = filePathCallback
+            val wasRendererKilled = rendererRecreatedDuringCapture
+            rendererRecreatedDuringCapture = false
+            val callback = if (wasRendererKilled) null else filePathCallback
             filePathCallback = null
 
             val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
@@ -388,7 +393,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 } ?: return@runCatching
                 if (destFile.exists() && destFile.length() > 0L) {
-                    pendingRecoveredScanUrl = "./__external_doc__/$token"
+                    val localUrl = "./__external_doc__/$token"
+                    pendingRecoveredScanUrl = localUrl
+                    getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("pending_recovered_scan_url", localUrl)
+                        .apply()
                     runOnUiThread {
                         if (hasLoadedOnce) dispatchPendingRecoveredScanToWeb()
                     }
@@ -398,14 +408,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dispatchPendingRecoveredScanToWeb() {
-        val url = pendingRecoveredScanUrl ?: return
-        pendingRecoveredScanUrl = null
+        val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+        val url = pendingRecoveredScanUrl ?: camPrefs.getString("pending_recovered_scan_url", null) ?: return
         val qUrl = JSONObject.quote(url)
         if (::webView.isInitialized) {
             webView.evaluateJavascript(
-                "window.openScannedPhotoFromAndroid && window.openScannedPhotoFromAndroid($qUrl);",
-                null
-            )
+                "(function(){ if (typeof window.openScannedPhotoFromAndroid === 'function') { window.openScannedPhotoFromAndroid($qUrl); return 'ok'; } return 'wait'; })();"
+            ) { res ->
+                if (res == "\"ok\"") {
+                    pendingRecoveredScanUrl = null
+                    camPrefs.edit().remove("pending_recovered_scan_url").apply()
+                } else {
+                    webView.postDelayed({ dispatchPendingRecoveredScanToWeb() }, 450L)
+                }
+            }
         }
     }
 
@@ -767,7 +783,13 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 detail: RenderProcessGoneDetail?
             ): Boolean {
-                // Recover gracefully instead of letting Android hard-crash the entire app on low-RAM / GPU resets
+                // Recover gracefully instead of letting Android hard-crash the entire app on low-RAM / GPU resets.
+                // If camera capture is in progress, mark it so the returning photo auto-loads into the scanner!
+                if (isFileChooserActive || filePathCallback != null) {
+                    rendererRecreatedDuringCapture = true
+                    filePathCallback = null
+                }
+                hasLoadedOnce = false
                 runOnUiThread {
                     runCatching {
                         val parent = webView.parent as? ViewGroup
@@ -782,11 +804,13 @@ class MainActivity : AppCompatActivity() {
                         webView = fresh
                         configureWebView()
                         loadAppUrl()
-                        Toast.makeText(
-                            this@MainActivity,
-                            "ONEORA recovered from low memory.",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        if (!rendererRecreatedDuringCapture) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "ONEORA recovered from low memory.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
                 return true
@@ -1648,13 +1672,23 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
+    private fun isLowRamDevice(): Boolean {
+        return runCatching {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            val totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+            am.isLowRamDevice || totalGb <= 4.5
+        }.getOrDefault(false)
+    }
+
     /**
-     * Downscales high-megapixel (48MP-108MP) camera photos natively to <= 2200px long edge,
+     * Downscales high-megapixel (48MP-108MP) camera photos natively to <= 1800px (low-RAM) or 2200px,
      * applies EXIF rotation upright, writes a lightweight ~350KB JPEG to filesDir/scan_ready/,
      * and deletes the temporary MediaStore capture so Gallery stays clean and WebView never OOMs.
      */
     private fun prepareWebSafeImageUri(rawUri: Uri, deleteSourceMediaStore: Boolean): Uri {
-        val maxEdge = 2200
+        val maxEdge = if (isLowRamDevice()) 1800 else 2200
         return runCatching {
             // 1. Read dimensions only (0 KB bitmap RAM)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2017,6 +2051,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getPendingRecoveredScanUrl(): String {
+            val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            val url = pendingRecoveredScanUrl ?: camPrefs.getString("pending_recovered_scan_url", null) ?: return ""
+            pendingRecoveredScanUrl = null
+            camPrefs.edit().remove("pending_recovered_scan_url").apply()
+            return url
+        }
+
+        @JavascriptInterface
+        fun scheduleReminder(title: String, body: String, triggerAtMillis: Long) {
+            scheduleReminder("rem_${System.currentTimeMillis()}", title, body, triggerAtMillis, "none")
+        }
+
+        @JavascriptInterface
         fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long) {
             scheduleReminder(id, title, body, triggerAtMillis, "none")
         }
@@ -2076,6 +2124,59 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun canScheduleExactAlarms(): Boolean {
+            return ReminderReceiver.canScheduleExactAlarms(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun openExactAlarmSettings() {
+            runOnUiThread {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.parse("package:$packageName")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                    } else {
+                        openNotificationSettings()
+                    }
+                }.onFailure {
+                    openNotificationSettings()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean {
+            return runCatching {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+                pm.isIgnoringBatteryOptimizations(packageName)
+            }.getOrDefault(true)
+        }
+
+        @JavascriptInterface
+        @SuppressLint("BatteryLife")
+        fun requestIgnoreBatteryOptimizations() {
+            runOnUiThread {
+                runCatching {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }.onFailure {
+                    runCatching {
+                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(fallback)
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun openNotificationSettings() {
             runOnUiThread {
                 runCatching {
@@ -2112,6 +2213,29 @@ class MainActivity : AppCompatActivity() {
                 }
                 ReminderReceiver.showTestNotification(this@MainActivity)
                 Toast.makeText(this@MainActivity, "Test notification sent!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun sendDelayedTestAlarm() {
+            runOnUiThread {
+                if (!areNotificationsEnabled()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Allow ONEORA notifications first, then try 10s Test Alarm.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@runOnUiThread
+                }
+                ReminderReceiver.scheduleTestIn10Seconds(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    "10-second background test alarm set! You can close the app or lock screen to test.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
 

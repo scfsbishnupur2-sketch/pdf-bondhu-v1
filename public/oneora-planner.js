@@ -533,6 +533,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const reminders = items.filter((i) => i.kind === "reminder" && i.status !== "archived").sort((a, b) => computeTriggerMs(a.dateKey, a.timeStr) - computeTriggerMs(b.dateKey, b.timeStr));
     const hasNative = Boolean(global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function");
     const nativeNotifBlocked = Boolean(hasNative && typeof global.AndroidBridge.areNotificationsEnabled === "function" && !global.AndroidBridge.areNotificationsEnabled());
+    const nativeExactBlocked = Boolean(hasNative && typeof global.AndroidBridge.canScheduleExactAlarms === "function" && !global.AndroidBridge.canScheduleExactAlarms());
+    const nativeBatteryRestricted = Boolean(hasNative && typeof global.AndroidBridge.isIgnoringBatteryOptimizations === "function" && !global.AndroidBridge.isIgnoringBatteryOptimizations());
     const notifSupported = "Notification" in global || hasNative;
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -542,12 +544,27 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
               <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Set Reliable Reminder</h3>
               <p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-0.5">${hasNative ? "Backed by exact Android AlarmClock & reboot persistence." : notifSupported ? "Uses Browser Notification Alerts while ONEORA is open." : "In-app visual reminder alert."}</p>
             </div>
-            <button type="button" id="remTestNotifBtn" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-[11px] font-extrabold shrink-0 min-h-[36px] hover:opacity-90 transition">Test Alert</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="remTestNotifBtn" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-[11px] font-extrabold min-h-[36px] hover:opacity-90 transition">Test Alert</button>
+              ${hasNative && typeof global.AndroidBridge.sendDelayedTestAlarm === "function" ? `<button type="button" id="remTest10sBtn" class="px-3 py-1.5 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-[11px] font-extrabold min-h-[36px] hover:opacity-90 transition">10s Test</button>` : ""}
+            </div>
           </div>
           ${nativeNotifBlocked ? `
             <div class="rounded-2xl bg-[#FFF1A8] dark:bg-[#3A3219] border border-[#EAB308]/40 p-3 flex items-center justify-between gap-2">
               <p class="text-[11px] font-bold text-[#6B5000] dark:text-[#FDE68A]">Notifications are off for ONEORA. Turn them on so reminders can ring.</p>
               <button type="button" id="remOpenNotifSettingsBtn" class="px-3 py-1.5 rounded-full bg-[#5B3FD0] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Enable</button>
+            </div>
+          ` : ""}
+          ${nativeExactBlocked ? `
+            <div class="rounded-2xl bg-[#FFE4E6] dark:bg-[#3B1D26] border border-[#F43F5E]/35 p-3 flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-[#881337] dark:text-[#FDA4AF]">Allow "Alarms &amp; Reminders" so alerts ring on the exact minute.</p>
+              <button type="button" id="remOpenExactAlarmBtn" class="px-3 py-1.5 rounded-full bg-[#BE123C] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Allow</button>
+            </div>
+          ` : ""}
+          ${nativeBatteryRestricted ? `
+            <div class="rounded-2xl bg-[#E0F2FE] dark:bg-[#162C3D] border border-[#38BDF8]/35 p-3 flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-[#0C4A6E] dark:text-[#BAE6FD]">Battery Saver may block background alerts on Oppo/Vivo/Xiaomi/Samsung. Allow unrestricted battery.</p>
+              <button type="button" id="remOpenBatteryBtn" class="px-3 py-1.5 rounded-full bg-[#0284C7] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Fix</button>
             </div>
           ` : ""}
           <div class="flex flex-wrap gap-1.5">
@@ -938,6 +955,36 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (global.AndroidBridge && typeof global.AndroidBridge.openNotificationSettings === "function") {
           try {
             global.AndroidBridge.openNotificationSettings();
+          } catch (e) {}
+        }
+      });
+    }
+    const test10sBtn = root.querySelector("#remTest10sBtn");
+    if (test10sBtn) {
+      test10sBtn.addEventListener("click", () => {
+        if (global.AndroidBridge && typeof global.AndroidBridge.sendDelayedTestAlarm === "function") {
+          try {
+            global.AndroidBridge.sendDelayedTestAlarm();
+          } catch (e) {}
+        }
+      });
+    }
+    const openExactAlarmBtn = root.querySelector("#remOpenExactAlarmBtn");
+    if (openExactAlarmBtn) {
+      openExactAlarmBtn.addEventListener("click", () => {
+        if (global.AndroidBridge && typeof global.AndroidBridge.openExactAlarmSettings === "function") {
+          try {
+            global.AndroidBridge.openExactAlarmSettings();
+          } catch (e) {}
+        }
+      });
+    }
+    const openBatteryBtn = root.querySelector("#remOpenBatteryBtn");
+    if (openBatteryBtn) {
+      openBatteryBtn.addEventListener("click", () => {
+        if (global.AndroidBridge && typeof global.AndroidBridge.requestIgnoreBatteryOptimizations === "function") {
+          try {
+            global.AndroidBridge.requestIgnoreBatteryOptimizations();
           } catch (e) {}
         }
       });

@@ -187,26 +187,48 @@
     try {
       const items = JSON.parse(localStorage.getItem(LEGACY_PLANNER_KEY) || "[]");
       const now = Date.now();
+      const id = `pln_${now}_${Math.random().toString(36).slice(2, 5)}`;
+      const dKey = String(dateKeyStr || todayKey()).trim();
+      const tStr = String(timeStr || "09:00").trim();
+      const repeatVal = category === "Birthday" ? "yearly" : category === "Medicine" ? "daily" : "none";
+      const bodyText = `Added from ONEORA ${category || "Companion"}`;
       items.unshift({
-        id: `pln_${now}_${Math.random().toString(36).slice(2, 5)}`,
+        id,
+        kind: "reminder",
         type: "reminder",
         title,
-        notes: `Added from ONEORA ${category}`,
-        dateKey: dateKeyStr || todayKey(),
-        timeStr: timeStr || "09:00",
+        body: bodyText,
+        notes: bodyText,
+        category: category || "Personal",
+        dateKey: dKey,
+        timeStr: tStr,
         priority: "medium",
+        status: "active",
         completed: false,
-        repeat: category === "Birthday" ? "yearly" : category === "Medicine" ? "daily" : "none",
+        repeat: repeatVal,
         createdAtMs: now,
         updatedAtMs: now
       });
       localStorage.setItem(LEGACY_PLANNER_KEY, JSON.stringify(items));
       document.dispatchEvent(new CustomEvent("oneora:plannerchange"));
       if (global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function") {
-        const dt = /* @__PURE__ */ new Date(`${dateKeyStr || todayKey()}T${timeStr || "09:00"}:00`);
-        if (!Number.isNaN(dt.getTime()) && dt.getTime() > Date.now()) {
-          global.AndroidBridge.scheduleReminder(title, `ONEORA ${category} Reminder`, dt.getTime());
+        let triggerMs = now + 6e4;
+        const dm = dKey.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        const tm = tStr.match(/^(\d{1,2}):(\d{1,2})/);
+        if (dm) {
+          const dtNum = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), tm ? Number(tm[1]) : 9, tm ? Number(tm[2]) : 0, 0, 0);
+          if (!Number.isNaN(dtNum.getTime())) triggerMs = dtNum.getTime();
+        } else {
+          const dt = /* @__PURE__ */ new Date(`${dKey}T${tStr}:00`);
+          if (!Number.isNaN(dt.getTime())) triggerMs = dt.getTime();
         }
+        global.AndroidBridge.scheduleReminder(
+          id,
+          String(title || "ONEORA Reminder"),
+          `ONEORA ${category || ""} Reminder`.trim(),
+          Number(triggerMs),
+          repeatVal
+        );
       }
       toast("Reminder Scheduled", `"${title}" added to your Planner & Reminders.`, "success");
     } catch (e) {
