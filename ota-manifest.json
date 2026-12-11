@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "version": "3.2.0",
+  "build": "efc3a32d6127",
+  "buildHash": "efc3a32d6127ae032b053a44b7c97e8ebab7af1835d558e621426d46abd3adb3",
+  "commitSha": "6056bf2c32c0",
+  "builtAt": "2026-12-11T06:49:27.814Z",
+  "fileCount": 64,
+  "files": {
+    "admob-service.js": {
+      "sha256": "2ee52eda9aa1ddde0c4303355e203c7d8f088f31d229824508627309d129c70c",
+      "size": 2348
+    },
+    "app.js": {
+      "sha256": "b2d44cf163608101b68b41a3028db65c9832249b86f7414abbf2ff246ee2d62e",
+      "size": 318523
+    },
+    "apple-touch-icon.png": {
+      "sha256": "a354a73eeb053b39cc1b9eff66f66963e6e66eeb8bd35df138da1feec456ab19",
+      "size": 2294
+    },
+    "assets/index-C4SkgXuQ.js": {
+      "sha256": "a41b247f1575534ef328f60cd8a607e5c1421cef39a55dbe64b4b0b896b2a630",
+      "size": 724110
+    },
+    "assets/index-DSimPRXG.css": {
+      "sha256": "9e07cde1e7117b3e91b7753536f7f183cf22a31d2f90c90e99dee6247e2257ed",
+      "size": 170641
+    },
+    "daily-utilities.js": {
+      "sha256": "fd1114158c38281ff9ee05b1cad954978d0c98dc6ca9b8e863a15ce6bb9643d1",
+      "size": 60507
+    },
+    "fonts/plus-jakarta-sans-400.woff2": {
+      "sha256": "221a4135d06a4b33abbd535e9a0da4e565d19545ddd9267c4e678a916d54d9b6",
+      "size": 11816
+    },
+    "fonts/plus-jakarta-sans-500.woff2": {
+      "sha256": "bad081c8dbc15aed6c5e4cde5461914f7b3bdc295b7a7aed177e4beddb79bffa",
+      "size": 12312
+    },
+    "fonts/plus-jakarta-sans-600.woff2": {
+      "sha256": "8872bb5c9111df9bd3162c2394aee6354d782b13408a4dd5bbf65c48207206e6",
+      "size": 12188
+    },
+    "fonts/plus-jakarta-sans-700.woff2": {
+      "sha256": "2050755bf475817c96ac7d914c7f07cc3c2d11ff4b3fb4747b8d41de584aad17",
+      "size": 12244
+    },
+    "fonts/plus-jakarta-sans-800.woff2": {
+      "sha256": "5f301a8ef9c266c8b596e6793d3cc826daeff9849c5af035f5386439137955ad",
+      "size": 11896
+    },
+    "i18n.js": {
+      "sha256": "86d9589a2a86e3b53fa9bd165d266c95a075b966c41265fdbc616cd39e33c953",
+      "size": 25597
+    },
+    "icon.svg": {
+      "sha256": "9daf799fe572068a61cce6d3fa9b89386e0fceaf8e5b49127ab4f20ea0ddc5b5",
+      "size": 2168
+    },
+    "index.html": {
+      "sha256": "946265c11cf597eb604c9542a2b7595c717348d07b859db47009ec7680fdecd8",
+      "size": 464613
+    },
+    "india-vault.js": {
+      "sha256": "0c42c73f6fe6812cacb309479949b9a8a6a3f7aaeda85e14592fc127042887aa",
+      "size": 163336
+    },
+    "landing.html": {
+      "sha256": "100dfe97b16fe8d10818ca19fa25aad8ffb8c3f194bc9b1ee7b1bde9136a0b00",
+      "size": 54440
+    },
+    "manifest.json": {
+      "sha256": "5e96b278622421d557f28b21501cc52ef5ce57244e6bf873a1061313cc4e77a4",
+      "size": 3554
+    },
+    "offline.html": {
+      "sha256": "83ec20587d4e0cb18c9d015793cf40f915d3fe903de9e2ff4c9d404de4b884e9",
+      "size": 1185
+    },
+    "oneora-ai-extras.js": {
+      "sha256": "a3826f771384e209241f3f0b7d3356b8c665645e8400a7b37b32afccb7ed5a4b",
+      "size": 56737
+    },
+    "oneora-companion.js": {
+      "sha256": "c9acdb58d0dbe9528aa01c0d70b69601dc4d3c402859ae9479d07a72f5da510d",
+      "size": 82369
+    },
+    "oneora-compat.js": {
+      "sha256": "6a6ef169b7f8b58a4f3e417fbbf87671a4915109a0dd7532b55c441c8d353495",
+      "size": 35529
+    },
+    "oneora-config.js": {
+      "sha256": "4d6f01f458351da627d58fea086f656dc4f386fa6c4d639d2a6edffd06f34597",
+      "size": 8613
+    },
+    "oneora-db.js": {
+      "sha256": "3e04d16bbc7a6cdb1a73525056057fd8300bf7d68c9751d18cb5a0892946b8b5",
+      "size": 12471
+    },
+    "oneora-design-system.css": {
+      "sha256": "a6f29a614597391bde80e3c41a664d17e353bbb6e6836ee3be58e5406da0d815",
+      "size": 53473
+    },
+    "oneora-fin-calculators.js": {
+      "sha256": "b2d00989fd0af1b1f8572d69d8de6fae28c6392cd31d300d843f70e87984d3aa",
+      "size": 93881
+    },
+    "oneora-khata.js": {
+      "sha256": "d212f4810b6e737d68e10a28412d487f9fdfca5100a060df1e9f2961dc68c696",
+      "size": 100442
+    },
+    "oneora-monetization.js": {
+      "sha256": "19e6b225fca15ad2c78ce87a2367d035a638805f8d82ca92e314c014c862e480",
+      "size": 38057
+    },
+    "oneora-money.js": {
+      "sha256": "dfab7a203ac7db8a9fc48ec16590cb97c44bc0fc7f355610fca552f16991fa11",
+      "size": 59606
+    },
+    "oneora-office-pro.js": {
+      "sha256": "df92051521fecd84859d6faf587eb8a8b1dd1c4676f83b12238a3af24bae9b06",
+      "size": 67484
+    },
+    "oneora-onboarding.js": {
+      "sha256": "1c9affa6a2e3c44a770c1f0789c8f9aaf05189fca7c806ee2221a97272e457c0",
+      "size": 22695
+    },
+    "oneora-planner.js": {
+      "sha256": "ff9b712d653c977166b55296c616afaba8aa890df6971375099aaddc9f5b2398",
+      "size": 60104
+    },
+    "oneora-profile.js": {
+      "sha256": "b652049a29c305aaf53d291032ea582249f010909ac262671b46ae7351fca1d3",
+      "size": 33784
+    },
+    "oneora-shell.js": {
+      "sha256": "6030b01d9ce85ffc1da60c297de6c76c6dc0d2f085a1e928037ae52d1acc61fd",
+      "size": 30824
+    },
+    "oneora-smarthub.js": {
+      "sha256": "2e97ed6276a27c3712320b2cc32ca252276ed08e79b138d683f65659c90e011e",
+      "size": 18917
+    },
+    "oneora-social-tools.js": {
+      "sha256": "319c496c4ff64fc53e0a08354282468183787a34a60b3399ce10a5e663f253ba",
+      "size": 57626
+    },
+    "oneora-universal-reader.js": {
+      "sha256": "8fa72e8e5dd1e7c84974dbc3d1a23a2738999ee06cf92b6e2178bffafa436e65",
+      "size": 185990
+    },
+    "oneora-utilities-safety.js": {
+      "sha256": "74be3950f1edb7b4d35650207b1616ded6f180ce444b164387781039cdd541fa",
+      "size": 70431
+    },
+    "oneora-voice-helper.js": {
+      "sha256": "de3c75f5c836a8bd9e370f58e7334c3b5187f04df0ce204b5f234fb8fd0269b3",
+      "size": 66694
+    },
+    "pastel-tool-template.js": {
+      "sha256": "63ee694c420e68af6437bb6997e29c9a902ec7e56615ce2c4fdae9586d2e3a25",
+      "size": 26513
+    },
+    "pdf-office-pro.js": {
+      "sha256": "dfcca3b17cb16430c99ea26f96f34e18c38dcb4ddbb7096ad3a02f8fa7df1498",
+      "size": 171242
+    },
+    "pwa-192x192.png": {
+      "sha256": "ebd896aecc6ffcc0069874b80e5426ba57ef584803ad3ad288520592d986b4b9",
+      "size": 2585
+    },
+    "pwa-512x512.png": {
+      "sha256": "bf96b6ad670b6a6353758b3004aa834491e5f8b3541091d4c748efbfea8d137a",
+      "size": 8745
+    },
+    "pwa-maskable-512x512.png": {
+      "sha256": "a238749f93c5f12cec3490be1ba859ecbbf32476f525a287d30d4c14a9b768ea",
+      "size": 9169
+    },
+    "robots.txt": {
+      "sha256": "4852b06b54ba6825d9e7729068dc6d9e3714af693592f44ef5a14a92856212a9",
+      "size": 80
+    },
+    "scanner-worker.js": {
+      "sha256": "4d83186a58e59e8c7df7f31484e820aaf1085d086ac76f8abbe760dd0e6833c0",
+      "size": 27874
+    },
+    "sitemap.xml": {
+      "sha256": "0fb520df913eb0071e928baa0236827366ae82ba81d2bb2fd21ed3315c78d834",
+      "size": 480
+    },
+    "sw.js": {
+      "sha256": "bd6ecab94ea3837cf59ae757abd5e6f7cf42589d926bf7d5ffa93447649e9c4a",
+      "size": 7239
+    },
+    "vendor/cropper.min.css": {
+      "sha256": "23679f552ce73499f817de22b5dcdd9e1e5a1e50cd9d77e34bbd31bf65a85186",
+      "size": 3795
+    },
+    "vendor/cropper.min.js": {
+      "sha256": "6290a3fa581b17ccf4692cf3ec617a74ae65de88d9140c72d492ae9b47707efb",
+      "size": 37369
+    },
+    "vendor/jsQR.js": {
+      "sha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
+      "size": 256885
+    },
+    "vendor/jszip.min.js": {
+      "sha256": "7f839b2d4688b845c105ebf5d2f9803075f91ea0fe72bdaac176c3a04dd3d2c1",
+      "size": 97781
+    },
+    "vendor/mammoth.browser.min.js": {
+      "sha256": "92914a3708cfdf1e62cb553d1856a7fedab21da83d8ee82845de2f897b368cab",
+      "size": 405060
+    },
+    "vendor/pdf-lib.min.js": {
+      "sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+      "size": 525099
+    },
+    "vendor/pdf.min.js": {
+      "sha256": "978fd1b2d134a98e98966186a97777bebf87d8e770dadab1ece3687e21a5aa6c",
+      "size": 377116
+    },
+    "vendor/pdf.worker.min.js": {
+      "sha256": "38cde5311957b86bc3669f93e7d2566de333a90055ed6635bef60d9bf00e96f2",
+      "size": 1133660
+    },
+    "vendor/qrcode.min.js": {
+      "sha256": "c541ef06327885a8415bca8df6071e14189b4855336def4f36db54bde8484f36",
+      "size": 19927
+    },
+    "vendor/tessdata/ben.traineddata.gz": {
+      "sha256": "196f76fed361e34086ef4069681a74c3b6803eb1d3077336b1a73553ccd3870f",
+      "size": 551932
+    },
+    "vendor/tessdata/eng.traineddata.gz": {
+      "sha256": "18c1ac52b75e35d44735fb6c2a60acfaf23033524653200738e98f0243edb75b",
+      "size": 1984273
+    },
+    "vendor/tesseract-core/tesseract-core-lstm.wasm.js": {
+      "sha256": "8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa",
+      "size": 3938277
+    },
+    "vendor/tesseract-core/tesseract-core-simd-lstm.wasm.js": {
+      "sha256": "ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf",
+      "size": 3938657
+    },
+    "vendor/tesseract-worker.min.js": {
+      "sha256": "aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc",
+      "size": 123724
+    },
+    "vendor/tesseract.min.js": {
+      "sha256": "a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8",
+      "size": 66695
+    },
+    "vendor/xlsx.full.min.js": {
+      "sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99",
+      "size": 881727
+    },
+    "version.json": {
+      "sha256": "b47bbfbcbe171e0fb3057369052e17acbf1a220f8900f96d46b7f947dd67ea6d",
+      "size": 407
+    }
+  }
+}
