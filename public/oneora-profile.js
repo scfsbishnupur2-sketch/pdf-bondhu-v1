@@ -1,9 +1,14 @@
 (function(global) {
   "use strict";
-  const FEEDBACK_ENDPOINT = "";
+  function getFeedbackEndpoint() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.getFeedbackEndpoint === "function") {
+      return global.OneoraConfig.getFeedbackEndpoint();
+    }
+    return "";
+  }
   const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.oneora.app";
   const SUPPORT_EMAIL = "suman.pba@gmail.com";
-  const APP_VERSION = "3.0.0";
+  const APP_VERSION = (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || "3.1.0";
   const REVIEW_TASK_THRESHOLD = 3;
   const SNOOZE_MS = 14 * 24 * 60 * 60 * 1e3;
   const KEY_CONTACT = "oneora_profile_contact";
@@ -13,10 +18,10 @@
   const KEY_REVIEW_DONE = "oneora_profile_review_done";
   const KEY_REVIEW_SNOOZE = "oneora_profile_review_snooze_until";
   const KEY_FEEDBACK_QUEUE = "oneora_profile_feedback_queue";
-  const LEGACY_PROFILE_KEY = "pdfBondhuProfile_v2";
-  const LEGACY_ONBOARD_KEY = "oneoraOnboarding_v1";
-  const LEGACY_RECENT_DOCS = "pdfBondhuRecentDocs_v2";
-  const LEGACY_VAULT_PIN = "pdfBondhuVaultPinHash_v2";
+  const PROFILE_KEY = "oneora_profile_v2";
+  const ONBOARD_KEY = "oneoraOnboarding_v1";
+  const RECENT_DOCS_KEY = "oneora_recent_docs_v2";
+  const VAULT_PIN_KEY = "oneora_vault_pin_hash_v2";
   const PERSONA_LABELS = {
     student: "Student",
     shop_owner: "Shop Owner",
@@ -111,10 +116,10 @@
   }
   function getFilesProcessedCount() {
     const profileCount = parseInt(localStorage.getItem(KEY_TASK_COUNT) || "0", 10) || 0;
-    const legacyCount = parseInt(localStorage.getItem("pdfBondhuCount") || "0", 10) || 0;
-    const recentDocs = loadJson(LEGACY_RECENT_DOCS, []);
+    const processedCount = parseInt(localStorage.getItem("oneora_processed_count") || "0", 10) || 0;
+    const recentDocs = loadJson(RECENT_DOCS_KEY, []);
     const docsLen = Array.isArray(recentDocs) ? recentDocs.length : 0;
-    return Math.max(profileCount, legacyCount, docsLen);
+    return Math.max(profileCount, processedCount, docsLen);
   }
   function computeInitials(name) {
     const clean = String(name || "").trim();
@@ -128,12 +133,12 @@
     const filesProcessed = getFilesProcessedCount();
     const daysUsed = Math.max(1, days.length);
     const streak = computeCurrentStreak(days);
-    const legacyProf = loadJson(LEGACY_PROFILE_KEY, {});
+    const savedProf = loadJson(PROFILE_KEY, {});
     const nameInput = document.getElementById("profileUserNameInput");
-    const displayName = nameInput && nameInput.value.trim() || legacyProf.name || "ONEORA User";
+    const displayName = nameInput && nameInput.value.trim() || savedProf.name || "ONEORA User";
     const initials = computeInitials(displayName);
     const contact = localStorage.getItem(KEY_CONTACT) || "";
-    const onboard = loadJson(LEGACY_ONBOARD_KEY, {});
+    const onboard = loadJson(ONBOARD_KEY, {});
     const personaKey = onboard.persona || "general";
     const personaLabel = PERSONA_LABELS[personaKey] || "General";
     const avatarEl = document.getElementById("oneoraProfileAvatar");
@@ -158,9 +163,13 @@
     if (streakEl) streakEl.textContent = streak === 1 ? "1 day" : `${streak} days`;
     const appLockBadge = document.getElementById("oneoraProfileAppLockStatus");
     if (appLockBadge) {
-      const hasPin = Boolean(localStorage.getItem(LEGACY_VAULT_PIN));
+      const hasPin = Boolean(localStorage.getItem(VAULT_PIN_KEY));
       appLockBadge.textContent = hasPin ? "On · PIN & Fingerprint" : "Off";
       appLockBadge.className = hasPin ? "text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]" : "text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FFF7EE] dark:bg-[#17131F] text-[#5C506B] dark:text-[#C5B9DA]";
+    }
+    const fbCfgNotice = document.getElementById("oneoraFbConfigNotice");
+    if (fbCfgNotice) {
+      fbCfgNotice.classList.toggle("hidden", Boolean(getFeedbackEndpoint()));
     }
     const savedRating = loadJson(KEY_RATING, null);
     if (savedRating && savedRating.stars) {
@@ -311,9 +320,10 @@
     });
   }
   async function trySendSingleFeedback(item) {
-    if (!FEEDBACK_ENDPOINT || !navigator.onLine) return false;
+    const endpoint = getFeedbackEndpoint();
+    if (!endpoint || !navigator.onLine) return false;
     try {
-      const res = await fetch(FEEDBACK_ENDPOINT, {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -334,7 +344,7 @@
     }
   }
   async function flushFeedbackQueue() {
-    if (!FEEDBACK_ENDPOINT || !navigator.onLine) return;
+    if (!getFeedbackEndpoint() || !navigator.onLine) return;
     const queue = loadFeedbackQueue();
     let changed = false;
     for (const item of queue) {
@@ -353,6 +363,7 @@
     }
   }
   async function submitFeedbackEntry({ type, message, contact, screenshotThumb }) {
+    const endpoint = getFeedbackEndpoint();
     const item = {
       id: `fb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: type || "Other",
@@ -362,11 +373,11 @@
       screenshotThumb: screenshotThumb || "",
       appVersion: APP_VERSION,
       deviceInfo: getNonPersonalDeviceInfo(),
-      status: "queued",
+      status: endpoint ? "queued" : "saved_local",
       createdAt: (/* @__PURE__ */ new Date()).toISOString(),
       sentAt: null
     };
-    if (FEEDBACK_ENDPOINT && navigator.onLine) {
+    if (endpoint && navigator.onLine) {
       const ok = await trySendSingleFeedback(item);
       if (ok) {
         item.status = "sent";
@@ -377,19 +388,27 @@
     queue.unshift(item);
     saveFeedbackQueue(queue);
     renderMyFeedbackList();
-    showFeedbackThankYou(item.status === "sent");
+    showFeedbackThankYou(item.status === "sent", Boolean(endpoint));
     return item;
   }
-  function showFeedbackThankYou(wasSentNow) {
+  function showFeedbackThankYou(wasSentNow, isConfigured = Boolean(getFeedbackEndpoint())) {
     const box = document.getElementById("oneoraFbThankYou");
     const titleEl = document.getElementById("oneoraFbThankYouTitle");
     const subEl = document.getElementById("oneoraFbThankYouSub");
     if (!box) return;
     if (titleEl) {
-      titleEl.textContent = wasSentNow ? "Thank you! Feedback sent." : "Saved. Will send when you’re online.";
+      titleEl.textContent = wasSentNow
+        ? "Thank you! Feedback sent."
+        : isConfigured
+          ? "Saved. Will send when you’re online."
+          : "Saved locally (cloud endpoint not configured).";
     }
     if (subEl) {
-      subEl.textContent = wasSentNow ? "Your feedback has been delivered. You can track it below under My feedback." : "Stored safely on your phone. You can also send it right now via WhatsApp or Email below.";
+      subEl.textContent = wasSentNow
+        ? "Your feedback has been delivered. You can track it below under My feedback."
+        : isConfigured
+          ? "Stored safely on your phone. You can also send it right now via WhatsApp or Email below."
+          : "Cloud feedback endpoint (FEEDBACK_ENDPOINT) is not configured yet. Your note is saved under My feedback — use WhatsApp or Email below to send it directly.";
     }
     box.classList.remove("hidden");
     box.classList.remove("oneora-thanks-pop");
@@ -431,7 +450,12 @@
     }
     listEl.innerHTML = queue.map((item) => {
       const isSent = item.status === "sent";
-      const statusBadge = isSent ? '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]">Sent</span>' : '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A]">Queued</span>';
+      const isLocalOnly = item.status === "saved_local";
+      const statusBadge = isSent
+        ? '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]">Sent</span>'
+        : isLocalOnly
+          ? '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]">Saved Locally</span>'
+          : '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A]">Queued</span>';
       const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
       return `
         <div class="pastel-inset-tile p-3.5 space-y-2">

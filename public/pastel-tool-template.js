@@ -7,7 +7,7 @@
     pdfCompress: { cat: "pdf", actionId: "pdfCompressActionBtn", inputId: "pdfCompressInput", uploadTitle: "Choose PDF or drop it here", uploadHint: "Shrink to exact KB/MB or tune DPI offline", collapsibleBlocks: [{ elId: "pdfCompressAdvPanel", title: "Advanced Compression Options", open: false }] },
     pdfOrganize: { cat: "pdf", actionId: "pdfOrganizeActionBtn", inputId: "pdfOrganizeInput", uploadTitle: "Upload a PDF to organize pages", uploadHint: "Rotate, reorder, or remove pages visually", dropzoneInject: true },
     pdfWatermark: { cat: "pdf", actionId: "pdfWmActionBtn", inputId: "pdfWmInput", uploadTitle: "Choose a PDF to watermark", uploadHint: "Stamp custom watermark text & page numbers" },
-    pdfScanner: { cat: "pdf", actionId: "pdfScannerActionBtn", inputId: "pdfScannerInput", uploadTitle: "Scan or import document pages", uploadHint: "Auto 4-corner crop, Magic Color & instant PDF" },
+    pdfScanner: { cat: "pdf", actionId: null, inputId: null },
     pdfSign: { cat: "pdf", actionId: "pdfSignSaveBtn", inputId: "pdfSignInput", uploadTitle: "Select a PDF to sign & attest", uploadHint: "Draw or upload signature & place on any page" },
     textToPdf: { cat: "pdf", actionId: "textPdfGenerateBtn", inputId: null, uploadTitle: null },
     pdfMetadataTool: { cat: "pdf", actionId: "metaToolSaveBtn", inputId: "metaToolInput", uploadTitle: "Select a PDF to edit metadata", uploadHint: "Update Title, Author, Subject & Creation Date" },

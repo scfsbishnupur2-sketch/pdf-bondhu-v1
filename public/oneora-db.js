@@ -16,7 +16,7 @@
     { key: "oneoraDocExpiries_v1", label: "Document Expiry Tracker", type: "array" },
     { key: "oneoraWaterTracker_v1", label: "Daily Water Tracker", type: "object" },
     { key: "oneoraSavedLinks_v1", label: "Saved Links", type: "array" },
-    { key: "pdfBondhuVault", label: "Encrypted Vault Metadata", type: "array" },
+    { key: "oneora_vault_meta_v2", label: "Encrypted Vault Metadata", type: "array" },
     { key: "oneoraQuickActions_v1", label: "Quick Actions Layout", type: "array" },
     { key: "oneoraHomeWidgets_v1", label: "Home Dashboard Preferences", type: "object" },
     { key: "oneoraCompanionData_v1", label: "Life+, Wellness & Goals", type: "object" },

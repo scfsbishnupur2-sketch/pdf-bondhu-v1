@@ -6,10 +6,7 @@
   var RATE_LIMIT_MAX = 8;
   var RATE_LIMIT_WINDOW_MS = 60000;
 
-  // Single configurable AI proxy endpoint (ZERO API keys inside client app)
-  if (!global.AI_PROXY_URL) {
-    global.AI_PROXY_URL = "/api/ai/chat";
-  }
+  // Uses centralized window.OneoraConfig.getAiProxyUrl() (defined in oneora-config.js)
 
   var SOCIAL_TABS = [
     { id: "wa_direct", label: "Direct WhatsApp", bn: "ডিরেক্ট হোয়াটসঅ্যাপ", needsNet: false },
@@ -140,13 +137,14 @@
   }
 
   function getAiProxyUrl() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function") {
+      return global.OneoraConfig.getAiProxyUrl();
+    }
     try {
       var custom = localStorage.getItem("oneora_ai_proxy_url");
-      if (custom && (/^https?:\/\//i.test(custom) || custom.charAt(0) === "/")) {
-        return custom;
-      }
+      if (custom && /^https?:\/\//i.test(custom)) return custom;
     } catch (e) {}
-    return String(global.AI_PROXY_URL || "/api/ai/chat");
+    return "";
   }
 
   function checkClientRateLimit() {
@@ -684,6 +682,13 @@
     state.aiError = "";
     state.aiOfflineUsed = false;
 
+    var aiEndpoint = getAiProxyUrl();
+    if (!aiEndpoint) {
+      state.aiError = "AI cloud proxy is not configured yet (AI_PROXY_URL is empty in oneora-config.js). Tap \"Use Offline Starter Templates\" below to generate captions & hashtags offline right away!";
+      render(root);
+      return;
+    }
+
     if (!navigator.onLine) {
       state.aiError = "You are offline. AI Caption Generator needs internet — tap \"Use Offline Starter Templates\" below to keep working offline.";
       render(root);
@@ -707,7 +712,7 @@
       "Format cleanly with short numbered options (3 captions, 2 concise bios if requested, and 10 relevant hashtags). Keep it natural, engaging, and copy-paste ready.";
 
     try {
-      var resp = await fetch(getAiProxyUrl(), {
+      var resp = await fetch(aiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -733,6 +738,7 @@
 
   function renderAiSocialPanel(store) {
     var online = navigator.onLine;
+    var aiConfigured = Boolean(getAiProxyUrl());
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
@@ -741,18 +747,22 @@
               '<div class="flex items-center gap-2 flex-wrap">' +
                 '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#5B3FD0] dark:text-[#CBBBFF]">Creator Studio · ক্যাপশন ও বায়ো</p>' +
                 '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ' +
-                  (online
-                    ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]"
-                    : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]") +
-                  '">Needs internet · ' + (online ? "Online" : "Offline") + "</span>" +
+                  (!aiConfigured
+                    ? "bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]"
+                    : online
+                      ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]"
+                      : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]") +
+                  '">' + (!aiConfigured ? "AI proxy not configured" : ("Needs internet · " + (online ? "Online" : "Offline"))) + "</span>" +
               "</div>" +
               '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF] mt-0.5">AI Caption, Bio &amp; Hashtag Generator</h3>' +
             "</div>" +
           "</div>" +
 
-          (!online
-            ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">You are currently offline. Live AI generation needs internet, or use <strong>Offline Starter Templates</strong> below right away.</div>'
-            : "") +
+          (!aiConfigured
+            ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]">AI cloud proxy is not configured in this build (<code>AI_PROXY_URL</code> is empty). Use <strong>Offline Starter Templates</strong> below right away!</div>'
+            : (!online
+                ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">You are currently offline. Live AI generation needs internet, or use <strong>Offline Starter Templates</strong> below right away.</div>'
+                : "")) +
 
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +
             '<div>' +

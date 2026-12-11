@@ -129,7 +129,7 @@ async function ensureUserProfile(user: User): Promise<void> {
 
   let localProfile: { name?: string; defaultAuthor?: string } = {};
   try {
-    localProfile = JSON.parse(localStorage.getItem('pdfBondhuProfile_v2') || '{}') || {};
+    localProfile = JSON.parse(localStorage.getItem('oneora_profile_v2') || localStorage.getItem('pdfBondhuProfile_v2') || '{}') || {};
   } catch {
     localProfile = {};
   }
@@ -144,9 +144,9 @@ async function ensureUserProfile(user: User): Promise<void> {
     quickActions = [];
   }
 
-  const rawLang = localStorage.getItem('pdfBondhuLang_v2') || 'en';
+  const rawLang = localStorage.getItem('oneora_lang_v2') || localStorage.getItem('pdfBondhuLang_v2') || 'en';
   const language = rawLang === 'bn' || rawLang === 'hi' ? rawLang : 'en';
-  const rawTheme = localStorage.getItem('pdfBondhuThemeMode_v2') || 'system';
+  const rawTheme = localStorage.getItem('oneora_theme_mode_v2') || localStorage.getItem('pdfBondhuThemeMode_v2') || 'system';
   const theme = rawTheme === 'light' || rawTheme === 'dark' ? rawTheme : 'system';
   const displayName = clampStr(localProfile.name || user.displayName || 'ONEORA User', 100) || 'ONEORA User';
 

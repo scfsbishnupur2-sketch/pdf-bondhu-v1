@@ -17,7 +17,6 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "ONEORA",
-        "alternateName": "PDF Bondhu",
         "slogan": "One App, More Possibilities",
         "applicationCategory": "ProductivityApplication",
         "operatingSystem": "Android, Web, PWA",
@@ -40,8 +39,8 @@
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem('pdfBondhuThemeMode_v2');
-          var saved = localStorage.getItem('pdfBondhuTheme');
+          var mode = localStorage.getItem('oneora_theme_mode_v2') || localStorage.getItem('pdfBondhuThemeMode_v2');
+          var saved = localStorage.getItem('oneora_theme') || localStorage.getItem('pdfBondhuTheme');
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var isDark = mode === 'dark' ? true : mode === 'light' ? false : mode === 'system' ? prefersDark : (saved ? saved === 'dark' : prefersDark);
           document.documentElement.classList.toggle('dark', isDark);
@@ -51,6 +50,8 @@
       })();
     </script>
 
+    <!-- Central Config, Legacy Key Migration & Native Bridge -->
+    <script src="./oneora-config.js"></script>
     <!-- Offline Compatibility, ES2017 Polyfills, Crash Recovery & Lazy Local Vendor Loader (ZERO External CDNs) -->
     <script src="./oneora-compat.js"></script>
 
@@ -186,30 +187,29 @@
   <body class="oneora-app-body bg-[#FFF7EE] dark:bg-[#17131F] text-[#2B2236] dark:text-[#F5EEFF] min-h-screen pb-24 lg:pb-0 flex flex-col transition-colors duration-200">
     <!-- ONEORA Clean Pastel Top Bar -->
     <header class="oneora-header sticky top-0 z-40">
-      <div class="max-w-7xl mx-auto px-4 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+      <div class="oneora-header-inner max-w-7xl mx-auto lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
         <!-- Brand Mark -->
-        <button type="button" onclick="window.openPdfBondhuTool && window.openPdfBondhuTool('homeDashboard')" class="flex items-center gap-2.5 text-left shrink-0 focus:outline-none rounded-full min-h-[44px] pr-2">
+        <button type="button" onclick="(window.openOneoraTool || window.openPdfBondhuTool) && (window.openOneoraTool || window.openPdfBondhuTool)('homeDashboard')" class="flex items-center gap-2 text-left min-w-0 flex-shrink focus:outline-none rounded-full min-h-[44px] pr-1">
           <div class="w-9 h-9 rounded-2xl shadow-sm shrink-0 overflow-hidden bg-white dark:bg-[#221C2E]">
             <img src="./icon.svg" alt="ONEORA Logo" class="w-full h-full object-cover" />
           </div>
-          <span class="text-lg font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] whitespace-nowrap">ONEORA</span>
+          <span class="text-base sm:text-lg font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] whitespace-nowrap truncate">ONEORA</span>
         </button>
 
         <!-- Quiet Live Date (Desktop) -->
-        <div class="hidden md:flex items-center gap-2 text-xs text-[#5C506B] dark:text-[#C5B9DA]">
+        <div class="hidden md:flex items-center gap-2 text-xs text-[#5C506B] dark:text-[#C5B9DA] min-w-0">
           <span id="liveDateTimeDisplay" class="font-semibold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums whitespace-nowrap">Loading...</span>
           <span aria-hidden="true">·</span>
           <span id="appEnvLabel" class="font-semibold text-[#5B3FD0] dark:text-[#CBBBFF] whitespace-nowrap truncate">Offline-First</span>
           <span id="liveDateTimeMobile" class="hidden"></span>
         </div>
 
-        <!-- Compact Header Actions (44px Touch Targets) -->
-        <div class="flex items-center gap-2 shrink-0">
+        <!-- Compact Header Actions: Bell, Theme, Avatar (44px Touch Targets, Safe-Area Protected) -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <!-- Preserved hidden triggers so existing shell hooks remain wired -->
           <button type="button" id="headerSearchFocusBtn" aria-label="Search ONEORA" class="hidden"></button>
-          <button type="button" id="headerRefreshUpdateBtn" aria-label="Check for updates" title="Check for Update" class="hidden sm:inline-flex oneora-icon-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-          </button>
+          <button type="button" id="installAppBtn" class="hidden" aria-label="Install ONEORA"></button>
+          <button type="button" id="openAppHubBtn" class="hidden" aria-label="Open APK Hub"></button>
 
           <button type="button" id="headerNotificationBtn" aria-label="Reminders and Alerts" title="Notifications" class="relative oneora-icon-btn">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -222,10 +222,7 @@
             <span id="themeToggleLabel" class="sr-only">Dark</span>
           </button>
 
-          <button type="button" id="installAppBtn" class="hidden px-4 py-2 rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold whitespace-nowrap min-h-[44px]">Install</button>
-          <button type="button" id="openAppHubBtn" class="hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EFEAFF] dark:bg-[#2F244D] text-[#5B3FD0] dark:text-[#CBBBFF] text-xs font-extrabold whitespace-nowrap min-h-[44px]">APK</button>
-
-          <button type="button" onclick="window.openPdfBondhuTool && window.openPdfBondhuTool('profileSettingsTab')" aria-label="Open Profile and Settings" title="Profile &amp; Settings" class="w-[44px] h-[44px] rounded-full bg-[#5B3FD0] text-white font-extrabold text-xs flex items-center justify-center shadow-sm hover:opacity-95 transition shrink-0">
+          <button type="button" id="headerProfileAvatarBtn" onclick="(window.openOneoraTool || window.openPdfBondhuTool) && (window.openOneoraTool || window.openPdfBondhuTool)('profileSettingsTab')" aria-label="Open Profile and Settings" title="Profile &amp; Settings" class="w-[44px] h-[44px] rounded-full bg-[#5B3FD0] text-white font-extrabold text-xs flex items-center justify-center shadow-sm hover:opacity-95 transition shrink-0">
             <span class="pb-user-initials">ON</span>
           </button>
         </div>
@@ -549,12 +546,18 @@
               <span id="pastelCatCountText" class="text-xs font-extrabold tabular-nums text-[#2B2236]/80 dark:text-[#F5EEFF]/80">0 tools</span>
             </div>
 
-            <div class="flex items-center gap-4">
-              <span id="pastelCatIconTile" class="pastel-white-tile !w-14 !h-14 !rounded-[20px]"></span>
-              <div class="min-w-0">
-                <h2 id="pastelCatTitle" class="oneora-pastel-heading truncate">PDF</h2>
-                <p id="pastelCatSubtitle" class="text-sm font-semibold text-[#4C3F5E] dark:text-[#D6CAF0] mt-0.5">All offline tools in this category</p>
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-4 min-w-0">
+                <span id="pastelCatIconTile" class="pastel-white-tile !w-14 !h-14 !rounded-[20px]"></span>
+                <div class="min-w-0">
+                  <h2 id="pastelCatTitle" class="oneora-pastel-heading truncate">PDF</h2>
+                  <p id="pastelCatSubtitle" class="text-sm font-semibold text-[#4C3F5E] dark:text-[#D6CAF0] mt-0.5">All offline tools in this category</p>
+                </div>
               </div>
+              <button type="button" id="pastelCatScanNowBtn" class="hidden shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold shadow-md shadow-[#5B3FD0]/25 min-h-[44px] whitespace-nowrap active:scale-95 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                <span data-i18n="scanNowBtn">Scan Now</span>
+              </button>
             </div>
 
             <div class="relative pt-1">
@@ -1107,7 +1110,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="14" x="7" y="5" rx="1"/></svg>
               </span>
               <div class="min-w-0 flex-1">
-                <input type="text" id="scanDocTitleInput" value="PDF Bondhu Scan" aria-label="Document name" class="w-full max-w-xs bg-transparent text-white font-bold text-sm sm:text-base border-b border-dashed border-slate-500 focus:border-cyan-400 outline-none pb-0.5 truncate" />
+                <input type="text" id="scanDocTitleInput" value="ONEORA Scan" aria-label="Document name" class="w-full max-w-xs bg-transparent text-white font-bold text-sm sm:text-base border-b border-dashed border-slate-500 focus:border-cyan-400 outline-none pb-0.5 truncate" />
                 <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
                   <span id="scanPageCounter" class="font-semibold text-cyan-300 tabular-nums">No pages yet</span>
                   <span>·</span>
@@ -1120,37 +1123,8 @@
             </button>
           </div>
 
-          <!-- Hidden Scanner Preferences Drawer -->
-          <div id="scanSettingsPanel" class="hidden bg-slate-900/95 text-white px-5 py-4 border-x border-b border-slate-800 animate-fade-in">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">PDF Page Size</label>
-                <select id="scanSetPageSize" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs font-medium outline-none focus:border-cyan-400 min-h-[44px]">
-                  <option value="a4">A4 (Standard Print)</option>
-                  <option value="letter">US Letter</option>
-                  <option value="fit">Fit to Scanned Page</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">Scan Quality</label>
-                <select id="scanSetQuality" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs font-medium outline-none focus:border-cyan-400 min-h-[44px]">
-                  <option value="high">High (3200px · 0.95 JPEG)</option>
-                  <option value="original">Original (Native · Zero Re-compression)</option>
-                  <option value="standard">Standard (2400px · 0.92 JPEG)</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">Default Capture Colour</label>
-                <select id="scanSetAutoMagic" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs font-medium outline-none focus:border-cyan-400 min-h-[44px]">
-                  <option value="magic" selected>Magic Colour (Pro White Paper · Default)</option>
-                  <option value="vivid">Vibrant Colour (Extra Punch &amp; Stamps)</option>
-                  <option value="original">Original Photo</option>
-                  <option value="gray">Grayscale</option>
-                  <option value="bw">B&amp;W (Crisp Text)</option>
-                </select>
-              </div>
-            </div>
-          </div>
+          <!-- Scanner Preferences open via bottom sheet (#scanOptionsSheet) -->
+          <div id="scanSettingsPanel" class="hidden" aria-hidden="true"></div>
 
           <!-- Hidden File Inputs -->
           <input type="file" id="pdfScannerInput" accept="image/*" capture="environment" multiple class="hidden" />
@@ -1202,13 +1176,13 @@
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
 
-                <!-- Active Filter Badge Overlay -->
-                <div id="scanActiveFilterBadge" class="absolute top-3 left-3 bg-slate-900/90 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                  Magic Colour (Pro)
+                <!-- Active Filter Status Overlay -->
+                <div id="scanActiveFilterBadge" class="absolute top-3 left-3 bg-slate-950/85 text-white border border-white/15 text-xs font-bold px-3 py-1.5 rounded-lg">
+                  Original
                 </div>
 
-                <!-- Quick Auto / Full Page Toggle Pill -->
-                <button type="button" id="scanCropAutoFullToggle" class="absolute top-3 right-3 bg-slate-900/90 hover:bg-slate-800 text-white border border-white/20 text-[11px] font-bold px-3 py-1.5 rounded-full min-h-[34px] transition" title="Toggle between Auto-Cropped Document and Full Page">
+                <!-- Quick Auto / Full Page Toggle -->
+                <button type="button" id="scanCropAutoFullToggle" class="absolute top-3 right-3 bg-slate-950/85 hover:bg-slate-800 text-white border border-white/20 text-xs font-bold px-3.5 py-2 rounded-full min-h-[44px] transition" title="Toggle between Auto-Cropped Document and Full Page">
                   Crop: Auto
                 </button>
               </div>
@@ -1236,18 +1210,17 @@
                 </div>
               </div>
 
-              <!-- Collapsible Drawer: Filters (Original is Default; Hue-Preserving Magic Colour) -->
+              <!-- Collapsible Drawer: Filters (Original is Default; Magic Colour / Grayscale / B&W optional) -->
               <div id="scanFiltersDrawer" class="hidden bg-slate-900 border-t border-slate-800 px-4 py-3 space-y-3">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-slate-300">Document Colour Filters</span>
-                  <button type="button" id="scanApplyFilterAllBtn" class="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 underline">Apply to all pages</button>
+                  <span class="text-xs font-bold text-slate-200">Colour Filter</span>
+                  <button type="button" id="scanApplyFilterAllBtn" class="text-xs font-bold text-cyan-300 hover:text-cyan-200 underline min-h-[44px] px-1 inline-flex items-center">Apply to all pages</button>
                 </div>
                 <div class="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
-                  <button type="button" data-filter="magic" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950 whitespace-nowrap min-h-[40px]">Magic Colour</button>
-                  <button type="button" data-filter="vivid" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Vibrant Colour</button>
-                  <button type="button" data-filter="original" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Original</button>
-                  <button type="button" data-filter="gray" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">Grayscale</button>
-                  <button type="button" data-filter="bw" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[40px]">B&amp;W</button>
+                  <button type="button" data-filter="original" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px]" data-i18n="scanFilterOriginal">Original</button>
+                  <button type="button" data-filter="magic" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[44px]" data-i18n="scanFilterMagic">Magic Colour</button>
+                  <button type="button" data-filter="gray" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[44px]" data-i18n="scanFilterGray">Grayscale</button>
+                  <button type="button" data-filter="bw" class="scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[44px]" data-i18n="scanFilterBw">B&amp;W</button>
                 </div>
               </div>
 
@@ -1579,11 +1552,9 @@
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-4">
                    <div class="flex flex-col sm:flex-row gap-3">
                      <select id="ocrLangSelect" class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm rounded-xl focus:ring-cyan-500 focus:border-cyan-500 block p-2.5 min-h-[44px]">
-                       <option value="eng+ben" selected>Bengali + English · বাংলা + ইংরেজি</option>
-                       <option value="ben">Bengali Only · শুধু বাংলা</option>
-                       <option value="eng">English Only</option>
-                       <option value="hin">Hindi · हिन्दी</option>
-                       <option value="eng+hin">English + Hindi</option>
+                       <option value="eng+ben" selected>Bengali + English · বাংলা + ইংরেজি (~2.4 MB Offline)</option>
+                       <option value="ben">Bengali Only · শুধু বাংলা (~0.5 MB Offline)</option>
+                       <option value="eng">English Only (~1.9 MB Offline)</option>
                      </select>
                      
                      <select id="ocrFilterSelect" class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm rounded-xl focus:ring-cyan-500 focus:border-cyan-500 block p-2.5 min-h-[44px]">
@@ -1593,7 +1564,7 @@
                      </select>
                    </div>
                    <div id="ocrOfflineHint" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 rounded-xl px-3 py-2">
-                     Local Tesseract OCR engine · Language packs auto-cache in IndexedDB after first use for 100% offline Bengali &amp; English extraction.
+                     100% Offline Local OCR · Bundled Engine (3.8 MB) + Bengali &amp; English packs (~2.4 MB) · Lazy-loaded &amp; cached locally (zero CDN).
                    </div>
                    
                    <div class="flex items-center gap-3">
@@ -2212,7 +2183,7 @@
                 <p class="text-xs font-bold text-[#5B3FD0] dark:text-[#CBBBFF]">Offline-First Library</p>
                 <h2 class="oneora-pastel-heading mt-0.5" data-i18n="nav_tools">All Tools</h2>
               </div>
-              <button type="button" onclick="window.openPdfBondhuTool && window.openPdfBondhuTool('recentActivityTab')" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:underline min-h-[44px] flex items-center">Recent Files →</button>
+              <button type="button" onclick="(window.openOneoraTool || window.openPdfBondhuTool) && (window.openOneoraTool || window.openPdfBondhuTool)('recentActivityTab')" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:underline min-h-[44px] flex items-center">Recent Files →</button>
             </div>
 
             <!-- Pill Search -->
@@ -2646,6 +2617,11 @@
               <button type="button" id="settingsFeedbackBtn" class="sr-only">Write Feedback</button>
             </div>
 
+            <!-- Friendly Notice when FEEDBACK_ENDPOINT is empty -->
+            <div id="oneoraFbConfigNotice" class="hidden rounded-[18px] px-3.5 py-2.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] border border-[#6E5000]/15 text-[11px] font-bold text-[#4A3600] dark:text-[#FFE88E]">
+              Cloud feedback endpoint is not configured yet (<code>FEEDBACK_ENDPOINT</code> is empty in <code>oneora-config.js</code>). Your feedback is still saved locally below and can be sent anytime via WhatsApp or Email.
+            </div>
+
             <!-- Feedback Type Chips -->
             <div class="flex flex-wrap gap-2" role="group" aria-label="Feedback type">
               <button type="button" data-fb-type="Bug" aria-pressed="true" class="oneora-fb-type-chip oneora-fb-chip is-active">Bug</button>
@@ -2889,6 +2865,17 @@
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">About ONEORA</p>
                 <p id="settingsAppVersionText" class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA] truncate">ONEORA v3.1.0 · Built by Suman Nayak</p>
+              </div>
+              <span class="text-sm font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">›</span>
+            </button>
+
+            <button type="button" id="headerRefreshUpdateBtn" class="oneora-profile-row">
+              <span class="w-11 h-11 rounded-[16px] bg-[#D6E8FF] dark:bg-[#1E2E4A] text-[#1A4B8C] dark:text-[#BFDBFE] inline-flex items-center justify-center shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              </span>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Refresh &amp; Check Updates</p>
+                <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA] truncate">Sync latest ONEORA release &amp; refresh offline cache</p>
               </div>
               <span class="text-sm font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">›</span>
             </button>
@@ -3421,7 +3408,7 @@
 
           <!-- Official Disclaimer Banner -->
           <div class="rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/60 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-            <strong>Information Notice:</strong> PDF Bondhu is an independent utility app and is <strong>not affiliated with any government agency</strong>. Links below open official <code>.gov.in</code> / <code>.nic.in</code> portals directly in your browser.
+            <strong>Information Notice:</strong> ONEORA is an independent utility app and is <strong>not affiliated with any government agency</strong>. Links below open official <code>.gov.in</code> / <code>.nic.in</code> portals directly in your browser.
           </div>
 
           <!-- Official Portals Directory -->
@@ -3716,7 +3703,7 @@
               </label>
               <div id="zipCreateList" class="space-y-1.5 max-h-44 overflow-y-auto text-xs"></div>
               <div class="flex gap-2">
-                <input type="text" id="zipCreateName" value="PDF-Bondhu-Archive.zip" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#151B2B] text-xs font-semibold text-slate-900 dark:text-white min-h-[40px]" />
+                <input type="text" id="zipCreateName" value="ONEORA-Archive.zip" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#151B2B] text-xs font-semibold text-slate-900 dark:text-white min-h-[40px]" />
                 <button type="button" id="zipCreateActionBtn" disabled class="px-4 py-2 rounded-xl bg-[#293B80] text-white text-xs font-bold disabled:opacity-40 min-h-[40px]">Create ZIP</button>
               </div>
             </div>
@@ -4843,19 +4830,151 @@
       </div>
     </div>
 
-    <!-- Live HD Camera Viewfinder Modal (getUserMedia 4K/Max Resolution with Native Fallback) -->
-    <div id="scanLiveCamModal" class="hidden fixed inset-0 z-[115] flex-col bg-black text-white">
-      <div class="flex items-center justify-between px-4 py-3 bg-black/80">
-        <button type="button" id="scanLiveCamCloseBtn" class="px-3.5 h-10 rounded-full bg-white/15 text-white text-xs font-extrabold">Close</button>
-        <span class="text-xs font-extrabold text-cyan-300">HD Document Camera</span>
-        <button type="button" id="scanLiveCamFallbackBtn" class="px-3.5 h-10 rounded-full bg-white/15 text-white text-xs font-bold">System Cam</button>
+    <!-- Full-Screen Instant Live Camera Document Scanner (Zero Scroll, Edge Overlay, Mode Chips, Multi-page Strip) -->
+    <div id="scanLiveCamModal" class="hidden oneora-scanner-fullscreen fixed inset-0 z-[120] flex-col bg-black text-white overflow-hidden select-none" role="dialog" aria-modal="true" aria-label="Document Scanner Camera">
+      <!-- Live Full-Bleed Camera & Edge Detection Layer -->
+      <div class="relative flex-1 w-full h-full overflow-hidden bg-black">
+        <video id="scanLiveCamVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+        <canvas id="scanLiveEdgeCanvas" class="pointer-events-none absolute inset-0 w-full h-full"></canvas>
+        <div id="scanShutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
+
+        <!-- Permission / Fallback Overlay (shown only when live camera cannot start) -->
+        <div id="scanLiveCamFallbackOverlay" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center bg-slate-950/92">
+          <div class="w-16 h-16 rounded-2xl bg-[#5B3FD0]/25 border border-[#CBBBFF]/30 text-[#CBBBFF] flex items-center justify-center mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          </div>
+          <h3 id="scanLiveFallbackTitle" class="text-lg font-extrabold text-white">Camera Permission Needed</h3>
+          <p id="scanLiveFallbackMsg" class="text-sm text-slate-300 mt-1.5 max-w-sm leading-relaxed">Allow camera access to scan documents live, or use your phone's System Camera or Gallery.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 mt-5 w-full max-w-sm">
+            <button type="button" id="scanLiveRetryCamBtn" class="flex-1 min-w-[130px] min-h-[46px] px-4 py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-sm font-extrabold transition">Retry Camera</button>
+            <button type="button" id="scanLiveSystemCamCardBtn" class="flex-1 min-w-[130px] min-h-[46px] px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-bold transition">System Camera</button>
+            <button type="button" id="scanLiveGalleryCardBtn" class="w-full min-h-[46px] px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold border border-white/15 transition">Import from Gallery</button>
+          </div>
+        </div>
+
+        <!-- Top Floating Scrim Bar (Close, Active Mode, Options Sheet, System Camera Fallback) -->
+        <div class="oneora-scan-topbar absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-2 px-3 sm:px-5 pb-4 bg-gradient-to-b from-black/80 via-black/45 to-transparent">
+          <button type="button" id="scanLiveCamCloseBtn" aria-label="Close scanner" class="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center transition active:scale-95">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+
+          <div class="min-w-0 text-center px-2">
+            <div id="scanLiveModeTitle" class="text-sm font-extrabold text-white tracking-tight truncate">Document</div>
+            <div id="scanLiveEdgeHint" class="text-[11px] font-semibold text-white/80 truncate">Align document inside frame</div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="scanLiveOptionsBtn" aria-label="Scanner options" class="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center transition active:scale-95" title="Filters, quality &amp; page size">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="14" y2="14"/><line x1="4" x2="20" y1="7" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="14" r="2" fill="currentColor"/><circle cx="10" cy="21" r="2" fill="currentColor"/></svg>
+            </button>
+            <button type="button" id="scanLiveCamFallbackBtn" aria-label="Open system camera" class="min-w-[44px] min-h-[44px] px-3 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-white text-xs font-bold whitespace-nowrap flex items-center justify-center transition active:scale-95" title="Use phone native camera">
+              Native
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Floating Controls Scrim (Multi-Page Strip, Mode Chips, Gallery + Shutter + Flash) -->
+        <div class="oneora-scan-bottombar absolute bottom-0 left-0 right-0 z-20 px-4 pt-6 bg-gradient-to-t from-black/92 via-black/75 to-transparent space-y-3">
+          <!-- Multi-page strip (appears automatically once 1+ page is scanned) -->
+          <div id="scanLiveMultiPageBar" class="hidden flex items-center gap-2.5 bg-black/60 backdrop-blur-md border border-white/15 rounded-2xl px-2.5 py-2">
+            <div id="scanLiveThumbStrip" class="flex items-center gap-2 overflow-x-auto hide-scrollbar flex-1 min-w-0 py-0.5"></div>
+            <div class="flex items-center gap-2 shrink-0 pl-1 border-l border-white/15">
+              <span id="scanLivePageCount" class="text-xs font-extrabold text-white tabular-nums whitespace-nowrap">0 pages</span>
+              <button type="button" id="scanLiveDoneBtn" class="min-h-[44px] px-4 rounded-xl bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap shadow-md transition active:scale-95" data-i18n="scanDone">Done</button>
+            </div>
+          </div>
+
+          <!-- Scan Mode Chips above Shutter -->
+          <div id="scanLiveModeRow" class="flex items-center justify-center gap-1.5 overflow-x-auto hide-scrollbar" role="tablist" aria-label="Scan mode">
+            <button type="button" role="tab" aria-selected="true" data-scan-mode="document" class="oneora-scan-mode-chip is-active min-h-[44px] px-3.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition" data-i18n="scanModeDocument">Document</button>
+            <button type="button" role="tab" aria-selected="false" data-scan-mode="idcard" class="oneora-scan-mode-chip min-h-[44px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition" data-i18n="scanModeIdCard">ID Card</button>
+            <button type="button" role="tab" aria-selected="false" data-scan-mode="book" class="oneora-scan-mode-chip min-h-[44px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition" data-i18n="scanModeBook">Book</button>
+            <button type="button" role="tab" aria-selected="false" data-scan-mode="photo" class="oneora-scan-mode-chip min-h-[44px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition" data-i18n="scanModePhoto">Photo</button>
+          </div>
+
+          <!-- Primary Shutter Row: Gallery Import | Big Shutter | Flash Toggle -->
+          <div class="flex items-center justify-between max-w-sm mx-auto pt-1 pb-1">
+            <!-- Gallery Import -->
+            <button type="button" id="scanLiveGalleryBtn" aria-label="Import from gallery" class="min-w-[56px] min-h-[56px] flex flex-col items-center justify-center gap-1 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/20 text-white px-3 transition active:scale-95">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span class="text-[11px] font-bold leading-none whitespace-nowrap" data-i18n="scanGallery">Gallery</span>
+            </button>
+
+            <!-- Big Shutter Button -->
+            <button type="button" id="scanLiveCamCaptureBtn" class="oneora-scan-shutter w-[76px] h-[76px] rounded-full border-4 border-white flex items-center justify-center p-1.5 shadow-2xl transition active:scale-95" aria-label="Capture Document">
+              <span class="w-full h-full rounded-full bg-white block"></span>
+            </button>
+
+            <!-- Flash / Torch Toggle -->
+            <button type="button" id="scanLiveFlashBtn" aria-label="Toggle flash" aria-pressed="false" class="min-w-[56px] min-h-[56px] flex flex-col items-center justify-center gap-1 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/20 text-white px-3 transition active:scale-95">
+              <svg id="scanLiveFlashIcon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span id="scanLiveFlashLabel" class="text-[11px] font-bold leading-none whitespace-nowrap" data-i18n="scanFlash">Flash</span>
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
-        <video id="scanLiveCamVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-        <div class="pointer-events-none absolute inset-6 sm:inset-12 border-2 border-dashed border-cyan-300/70 rounded-3xl"></div>
-      </div>
-      <div class="px-4 py-5 bg-black/90 flex items-center justify-center gap-4" style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom));">
-        <button type="button" id="scanLiveCamCaptureBtn" class="w-16 h-16 rounded-full bg-white border-4 border-cyan-400 shadow-lg active:scale-95 transition" aria-label="Capture Document"></button>
+    </div>
+
+    <!-- Scanner Options Bottom Sheet (Filters, Quality, Page Size, Auto-Crop) -->
+    <div id="scanOptionsSheet" class="hidden fixed inset-0 z-[130] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="scanOptionsTitle">
+      <div id="scanOptionsBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-xs"></div>
+      <div class="oneora-scan-sheet relative z-10 w-full max-w-lg bg-white dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] rounded-t-[28px] sm:rounded-[28px] border border-[var(--oneora-border)] px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[85dvh] overflow-y-auto">
+        <div class="w-10 h-1.5 rounded-full bg-[#2B2236]/20 dark:bg-white/20 mx-auto sm:hidden" aria-hidden="true"></div>
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h3 id="scanOptionsTitle" class="text-base sm:text-lg font-extrabold" data-i18n="scanOptionsTitle">Scanner Options</h3>
+            <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA]">Filters, capture quality &amp; PDF page size</p>
+          </div>
+          <button type="button" id="scanOptionsCloseBtn" aria-label="Close options" class="w-11 h-11 rounded-full bg-[var(--oneora-bg)] text-[#2B2236] dark:text-[#F5EEFF] font-extrabold inline-flex items-center justify-center shrink-0">✕</button>
+        </div>
+
+        <!-- Default Colour Filter (Original by default) -->
+        <div class="space-y-2">
+          <label for="scanSetAutoMagic" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Default Colour Filter</label>
+          <div id="scanSheetFilterBtns" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-sheet-filter="original" class="scan-sheet-filter-btn min-h-[44px] px-3 py-2 rounded-xl text-xs font-extrabold border transition" data-i18n="scanFilterOriginal">Original</button>
+            <button type="button" data-sheet-filter="magic" class="scan-sheet-filter-btn min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition" data-i18n="scanFilterMagic">Magic Colour</button>
+            <button type="button" data-sheet-filter="gray" class="scan-sheet-filter-btn min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition" data-i18n="scanFilterGray">Grayscale</button>
+            <button type="button" data-sheet-filter="bw" class="scan-sheet-filter-btn min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition" data-i18n="scanFilterBw">B&amp;W</button>
+          </div>
+          <select id="scanSetAutoMagic" class="sr-only" aria-label="Default capture colour filter">
+            <option value="original" selected>Original</option>
+            <option value="magic">Magic Colour</option>
+            <option value="gray">Grayscale</option>
+            <option value="bw">B&amp;W</option>
+          </select>
+        </div>
+
+        <!-- Quality & Page Size -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="scanSetQuality" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1.5" data-i18n="scanQualityLabel">Scan Quality</label>
+            <select id="scanSetQuality" class="oneora-input text-xs font-bold min-h-[46px]">
+              <option value="high">High (3200px · Crisp)</option>
+              <option value="original">Original (Native · Lossless)</option>
+              <option value="standard">Standard (2400px · Fast)</option>
+            </select>
+          </div>
+          <div>
+            <label for="scanSetPageSize" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1.5" data-i18n="scanPageSizeLabel">PDF Page Size</label>
+            <select id="scanSetPageSize" class="oneora-input text-xs font-bold min-h-[46px]">
+              <option value="a4">A4 (Standard Print)</option>
+              <option value="letter">US Letter</option>
+              <option value="fit">Fit to Scanned Page</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Auto-Crop Document Edges Toggle -->
+        <label for="scanSetAutoCrop" class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--oneora-bg)] border border-[var(--oneora-border)] cursor-pointer min-h-[54px]">
+          <div class="min-w-0">
+            <span class="block text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]" data-i18n="scanAutoCropLabel">Auto-Crop Document Only</span>
+            <span class="block text-[11px] font-medium text-[#5C506B] dark:text-[#C5B9DA]">Detects document edges automatically with draggable corners</span>
+          </div>
+          <input type="checkbox" id="scanSetAutoCrop" checked class="w-5 h-5 accent-[#5B3FD0] shrink-0" />
+        </label>
+
+        <button type="button" id="scanOptionsDoneBtn" class="w-full min-h-[48px] rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-sm font-extrabold shadow-md transition active:scale-[0.98]" data-i18n="scanDone">Done</button>
       </div>
     </div>
 

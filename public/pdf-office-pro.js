@@ -227,7 +227,7 @@
     async function encryptPdfLibDoc(pdfDoc, userPassword, ownerPassword) {
       const { PDFHexString, PDFName, PDFNumber, PDFString, PDFRawStream } = window.PDFLib;
       const uPwd = userPassword || "";
-      const oPwd = ownerPassword || uPwd + "_owner_pdfbondhu";
+      const oPwd = ownerPassword || uPwd + "_owner_oneora";
       const keyLen = 16;
       const P = -4;
       const fileId = new Uint8Array(16);
@@ -855,7 +855,7 @@
           zip.file(f.name, await f.arrayBuffer());
         }
         const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
-        const rawName = ((createName == null ? void 0 : createName.value) || "PDF_Bondhu_Archive").trim();
+        const rawName = ((createName == null ? void 0 : createName.value) || "ONEORA_Archive").trim();
         const finalName = rawName.toLowerCase().endsWith(".zip") ? rawName : `${rawName}.zip`;
         global.utils.downloadBlob(blob, finalName);
         global.utils.showToast("ZIP Created!", `Saved "${finalName}" (${global.utils.formatBytes(blob.size)}).`);
@@ -1841,7 +1841,7 @@
         if (moreMenu) moreMenu.classList.add("hidden");
         if (!rawBytes) return;
         if (global.AndroidBridge && typeof global.AndroidBridge.printDocument === "function") {
-          global.AndroidBridge.printDocument(currentFileName || "PDF-Bondhu-Document");
+          global.AndroidBridge.printDocument(currentFileName || "ONEORA-Document");
           return;
         }
         const blob = new Blob([rawBytes], { type: "application/pdf" });
@@ -3398,7 +3398,7 @@ ${s.blocks.map((b) => b.type === "bullet" ? "• " + b.text : b.rows.map((r) => 
         (_f = (_e = global.utils) == null ? void 0 : _e.showToast) == null ? void 0 : _f.call(
           _e,
           "Unsupported File Format",
-          "PDF Bondhu supports PDF, Word, Excel, PowerPoint, Photos (JPG/PNG/WebP) & ZIP archives.",
+          "ONEORA supports PDF, Word, Excel, PowerPoint, Photos (JPG/PNG/WebP) & ZIP archives.",
           "error"
         );
       } catch (err) {
@@ -3745,7 +3745,7 @@ ${s.blocks.map((b) => b.type === "bullet" ? "• " + b.text : b.rows.map((r) => 
       printBtn.addEventListener("click", () => {
         if (moreMenu) moreMenu.classList.add("hidden");
         if (global.AndroidBridge && typeof global.AndroidBridge.printDocument === "function") {
-          global.AndroidBridge.printDocument(activeFileName || "PDF-Bondhu-Document");
+          global.AndroidBridge.printDocument(activeFileName || "ONEORA-Document");
           return;
         }
         window.print();

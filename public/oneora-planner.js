@@ -797,7 +797,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           return;
         }
         const rec = new SpeechRec();
-        rec.lang = global.PDFBondhuI18n && global.PDFBondhuI18n.getLocale ? global.PDFBondhuI18n.getLocale() : "en-IN";
+        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        rec.lang = i18n && i18n.getLocale ? i18n.getLocale() : "en-IN";
         voiceBtn.textContent = "Listening...";
         rec.onresult = (ev) => {
           var _a, _b, _c;

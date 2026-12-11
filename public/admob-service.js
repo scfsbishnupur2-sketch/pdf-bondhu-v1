@@ -1,7 +1,7 @@
 (function(global) {
-  const STORAGE_KEY = "pdfBondhuConsentConfig_v2";
+  const STORAGE_KEY = "oneora_consent_config_v2";
   const defaultConfig = {
-    appVersion: "2.3.0",
+    appVersion: "3.1.0",
     launchFreeMode: true,
     adsEnabled: false,
     personalizedAdsConsent: false,
@@ -31,7 +31,7 @@
     }
     return next;
   }
-  const PDFBondhuMonetization = {
+  const OneoraAdService = {
     getConfig: loadConfig,
     setConsent(allowPersonalized) {
       return saveConfig({
@@ -63,5 +63,7 @@
       return { shown: false, reason: "sdk_not_active", slot: slotName };
     }
   };
-  global.PDFBondhuMonetization = PDFBondhuMonetization;
+  global.OneoraAdService = OneoraAdService;
+  // Backward-compatible alias
+  global.PDFBondhuMonetization = OneoraAdService;
 })(window);

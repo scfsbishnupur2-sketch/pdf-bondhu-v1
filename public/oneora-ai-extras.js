@@ -11,7 +11,13 @@
       global.utils.showToast(title, msg, type);
     }
   }
-  let aiLang = localStorage.getItem("pdfBondhuLang_v2") || "en";
+  let aiLang = localStorage.getItem("oneora_lang_v2") || localStorage.getItem("pdfBondhuLang_v2") || "en";
+  function getAiEndpoint() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function") {
+      return global.OneoraConfig.getAiProxyUrl();
+    }
+    return "";
+  }
   let aiSending = false;
   let aiDocContext = "";
   let aiDocName = "";
@@ -98,12 +104,24 @@
   async function sendAiPrompt(message, template = "") {
     const clean = String(message || "").trim();
     if (!clean || aiSending) return;
+    const endpoint = getAiEndpoint();
+    if (!endpoint) {
+      const notCfgMsg = aiLang === "bn"
+        ? "ONEORA AI সার্ভার এখনো কনফিগার করা হয়নি। অনলাইন AI চালু করতে oneora-config.js ফাইলে AI_PROXY_URL সেট করুন। আপনার সব অফলাইন PDF, ইমেজ, প্ল্যানার ও ভল্ট টুলস ১০০% কাজ করছে।"
+        : "ONEORA AI cloud proxy is not configured in this build (AI_PROXY_URL is empty in oneora-config.js). All offline PDF, Image, Office, Planner, Money & Vault tools work 100% offline.";
+      memHistory.push({ role: "user", text: clean, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
+      memHistory.push({ role: "error", text: notCfgMsg, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
+      saveAiHistory(memHistory);
+      toast("AI Not Configured", "Set AI_PROXY_URL in oneora-config.js to enable online AI.", "info");
+      renderAi();
+      return;
+    }
     aiSending = true;
     memHistory.push({ role: "user", text: clean, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
     saveAiHistory(memHistory);
     renderAi();
     try {
-      const resp = await fetch("/api/ai/chat", {
+      const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -181,6 +199,14 @@
             <button type="button" data-ai-tpl="${i}" class="px-4 py-2 rounded-full bg-white dark:bg-[#221C2E] border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold whitespace-nowrap hover:border-[#5B3FD0] hover:text-[#5B3FD0] dark:hover:text-[#CBBBFF] min-h-[44px] shadow-xs transition">${esc(t.label)}</button>
           `).join("")}
         </div>
+
+        <!-- Friendly Not-Configured Banner when AI_PROXY_URL is empty -->
+        ${!getAiEndpoint() ? `
+          <div class="px-4 py-3 bg-[#FFF1A8] dark:bg-[#3A3219] border-b border-[#6E5000]/15 flex items-start gap-2.5 text-xs text-[#4A3600] dark:text-[#FFE88E]">
+            <span class="font-extrabold shrink-0">Notice:</span>
+            <span class="font-semibold leading-snug">ONEORA AI cloud proxy is not configured yet (<code>AI_PROXY_URL</code> is empty in <code>oneora-config.js</code>). All offline PDF, Image, Office, Planner, Money &amp; Vault tools work 100% without internet.</span>
+          </div>
+        ` : ""}
 
         <!-- Active Context Bar -->
         ${aiDocName || aiImageName ? `

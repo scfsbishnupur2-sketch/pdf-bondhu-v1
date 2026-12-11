@@ -211,7 +211,7 @@
 
   function getCurrentLang() {
     try {
-      return localStorage.getItem('pdfBondhuLang_v1') || localStorage.getItem('oneoraLang_v1') || 'en';
+      return localStorage.getItem('oneora_lang_v2') || localStorage.getItem('oneoraLang_v1') || localStorage.getItem('pdfBondhuLang_v1') || 'en';
     } catch (_) {
       return 'en';
     }
@@ -377,8 +377,8 @@
           applyFontScale(selectedScale, true);
           try {
             const pCfg = PERSONAS[selectedPersona] || PERSONAS.general;
-            if (!localStorage.getItem('pdfBondhuFavs_v2') && Array.isArray(pCfg.starterFavs)) {
-              localStorage.setItem('pdfBondhuFavs_v2', JSON.stringify(pCfg.starterFavs));
+            if (!localStorage.getItem('oneora_favs_v2') && Array.isArray(pCfg.starterFavs)) {
+              localStorage.setItem('oneora_favs_v2', JSON.stringify(pCfg.starterFavs));
             }
           } catch (_) {}
           closeOnboarding(true);
@@ -398,7 +398,7 @@
           global.setAppLanguage(lang);
         } else {
           try {
-            localStorage.setItem('pdfBondhuLang_v1', lang);
+            localStorage.setItem('oneora_lang_v2', lang);
           } catch (_) {}
           const langBtn = document.querySelector(`[data-set-lang="${lang}"]`);
           if (langBtn) langBtn.click();
@@ -485,9 +485,11 @@
     const params = new URLSearchParams(window.location.search);
     const hasDeepLink = params.has('shortcut') || params.has('shared') || params.has('open');
     const hasExistingData = Boolean(
-      localStorage.getItem('pdfBondhuRecentTools_v2') ||
-        localStorage.getItem('pdfBondhuProfile_v2') ||
-        localStorage.getItem('oneoraProfile_v1')
+      localStorage.getItem('oneora_recent_tools_v2') ||
+        localStorage.getItem('oneora_profile_v2') ||
+        localStorage.getItem('oneoraProfile_v1') ||
+        localStorage.getItem('pdfBondhuRecentTools_v2') ||
+        localStorage.getItem('pdfBondhuProfile_v2')
     );
 
     if (!isDone() && !hasExistingData && !hasDeepLink) {

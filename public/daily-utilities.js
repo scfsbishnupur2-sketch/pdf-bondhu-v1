@@ -389,7 +389,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const noteEditBadge = document.getElementById("prodNoteEditBadge");
     const noteCountEl = document.getElementById("prodNoteCount");
     const noteList = document.getElementById("prodNoteList");
-    const NOTES_KEY = "pdfBondhuNotes_v2";
+    const NOTES_KEY = "oneora_notes_v2";
     let editingNoteId = null;
     function loadJson(key, fallback) {
       try {
@@ -494,7 +494,7 @@ ${body}`;
             if (pageNum === 0) {
               ctx.fillStyle = "#64748b";
               ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-              ctx.fillText(`PDF Bondhu Notes  ·  ${dateLabel}`, margin, y);
+              ctx.fillText(`ONEORA Notes  ·  ${dateLabel}`, margin, y);
               y += 48;
               ctx.fillStyle = "#1e3a8a";
               ctx.font = '800 36px "Plus Jakarta Sans", "Noto Sans Bengali", "Noto Sans Devanagari", system-ui, sans-serif';
@@ -556,7 +556,7 @@ ${body}`;
             const page = doc.addPage([pageW, pageH]);
             let y = pageH - margin;
             if (pageNum === 0) {
-              page.drawText(`PDF Bondhu Notes  |  ${dateLabel}`, { x: margin, y, size: 9.5, font, color: rgb(0.45, 0.5, 0.6) });
+              page.drawText(`ONEORA Notes  |  ${dateLabel}`, { x: margin, y, size: 9.5, font, color: rgb(0.45, 0.5, 0.6) });
               y -= 24;
               page.drawText(title.slice(0, 72), { x: margin, y, size: 16, font: bold, color: rgb(0.14, 0.23, 0.54) });
               y -= 12;
@@ -571,7 +571,7 @@ ${body}`;
             pageNum++;
           }
         }
-        const safeFile = title.replace(/[^a-zA-Z0-9_\- ]/g, "").trim().replace(/\s+/g, "_") || "PDF_Bondhu_Note";
+        const safeFile = title.replace(/[^a-zA-Z0-9_\- ]/g, "").trim().replace(/\s+/g, "_") || "ONEORA_Note";
         await global.utils.savePdfWithMetadata(doc, `${safeFile}.pdf`, title);
       } catch (err) {
         console.error(err);
@@ -695,7 +695,7 @@ ${body}`;
     const todoInput = document.getElementById("prodTodoInput");
     const todoAddBtn = document.getElementById("prodTodoAddBtn");
     const todoList = document.getElementById("prodTodoList");
-    const TODO_KEY = "pdfBondhuTodo_v2";
+    const TODO_KEY = "oneora_todo_v2";
     function renderTodos() {
       if (!todoList) return;
       const items = loadJson(TODO_KEY, []);
@@ -750,7 +750,7 @@ ${body}`;
     const shopAddBtn = document.getElementById("prodShopAddBtn");
     const shopList = document.getElementById("prodShopList");
     const shopTotal = document.getElementById("prodShopTotal");
-    const SHOP_KEY = "pdfBondhuShop_v2";
+    const SHOP_KEY = "oneora_shop_v2";
     function renderShopping() {
       if (!shopList) return;
       const items = loadJson(SHOP_KEY, []);
@@ -814,7 +814,7 @@ ${body}`;
     const expCsvBtn = document.getElementById("prodExpExportCsvBtn");
     const expTotalEl = document.getElementById("prodExpTotal");
     const expList = document.getElementById("prodExpList");
-    const EXP_KEY = "pdfBondhuExpenses_v2";
+    const EXP_KEY = "oneora_expenses_v2";
     function renderExpenses() {
       if (!expList) return;
       const items = loadJson(EXP_KEY, []);
@@ -865,7 +865,7 @@ ${body}`;
         if (!arr.length) return;
         const rows = [["Date", "Category", "Description", "Amount (INR)"], ...arr.map((x) => [x.date, x.category, `"${String(x.note).replace(/"/g, '""')}"`, x.amount])];
         const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
-        global.utils.downloadBlob(blob, "PDF_Bondhu_Expenses.csv");
+        global.utils.downloadBlob(blob, "ONEORA_Expenses.csv");
       });
     }
     renderExpenses();
@@ -890,7 +890,8 @@ ${body}`;
       const today = /* @__PURE__ */ new Date();
       const firstDay = new Date(y, m, 1).getDay();
       const daysInMonth = new Date(y, m + 1, 0).getDate();
-      const monthName = new Date(y, m, 1).toLocaleDateString(global.PDFBondhuI18n ? global.PDFBondhuI18n.getLocale() : "en-IN", { month: "long", year: "numeric" });
+      const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+      const monthName = new Date(y, m, 1).toLocaleDateString(i18n ? i18n.getLocale() : "en-IN", { month: "long", year: "numeric" });
       calMonthLabel.textContent = monthName;
       const cells = [];
       for (let i = 0; i < firstDay; i++) cells.push("<div></div>");
@@ -1006,7 +1007,7 @@ ${body}`;
     const remTime = document.getElementById("prodRemTime");
     const remAddBtn = document.getElementById("prodRemAddBtn");
     const remList = document.getElementById("prodRemList");
-    const REM_KEY = "pdfBondhuReminders_v2";
+    const REM_KEY = "oneora_reminders_v2";
     function computeNextTriggerMs(timeStr) {
       if (!timeStr) return Date.now() + 6e4;
       if (timeStr.includes("T")) {
@@ -1282,9 +1283,9 @@ ${body}`;
         const canvas = qrPreviewBox == null ? void 0 : qrPreviewBox.querySelector("canvas");
         const img = qrPreviewBox == null ? void 0 : qrPreviewBox.querySelector("img");
         if (canvas) {
-          canvas.toBlob((b) => b && global.utils.downloadBlob(b, "PDF_Bondhu_QR.png"), "image/png");
+          canvas.toBlob((b) => b && global.utils.downloadBlob(b, "ONEORA_QR.png"), "image/png");
         } else if (img && img.src) {
-          fetch(img.src).then((r) => r.blob()).then((b) => global.utils.downloadBlob(b, "PDF_Bondhu_QR.png"));
+          fetch(img.src).then((r) => r.blob()).then((b) => global.utils.downloadBlob(b, "ONEORA_QR.png"));
         }
       });
     }

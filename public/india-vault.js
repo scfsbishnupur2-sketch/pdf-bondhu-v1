@@ -85,12 +85,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A", popular: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
     { id: "oneoraExtrasTab", cat: "pdf", name: "Redact & Pro", desc: "PDF Redact, Collage, Watermark, Password Gen, World Clock & Expiry", popular: false, keywords: "redact flatten pdf collage watermark background color password generator world clock text formatter links emergency helpline expiry" }
   ];
-  const FAV_KEY = "pdfBondhuFavs_v2";
-  const RECENT_TOOLS_KEY = "pdfBondhuRecentTools_v2";
-  const RECENT_DOCS_KEY = "pdfBondhuRecentDocs_v2";
-  const RECENT_SEARCH_KEY = "pdfBondhuRecentSearch_v2";
-  const PROFILE_KEY = "pdfBondhuProfile_v2";
-  const THEME_MODE_KEY = "pdfBondhuThemeMode_v2";
+  const FAV_KEY = "oneora_favs_v2";
+  const RECENT_TOOLS_KEY = "oneora_recent_tools_v2";
+  const RECENT_DOCS_KEY = "oneora_recent_docs_v2";
+  const RECENT_SEARCH_KEY = "oneora_recent_search_v2";
+  const PROFILE_KEY = "oneora_profile_v2";
+  const THEME_MODE_KEY = "oneora_theme_mode_v2";
   let activeToolId = "homeDashboard";
   let activePastelCat = null;
   let toolOriginCat = null;
@@ -342,10 +342,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (sectionId === "oneoraExtrasTab" && global.OneoraExtras) global.OneoraExtras.renderExtras();
     if (sectionId === "oneoraCompanionTab" && global.OneoraCompanion) global.OneoraCompanion.render(options.sub || "");
     document.dispatchEvent(new CustomEvent("oneora:sectionchange", {
-      detail: { sectionId, sub: options.sub || "", fromCat: toolOriginCat || "" }
+      detail: { sectionId, sub: options.sub || "", fromCat: toolOriginCat || "", instantCamera: options.instantCamera !== false }
     }));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (sectionId !== "pdfScanner") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
+  global.openOneoraTool = openSection;
+  // Backward-compatible alias
   global.openPdfBondhuTool = openSection;
   function openPastelCategory(catKey) {
     const resolved = PASTEL_CATEGORIES[catKey] ? catKey : normalizePastelCat(catKey);
@@ -367,6 +371,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (titleEl) titleEl.textContent = cfg.label;
     if (subEl) subEl.textContent = cfg.subtitle;
     if (searchEl) searchEl.value = "";
+    const catScanBtn = document.getElementById("pastelCatScanNowBtn");
+    if (catScanBtn) {
+      catScanBtn.classList.toggle("hidden", cfg.key !== "pdf");
+    }
     renderPastelCategoryList(cfg.key, "");
     openSection("pastelCategoryScreen");
   }
@@ -471,6 +479,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const catBackBtn = document.getElementById("pastelCatBackBtn");
     if (catBackBtn) {
       catBackBtn.addEventListener("click", () => openSection("homeDashboard"));
+    }
+    const catScanBtn = document.getElementById("pastelCatScanNowBtn");
+    if (catScanBtn) {
+      catScanBtn.addEventListener("click", () => {
+        oneoraHaptic(10);
+        openSection("pdfScanner", { fromCat: "pdf", instantCamera: true });
+      });
     }
     const catSearch = document.getElementById("pastelCatSearchInput");
     if (catSearch) {
@@ -779,6 +794,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             return;
           }
           const tool = TOOL_CATALOG.find((t) => t.id === toolId && (!sub || t.sub === sub)) || TOOL_CATALOG.find((t) => t.id === toolId);
+          if (tool && tool.id === "pdfScanner") {
+            openSection("pdfScanner", { fromCat: catKey || "pdf", instantCamera: true });
+            return;
+          }
           if (tool) openPastelToolSheet(tool, catKey);
         });
       }
@@ -859,7 +878,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (docsList) {
       const docs = loadJson(RECENT_DOCS_KEY, []).slice(0, 4);
       if (!docs.length) {
-        const emptyTxt = global.PDFBondhuI18n ? global.PDFBondhuI18n.t("recentDocsEmpty") : "No processed documents yet.";
+        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        const emptyTxt = i18n ? i18n.t("recentDocsEmpty") : "No processed documents yet.";
         docsList.innerHTML = `
           <div class="oneora-empty-state flex flex-col items-center gap-2">
             <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">${escHtml(emptyTxt)}</p>
@@ -934,7 +954,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
       panel.classList.remove("hidden");
       if (!scored.length) {
-        const emptyMsg = global.PDFBondhuI18n ? global.PDFBondhuI18n.t("noSearchResults") : "No matching tool found.";
+        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        const emptyMsg = i18n ? i18n.t("noSearchResults") : "No matching tool found.";
         resultsEl.innerHTML = `<div class="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">${escHtml(emptyMsg)}</div>`;
         return;
       }
@@ -1256,10 +1277,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       bindRecentSwipeRows(docsWrap);
     }
   }
-  const VAULT_DB_NAME = "PDFBondhuVaultDB_v2";
+  const VAULT_DB_NAME = "oneora_vault_db_v2";
+  const LEGACY_VAULT_DB_NAME = "PDFBondhuVaultDB_v2";
   const VAULT_STORE = "documents";
-  const VAULT_FOLDERS_KEY = "pdfBondhuVaultFolders_v2";
-  const VAULT_PIN_HASH_KEY = "pdfBondhuVaultPinHash_v2";
+  const VAULT_FOLDERS_KEY = "oneora_vault_folders_v2";
+  const VAULT_PIN_HASH_KEY = "oneora_vault_pin_hash_v2";
   let vaultUnlocked = false;
   let vaultBioAutoPrompted = false;
   let activeVaultKey = null;
@@ -1348,9 +1370,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       });
     });
   }
-  function openVaultDb() {
+  let vaultLegacyMigrated = false;
+  function openNamedVaultDb(name) {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(VAULT_DB_NAME, 1);
+      const req = indexedDB.open(name, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(VAULT_STORE)) {
@@ -1360,6 +1383,56 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
+  }
+  async function migrateLegacyVaultDbOnce(newDb) {
+    if (vaultLegacyMigrated) return;
+    vaultLegacyMigrated = true;
+    try {
+      if (localStorage.getItem("oneora_vault_idb_migrated_v1") === "1") return;
+      if (typeof indexedDB.databases === "function") {
+        const dbs = await indexedDB.databases();
+        const hasLegacy = dbs.some((d) => d && d.name === LEGACY_VAULT_DB_NAME);
+        if (!hasLegacy) {
+          localStorage.setItem("oneora_vault_idb_migrated_v1", "1");
+          return;
+        }
+      }
+      const oldDb = await openNamedVaultDb(LEGACY_VAULT_DB_NAME);
+      const oldItems = await new Promise((resolve) => {
+        try {
+          if (!oldDb.objectStoreNames.contains(VAULT_STORE)) return resolve([]);
+          const tx = oldDb.transaction(VAULT_STORE, "readonly");
+          const req = tx.objectStore(VAULT_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        } catch (e) {
+          resolve([]);
+        }
+      });
+      oldDb.close();
+      if (oldItems.length) {
+        await new Promise((resolve) => {
+          try {
+            const tx = newDb.transaction(VAULT_STORE, "readwrite");
+            const store = tx.objectStore(VAULT_STORE);
+            oldItems.forEach((rec) => {
+              if (rec && rec.id) store.put(rec);
+            });
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (e) {
+            resolve(false);
+          }
+        });
+      }
+      localStorage.setItem("oneora_vault_idb_migrated_v1", "1");
+    } catch (e) {
+    }
+  }
+  async function openVaultDb() {
+    const db = await openNamedVaultDb(VAULT_DB_NAME);
+    await migrateLegacyVaultDbOnce(db);
+    return db;
   }
   async function vaultGetAll() {
     const db = await openVaultDb();
@@ -2179,7 +2252,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     document.addEventListener("oneora:plannerchange", renderVaultExpiries);
   }
   function initIndiaEssentials() {
-    const CHECK_KEY = "pdfBondhuIndiaChecklist_v2";
+    const CHECK_KEY = "oneora_india_checklist_v2";
     const saved = loadJson(CHECK_KEY, {});
     document.querySelectorAll(".india-check-item").forEach((chk) => {
       const id = chk.getAttribute("data-check-id");
@@ -2215,19 +2288,20 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const saveProfileBtn = document.getElementById("profileSaveBtn");
     const avatarInitials = document.querySelectorAll(".pb-user-initials");
     function syncProfileUi() {
-      const prof = loadJson(PROFILE_KEY, { name: "", author: localStorage.getItem("pdfBondhuDefaultAuthor") || "Suman Nayak" });
+      const prof = loadJson(PROFILE_KEY, { name: "", author: localStorage.getItem("oneora_default_author") || "Suman Nayak" });
       if (nameInput) nameInput.value = prof.name || "";
       if (authorInput) authorInput.value = prof.author || "";
       const init = (prof.name || "ON").trim().slice(0, 2).toUpperCase();
       avatarInitials.forEach((el) => el.textContent = init);
-      if (global.PDFBondhuI18n) global.PDFBondhuI18n.applyTranslations();
+      const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+      if (i18n) i18n.applyTranslations();
     }
     if (saveProfileBtn) {
       saveProfileBtn.addEventListener("click", () => {
         const name = ((nameInput == null ? void 0 : nameInput.value) || "").trim();
         const author = ((authorInput == null ? void 0 : authorInput.value) || "").trim();
         saveJson(PROFILE_KEY, { name, author });
-        if (author) localStorage.setItem("pdfBondhuDefaultAuthor", author);
+        if (author) localStorage.setItem("oneora_default_author", author);
         syncProfileUi();
         global.utils.showToast("Profile Updated", "Saved locally on your device.");
       });
@@ -2238,9 +2312,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       const isDark = mode === "dark" || mode === "system" && prefersDark;
       document.documentElement.classList.toggle("dark", isDark);
-      localStorage.setItem("pdfBondhuTheme", isDark ? "dark" : "light");
+      localStorage.setItem("oneora_theme", isDark ? "dark" : "light");
       const meta = document.getElementById("metaThemeColor");
-      if (meta) meta.setAttribute("content", isDark ? "#0C1020" : "#10152A");
+      if (meta) meta.setAttribute("content", isDark ? "#17131F" : "#FFF7EE");
       document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
         const act = btn.getAttribute("data-theme-mode") === mode;
         btn.classList.toggle("bg-[#7457E8]", act);
@@ -2278,21 +2352,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       },
       terms: {
         title: "Terms & Conditions — ONEORA",
-        html: `<p><strong>Personal &amp; Everyday Productivity:</strong> ONEORA (formerly PDF Bondhu) provides free offline-first document, planner, finance, and utility tools.</p>
+        html: `<p><strong>Personal &amp; Everyday Productivity:</strong> ONEORA provides free offline-first document, planner, finance, and utility tools.</p>
                <p><strong>Independent Application:</strong> ONEORA is created by Suman Nayak and is <strong>not affiliated with or endorsed by any Government of India agency</strong>. Official links in India Essentials open official .gov.in / .nic.in portals.</p>
                <p><strong>Authorized Use Only:</strong> PDF Password Removal must only be used on documents you own or are legally authorized to unlock.</p>`
       },
       help: {
         title: "Help & Support — ONEORA",
-        html: `<p><strong>Where are my saved files stored?</strong> On Android APK, saved files go to <code>Downloads/ONEORA/</code> (or <code>Downloads/PDF Bondhu/</code>). On Web/Desktop, they save to your browser Downloads folder.</p>
+        html: `<p><strong>Where are my saved files stored?</strong> On Android APK, saved files go to <code>Downloads/ONEORA/</code>. On Web/Desktop, they save to your browser Downloads folder.</p>
                <p><strong>Does ONEORA work offline?</strong> Yes! Core PDF, Image, Office, Planner, Money Manager, Calculators, and Document Vault tools run completely offline in Airplane Mode.</p>
                <p><strong>Need assistance?</strong> Tap Send Feedback in Profile to reach developer Suman Nayak.</p>`
       },
       about: {
-        title: "About ONEORA v3.0.0",
+        title: "About ONEORA v3.1.0",
         html: `<p><strong>ONEORA — One App, More Possibilities.</strong></p>
-               <p>The next-generation evolution of PDF Bondhu: combining PDF Studio, Image Studio, Office Suite, My Daily Life Planner, Personal Finance Money Manager, Encrypted Document Vault, India Essentials, and Multilingual ONEORA AI in English, বাংলা, and हिन्दी.</p>
-               <p><strong>App Developer:</strong> Suman Nayak<br/><strong>Version:</strong> 3.0.0 (ONEORA Super App Edition)</p>`
+               <p>Your all-in-one offline-first super app combining PDF Studio, Image Studio, Office Suite, My Daily Life Planner, Personal Finance Money Manager, Encrypted Document Vault, India Essentials, and Multilingual ONEORA AI in English, বাংলা, and हिन्दी.</p>
+               <p><strong>App Developer:</strong> Suman Nayak<br/><strong>Version:</strong> 3.1.0 (ONEORA Super App Edition)</p>`
       }
     };
     document.querySelectorAll("[data-info-doc]").forEach((btn) => {
@@ -2469,10 +2543,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
       }
     }
-    global.onPdfBondhuUpdateReady = () => {
+    const onUpdateReady = () => {
       showUpdateBanner("New ONEORA update downloaded! Tap Refresh — no new APK needed.");
     };
-    global.onPdfBondhuUpdateStatus = (status, message) => {
+    const onUpdateStatus = (status, message) => {
       if (status === "uptodate") hideUpdateBanner();
       global.utils.showToast(
         status === "uptodate" ? "Up to Date" : "App Update",
@@ -2480,6 +2554,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         status === "error" ? "error" : "info"
       );
     };
+    global.onOneoraUpdateReady = onUpdateReady;
+    global.onOneoraUpdateStatus = onUpdateStatus;
+    // Backward-compatible aliases for native callbacks
+    global.onPdfBondhuUpdateReady = onUpdateReady;
+    global.onPdfBondhuUpdateStatus = onUpdateStatus;
     if (applyBtn) applyBtn.addEventListener("click", applyFreshReload);
     if (dismissBtn) dismissBtn.addEventListener("click", hideUpdateBanner);
     if (headerRefreshBtn) headerRefreshBtn.addEventListener("click", () => checkLiveUpdate(true));
@@ -2624,7 +2703,7 @@ ${msg}`;
     renderHomeDynamicWidgets();
     renderAllToolsGrid("all");
     refreshStorageOverview();
-    document.addEventListener("pdfbondhu:langchange", () => {
+    document.addEventListener("oneora:langchange", () => {
       renderHomeDynamicWidgets();
     });
     (function initPwaInstallUi() {

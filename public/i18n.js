@@ -1,5 +1,5 @@
 (function(global) {
-  const LANG_KEY = "pdfBondhuLang_v2";
+  const LANG_KEY = "oneora_lang_v2";
   const DICT = {
     en: {
       brandTagline: "One App. Everyday Solutions.",
@@ -58,8 +58,8 @@
       profileTitle: "Profile & Settings",
       profileSub: "Personalize language, theme, vault security, and local storage preferences.",
       langModalTitle: "Choose Your Language",
-      langModalSub: "Select your preferred language for PDF Bondhu. You can switch anytime in Settings.",
-      langContinue: "Continue to PDF Bondhu",
+      langModalSub: "Select your preferred language for ONEORA. You can switch anytime in Settings.",
+      langContinue: "Continue to ONEORA",
       appearanceTitle: "Appearance",
       themeLight: "Light",
       themeDark: "Dark",
@@ -68,18 +68,34 @@
       privacyGuaranteeTitle: "100% Private & Local",
       privacyGuaranteeText: "Your files never leave your phone or browser. Zero cloud uploads, zero subscriptions, 100% free.",
       clearHistoryBtn: "Clear Recent History",
-      shareAppBtn: "Share PDF Bondhu",
+      shareAppBtn: "Share ONEORA",
       rateAppBtn: "Rate App",
       feedbackBtn: "Send Feedback",
       helpBtn: "Help & Support",
       privacyPolicyBtn: "Privacy Policy",
       termsBtn: "Terms & Conditions",
-      aboutBtn: "About PDF Bondhu",
+      aboutBtn: "About ONEORA",
       backHome: "Back",
       offlineNotice: "Offline Mode — Running locally. All core PDF, Image, Office & Utility tools continue working.",
       noSearchResults: 'No matching tool found. Try "compress pdf", "passport photo", "gst", "qr", or "merge".',
       popularSearchesLabel: "Popular:",
-      recentSearchesLabel: "Recent:"
+      recentSearchesLabel: "Recent:",
+      scanNowBtn: "Scan Now",
+      scanModeDocument: "Document",
+      scanModeIdCard: "ID Card",
+      scanModeBook: "Book",
+      scanModePhoto: "Photo",
+      scanFilterOriginal: "Original",
+      scanFilterMagic: "Magic Colour",
+      scanFilterGray: "Grayscale",
+      scanFilterBw: "B&W",
+      scanOptionsTitle: "Scanner Options",
+      scanFlash: "Flash",
+      scanGallery: "Gallery",
+      scanDone: "Done",
+      scanQualityLabel: "Scan Quality",
+      scanPageSizeLabel: "PDF Page Size",
+      scanAutoCropLabel: "Auto-Crop Document Only"
     },
     bn: {
       brandTagline: "একটি অ্যাপ। প্রতিদিনের সমাধান।",
@@ -138,8 +154,8 @@
       profileTitle: "প্রোফাইল ও সেটিংস",
       profileSub: "ভাষা, থিম, ভল্ট সিকিউরিটি এবং লোকাল স্টোরেজ নিজের মতো সেট করুন।",
       langModalTitle: "আপনার ভাষা বেছে নিন",
-      langModalSub: "PDF Bondhu ব্যবহারের জন্য পছন্দের ভাষা নির্বাচন করুন। সেটিংস থেকে যেকোনো সময় বদলানো যাবে।",
-      langContinue: "PDF Bondhu শুরু করুন",
+      langModalSub: "ONEORA ব্যবহারের জন্য পছন্দের ভাষা নির্বাচন করুন। সেটিংস থেকে যেকোনো সময় বদলানো যাবে।",
+      langContinue: "ONEORA শুরু করুন",
       appearanceTitle: "থিম ও ডিজাইন",
       themeLight: "লাইট",
       themeDark: "ডার্ক",
@@ -148,18 +164,34 @@
       privacyGuaranteeTitle: "১০০% প্রাইভেট ও অফলাইন",
       privacyGuaranteeText: "আপনার কোনো ফাইল সার্ভারে আপলোড হয় না। কোনো সাবস্ক্রিপশন নেই, সম্পূর্ণ ফ্রি।",
       clearHistoryBtn: "সাম্প্রতিক ইতিহাস মুছুন",
-      shareAppBtn: "অ্যাপ শেয়ার করুন",
+      shareAppBtn: "ONEORA শেয়ার করুন",
       rateAppBtn: "রেটিং দিন",
       feedbackBtn: "মতামত পাঠান",
       helpBtn: "সাহায্য ও সাপোর্ট",
       privacyPolicyBtn: "প্রাইভেসি পলিসি",
       termsBtn: "শর্তাবলী",
-      aboutBtn: "PDF Bondhu সম্পর্কে",
+      aboutBtn: "ONEORA সম্পর্কে",
       backHome: "ফিরে যান",
       offlineNotice: "অফলাইন মোড চালু আছে — সব PDF, ইমেজ, অফিস ও দৈনন্দিন টুলস স্বাভাবিকভাবেই কাজ করবে।",
       noSearchResults: 'কোনো টুল পাওয়া যায়নি। "compress pdf", "passport", "gst", বা "qr" লিখে খুঁজুন।',
       popularSearchesLabel: "জনপ্রিয়:",
-      recentSearchesLabel: "সাম্প্রতিক:"
+      recentSearchesLabel: "সাম্প্রতিক:",
+      scanNowBtn: "এখনই স্ক্যান",
+      scanModeDocument: "ডকুমেন্ট",
+      scanModeIdCard: "আইডি কার্ড",
+      scanModeBook: "বই",
+      scanModePhoto: "ফটো",
+      scanFilterOriginal: "অরিজিনাল",
+      scanFilterMagic: "ম্যাজিক কালার",
+      scanFilterGray: "গ্রেস্কেল",
+      scanFilterBw: "সাদা-কালো",
+      scanOptionsTitle: "স্ক্যানার অপশন",
+      scanFlash: "ফ্ল্যাশ",
+      scanGallery: "গ্যালারি",
+      scanDone: "সম্পন্ন",
+      scanQualityLabel: "স্ক্যান কোয়ালিটি",
+      scanPageSizeLabel: "PDF পেজ সাইজ",
+      scanAutoCropLabel: "শুধু ডকুমেন্ট অটো-ক্রপ"
     },
     hi: {
       brandTagline: "एक ऐप। हर दिन का समाधान।",
@@ -218,8 +250,8 @@
       profileTitle: "प्रोफ़ाइल और सेटिंग्स",
       profileSub: "भाषा, थीम, वॉल्ट सुरक्षा और लोकल स्टोरेज प्राथमिकताएँ प्रबंधित करें।",
       langModalTitle: "अपनी भाषा चुनें",
-      langModalSub: "PDF Bondhu के लिए अपनी पसंदीदा भाषा चुनें। आप सेटिंग्स से कभी भी बदल सकते हैं।",
-      langContinue: "PDF Bondhu शुरू करें",
+      langModalSub: "ONEORA के लिए अपनी पसंदीदा भाषा चुनें। आप सेटिंग्स से कभी भी बदल सकते हैं।",
+      langContinue: "ONEORA शुरू करें",
       appearanceTitle: "थीम और स्वरूप",
       themeLight: "लाइट",
       themeDark: "डार्क",
@@ -228,18 +260,34 @@
       privacyGuaranteeTitle: "100% प्राइवेट और ऑफ़लाइन",
       privacyGuaranteeText: "आपकी फाइलें कभी किसी सर्वर पर अपलोड नहीं होतीं। कोई सब्सक्रिप्शन नहीं, पूरी तरह मुफ़्त।",
       clearHistoryBtn: "हाल का इतिहास साफ़ करें",
-      shareAppBtn: "ऐप शेयर करें",
+      shareAppBtn: "ONEORA शेयर करें",
       rateAppBtn: "ऐप को रेट करें",
       feedbackBtn: "सुझाव भेजें",
       helpBtn: "सहायता और समर्थन",
       privacyPolicyBtn: "गोपनीयता नीति",
       termsBtn: "नियम और शर्तें",
-      aboutBtn: "PDF Bondhu के बारे में",
+      aboutBtn: "ONEORA के बारे में",
       backHome: "वापस",
       offlineNotice: "ऑफ़लाइन मोड सक्रिय है — सभी PDF, इमेज, ऑफिस और दैनिक टूल्स सामान्य रूप से काम कर रहे हैं।",
       noSearchResults: 'कोई टूल नहीं मिला। "compress pdf", "passport", "gst", या "qr" खोजें।',
       popularSearchesLabel: "लोकप्रिय:",
-      recentSearchesLabel: "हाल की:"
+      recentSearchesLabel: "हाल की:",
+      scanNowBtn: "अभी स्कैन करें",
+      scanModeDocument: "डॉक्यूमेंट",
+      scanModeIdCard: "आईडी कार्ड",
+      scanModeBook: "किताब",
+      scanModePhoto: "फ़ोटो",
+      scanFilterOriginal: "ओरिजिनल",
+      scanFilterMagic: "मैजिक कलर",
+      scanFilterGray: "ग्रेस्केल",
+      scanFilterBw: "ब्लैक एंड व्हाइट",
+      scanOptionsTitle: "स्कैनर विकल्प",
+      scanFlash: "फ़्लैश",
+      scanGallery: "गैलरी",
+      scanDone: "पूर्ण",
+      scanQualityLabel: "स्कैन क्वालिटी",
+      scanPageSizeLabel: "PDF पेज साइज़",
+      scanAutoCropLabel: "केवल डॉक्यूमेंट ऑटो-क्रॉप"
     }
   };
   function getLang() {
@@ -289,7 +337,7 @@
       const greetKey = hr < 12 ? "welcomeMorning" : hr < 17 ? "welcomeAfternoon" : "welcomeEvening";
       let userName = "";
       try {
-        const prof = JSON.parse(localStorage.getItem("pdfBondhuProfile_v2") || "{}");
+        const prof = JSON.parse(localStorage.getItem("oneora_profile_v2") || localStorage.getItem("pdfBondhuProfile_v2") || "{}");
         userName = (prof.name || "").trim();
       } catch (e) {
       }
@@ -306,7 +354,9 @@
       btn.classList.toggle("text-slate-700", !isAct);
       btn.classList.toggle("dark:text-slate-200", !isAct);
     });
-    document.dispatchEvent(new CustomEvent("pdfbondhu:langchange", { detail: { lang, locale: getLocale(lang) } }));
+    const detail = { lang, locale: getLocale(lang) };
+    document.dispatchEvent(new CustomEvent("oneora:langchange", { detail }));
+    document.dispatchEvent(new CustomEvent("pdfbondhu:langchange", { detail }));
   }
   function setLang(lang) {
     if (!DICT[lang]) return;
@@ -365,7 +415,7 @@
       }
     }
   }
-  global.PDFBondhuI18n = {
+  const OneoraI18n = {
     t,
     getLang,
     setLang,
@@ -375,5 +425,8 @@
     applyTranslations,
     initLanguageSystem
   };
+  global.OneoraI18n = OneoraI18n;
+  // Backward-compatible alias
+  global.PDFBondhuI18n = OneoraI18n;
   document.addEventListener("DOMContentLoaded", initLanguageSystem);
 })(window);

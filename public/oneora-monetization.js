@@ -151,8 +151,9 @@
     } catch (e) {
     }
     if (global.OneoraDB) global.OneoraDB.syncKeyToIndexedDb(CONSENT_STORAGE_KEY);
-    if (global.PDFBondhuMonetization && typeof global.PDFBondhuMonetization.setConsent === "function") {
-      global.PDFBondhuMonetization.setConsent(Boolean(next.personalizedAdsAllowed));
+    const adSvc = global.OneoraAdService || global.PDFBondhuMonetization;
+    if (adSvc && typeof adSvc.setConsent === "function") {
+      adSvc.setConsent(Boolean(next.personalizedAdsAllowed));
     }
     try {
       if (global.AndroidBridge && typeof global.AndroidBridge.updateAdConsent === "function") {
@@ -227,7 +228,8 @@
   }
   function enterCriticalZone(zoneName) {
     activeSafeZone = zoneName || "pdf_edit";
-    if (global.PDFBondhuMonetization) global.PDFBondhuMonetization.enterProcessingSafeZone();
+    const adSvc = global.OneoraAdService || global.PDFBondhuMonetization;
+    if (adSvc) adSvc.enterProcessingSafeZone();
     try {
       if (global.AndroidBridge && typeof global.AndroidBridge.setAdSafeZone === "function") {
         global.AndroidBridge.setAdSafeZone(true, activeSafeZone);
@@ -237,7 +239,8 @@
   }
   function exitCriticalZone() {
     activeSafeZone = null;
-    if (global.PDFBondhuMonetization) global.PDFBondhuMonetization.exitProcessingSafeZone();
+    const adSvc = global.OneoraAdService || global.PDFBondhuMonetization;
+    if (adSvc) adSvc.exitProcessingSafeZone();
     try {
       if (global.AndroidBridge && typeof global.AndroidBridge.setAdSafeZone === "function") {
         global.AndroidBridge.setAdSafeZone(false, "");

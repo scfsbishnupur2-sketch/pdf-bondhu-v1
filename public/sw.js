@@ -1,5 +1,5 @@
-const APP_SHELL_CACHE = 'oneora-shell-v42';
-const VENDOR_CACHE = 'oneora-vendor-v1';
+const APP_SHELL_CACHE = 'oneora-shell-v44';
+const VENDOR_CACHE = 'oneora-vendor-v2';
 const SHARE_TARGET_CACHE = 'oneora-share-target-v1';
 
 // 100% Local App Shell Assets (ZERO External CDNs, ZERO External Fonts)
@@ -8,6 +8,7 @@ const APP_SHELL_ASSETS = [
   './index.html',
   './offline.html',
   './landing.html',
+  './oneora-config.js',
   './oneora-compat.js',
   './oneora-design-system.css',
   './vendor/cropper.min.css',
