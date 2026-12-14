@@ -1,6 +1,6 @@
 {
-  "version": "3.2.0",
-  "build": "20261210-15",
-  "updatedAt": "2026-12-10",
-  "notes": "ONEORA v3.2.0 — Instant Full-Screen Live Camera Document Scanner, Real-Time Edge Overlay, Bottom Sheet Options, Original Colour Default & Multi-Page Strip"
+  "version": "4.5.0",
+  "build": "20261213-06",
+  "updatedAt": "2026-12-13",
+  "notes": "ONEORA v4.5.0 (Stage 6) — Premium Scanner UI: full-screen frosted-glass camera controls (close, emerald lock hint pill 'Document found - Hold steady', flash, Auto toggle, settings sheet), big glossy shutter with SVG lock/auto-capture progress ring, mode chips (Document, ID Card, Book, Photo), bumping thumbnail badge, white flash; and light pastel Review studio with 'Page X of Y - Auto-cropped' header + Crop button, draggable Original/Bright before-after compare slider, real-thumbnail filter chips, spring bottom-sheet sliders, drag-to-reorder filmstrip, delete-with-undo, morphing Save PDF button (progress -> self-drawing green check), Share, rename, and Save to Vault"
 }

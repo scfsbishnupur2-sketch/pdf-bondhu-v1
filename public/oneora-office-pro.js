@@ -39,10 +39,7 @@
   }
 
   function haptic(ms) {
-    try {
-      if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(ms || 10);
-      else if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(ms || 10);
-    } catch (e) {}
+    if (typeof global.haptic === "function") global.haptic(ms || "light");
   }
 
   function toast(title, msg, type) {

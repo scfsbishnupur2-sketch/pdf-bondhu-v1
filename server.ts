@@ -3,8 +3,17 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  ONEORA_SEO_TOOLS,
+  ONEORA_CATEGORIES,
+  getSeoToolBySlug,
+  renderToolSeoHtml,
+  renderStaticSitePageHtml,
+  generateSitemapXml,
+} from './src/oneora-seo-catalog.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,12 +52,50 @@ async function createServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10mb' }));
 
-  // Basic security headers (compatible with AI Studio iframe preview)
-  app.use((_req, res, next) => {
+  // Basic security headers & safe CORS for installed Android WebView / configured origins
+  const allowedOrigins = new Set(
+    [
+      'https://appassets.androidplatform.net',
+      'capacitor://localhost',
+      'http://localhost',
+      ...(process.env.ALLOWED_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ]
+  );
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Oneora-Key');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
+
+  function verifyOneoraAppKey(req: Request, res: Response): boolean {
+    const expected = (process.env.ONEORA_APP_KEY || '').trim();
+    if (!expected) return true;
+    const provided = String(req.header('X-Oneora-Key') || '').trim();
+    const expBuf = Buffer.from(expected, 'utf8');
+    const provBuf = Buffer.from(provided, 'utf8');
+    if (expBuf.length !== provBuf.length || !crypto.timingSafeEqual(expBuf, provBuf)) {
+      res.status(401).json({
+        error: 'Unauthorized: invalid or missing X-Oneora-Key header.',
+      });
+      return false;
+    }
+    return true;
+  }
 
   // Serve /favicon.ico cleanly so browsers never log a 404 console error
   app.get('/favicon.ico', (_req: Request, res: Response) => {
@@ -61,15 +108,51 @@ async function createServer() {
     res.status(204).end();
   });
 
+  // Serve /ads.txt cleanly for AdSense / AdMob verification
+  app.get('/ads.txt', (_req: Request, res: Response) => {
+    const adsTxtPath = path.resolve(__dirname, isProduction ? 'dist' : 'public', 'ads.txt');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (fs.existsSync(adsTxtPath)) {
+      res.sendFile(adsTxtPath);
+      return;
+    }
+    res.send('# ONEORA ads.txt placeholder\n# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\n');
+  });
+
   // 1. Health check endpoint
   app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       app: 'ONEORA',
       tagline: 'One App, More Possibilities',
-      version: '3.0.0',
+      version: '4.0.0',
       aiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      appKeyRequired: Boolean((process.env.ONEORA_APP_KEY || '').trim()),
       timestamp: new Date().toISOString(),
+    });
+  });
+
+  // 1A. Feedback submission endpoint (rate-limited, validated, zero secrets)
+  app.post('/api/feedback', (req: Request, res: Response) => {
+    if (!verifyOneoraAppKey(req, res)) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkRateLimit(`fb:${clientIp}`, 12, 60_000)) {
+      res.status(429).json({ error: 'Too many feedback submissions right now. Please wait a minute.' });
+      return;
+    }
+    const body = req.body as { type?: unknown; message?: unknown; contact?: unknown; appVersion?: unknown };
+    const message = typeof body?.message === 'string' ? body.message.trim().slice(0, 2000) : '';
+    if (!message || message.length < 2) {
+      res.status(400).json({ error: 'Please include a short feedback message.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      received: true,
+      receivedAt: new Date().toISOString(),
     });
   });
 
@@ -355,6 +438,8 @@ async function createServer() {
 
   // 3. Server-Side ONEORA AI Assistant Proxy (/api/ai/chat)
   app.post('/api/ai/chat', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!verifyOneoraAppKey(req, res)) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkRateLimit(clientIp)) {
       res.status(429).json({
@@ -483,9 +568,61 @@ async function createServer() {
     }
   });
 
-  // 4. Independent ONEORA Public Website Routes (/website, /about, /pricing, /privacy, /terms)
-  const websiteRoutes = ['/website', '/about', '/pricing', '/privacy', '/terms'];
-  for (const route of websiteRoutes) {
+  // 4. Independent ONEORA Public Website, Legal & Dedicated SEO Tool Routes
+  const resolveBaseUrl = (req: Request): string => {
+    const envUrl = (process.env.APP_URL || '').trim();
+    if (envUrl) return envUrl.replace(/\/$/, '');
+    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+    const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'oneora.app';
+    return `${proto}://${host}`;
+  };
+
+  app.get('/api/seo/tools', (_req: Request, res: Response) => {
+    res.json({
+      total: ONEORA_SEO_TOOLS.length,
+      categories: ONEORA_CATEGORIES,
+      tools: ONEORA_SEO_TOOLS.map((t) => ({
+        slug: t.slug,
+        toolId: t.toolId,
+        sub: t.sub || '',
+        cat: t.cat,
+        catLabel: t.catLabel,
+        name: t.name,
+        description: t.description,
+        offline: t.offline,
+        phonePreferred: Boolean(t.phonePreferred),
+      })),
+    });
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.send(generateSitemapXml(resolveBaseUrl(req)));
+  });
+
+  app.get('/tools', (_req: Request, res: Response) => {
+    res.redirect(302, '/landing.html#all-tools');
+  });
+
+  app.get('/tools/:slug', (req: Request, res: Response) => {
+    const tool = getSeoToolBySlug(req.params.slug);
+    if (!tool) {
+      res.status(404).redirect('/landing.html#all-tools');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderToolSeoHtml(tool, resolveBaseUrl(req)));
+  });
+
+  const standalonePages: Array<'about' | 'privacy' | 'terms' | 'contact'> = ['about', 'privacy', 'terms', 'contact'];
+  for (const page of standalonePages) {
+    app.get(`/${page}`, (req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(renderStaticSitePageHtml(page, resolveBaseUrl(req)));
+    });
+  }
+
+  for (const route of ['/website', '/pricing']) {
     app.get(route, (_req: Request, res: Response) => {
       const target = isProduction
         ? path.resolve(__dirname, 'dist', 'landing.html')

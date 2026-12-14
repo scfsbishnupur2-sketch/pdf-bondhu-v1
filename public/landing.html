@@ -47,10 +47,13 @@
     ]
   }
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <style>
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/plus-jakarta-sans-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/plus-jakarta-sans-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/plus-jakarta-sans-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/plus-jakarta-sans-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/plus-jakarta-sans-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
     :root {
       --navy: #10152A;
       --indigo: #252B55;
@@ -806,6 +809,47 @@
       .hero { padding: 40px 0 48px; }
       section { padding: 52px 0; }
     }
+
+    /* ---- Live All-Tools Directory ---- */
+    .dir-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .dir-search {
+      flex: 1 1 280px; max-width: 440px; min-height: 46px; padding: 0 16px;
+      border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; font-size: 0.94rem;
+    }
+    .dir-search:focus { outline: 2px solid var(--violet); border-color: var(--violet); }
+    .dir-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .dir-tab {
+      min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-muted); font-size: 0.84rem; font-weight: 700;
+      cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .dir-tab.active { background: var(--violet); color: #FFFFFF; border-color: var(--violet); }
+    .dir-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .dir-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px; display: flex; flex-direction: column; gap: 10px;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .dir-card:hover { transform: translateY(-2px); border-color: var(--violet); box-shadow: var(--shadow-sm); }
+    .dir-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dir-cat-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--violet); }
+    html.dark .dir-cat-label { color: var(--blue); }
+    .dir-mode-tag { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); }
+    .dir-card h3 { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.015em; color: var(--text); }
+    .dir-card p { font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .dir-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .dir-open-link { font-size: 0.84rem; font-weight: 700; color: var(--violet); display: inline-flex; align-items: center; min-height: 36px; }
+    html.dark .dir-open-link { color: var(--blue); }
+    .dir-open-link:hover { text-decoration: underline; }
+    .dir-seo-link { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; min-height: 36px; }
+    .dir-seo-link:hover { color: var(--text); text-decoration: underline; }
+    .install-modal-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(16, 21, 42, 0.56); display: none; align-items: center; justify-content: center; padding: 20px; }
+    .install-modal-backdrop.open { display: flex; }
+    .install-modal-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 24px; box-shadow: var(--shadow-hero); }
+    @media (max-width: 960px) { .dir-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .dir-grid { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { .dir-card, .bento-card, .btn { transition: none !important; } }
   </style>
 </head>
 <body>
@@ -818,15 +862,16 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#all-tools">All Tools</a>
         <a href="#studios">Studios</a>
-        <a href="#privacy-tech">Offline</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
-        <a href="#contact">Contact</a>
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/contact">Contact</a>
       </nav>
 
       <div class="nav-right">
-        <a href="./index.html" class="btn btn-primary">Launch App</a>
+        <button id="headerInstallPwaBtn" type="button" class="btn btn-secondary">Install App</button>
+        <a href="./index.html" class="btn btn-primary">Open Web App</a>
         <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="Open menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
@@ -834,13 +879,13 @@
     </div>
 
     <div id="mobileDrawer" class="mobile-drawer">
-      <a href="#studios">All Studios</a>
-      <a href="#privacy-tech">Offline &amp; Privacy</a>
-      <a href="#about">About ONEORA</a>
-      <a href="#pricing">Pricing</a>
-      <a href="#faq">FAQ</a>
-      <a href="#contact">Contact</a>
-      <a href="#privacy">Privacy &amp; Terms</a>
+      <a href="./index.html">Open Web App</a>
+      <a href="#all-tools">All Tools Directory</a>
+      <a href="#studios">Studios</a>
+      <a href="/about">About ONEORA</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Use</a>
+      <a href="/contact">Contact</a>
     </div>
   </header>
 
@@ -849,21 +894,21 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="eyebrow">One App, More Possibilities</span>
+          <span class="eyebrow">Desktop Web · Installable PWA · Android</span>
           <h1>Everything You Need. One App.</h1>
           <p class="hero-lead">
-            ONEORA replaces scattered single-purpose utilities with one calm, offline-first workspace. Handle PDFs, Office documents, passport photos, daily schedules, personal finance, encrypted IDs, and multilingual AI — in English, বাংলা, and हिन्दी.
+            ONEORA replaces scattered single-purpose utilities with one calm, offline-first workspace for both desktop computers and phones. Handle PDFs, Office spreadsheets, passport photos, Khata, personal finance, Measure tools, 11 offline games, and multilingual AI — in English, বাংলা, and हिन्दी.
           </p>
           <div class="hero-ctas">
-            <a href="./index.html" class="btn btn-primary">Launch Web App</a>
-            <button id="installPwaBtn" type="button" class="btn btn-secondary">Install PWA</button>
-            <a href="#download-android" class="btn btn-secondary">Android App</a>
+            <a href="./index.html" class="btn btn-primary">Open Web App</a>
+            <button id="installPwaBtn" type="button" class="btn btn-secondary">Install App</button>
+            <a href="#all-tools" class="btn btn-secondary">Browse All Tools</a>
           </div>
           <div class="hero-meta-strip">
             <div class="hero-stats">
               <div class="hero-stat">
-                <strong class="tabular-nums">50+</strong>
-                <span>Offline tools</span>
+                <strong class="tabular-nums" id="landingToolCountStat">85+</strong>
+                <span>Built-in tools</span>
               </div>
               <div class="hero-stat">
                 <strong class="tabular-nums">100%</strong>
@@ -930,8 +975,24 @@
       </div>
     </section>
 
+    <!-- Live Interactive All-Tools Directory (Every link opens the real tool directly) -->
+    <section id="all-tools" class="surface-band">
+      <div class="container">
+        <div class="dir-controls">
+          <div class="section-head" style="margin-bottom:0;">
+            <span class="eyebrow">Direct Launch Directory</span>
+            <h2>Every ONEORA tool — click to open directly.</h2>
+            <p>Jump straight into any real tool inside the web app, or read its dedicated offline guide and FAQ.</p>
+          </div>
+          <input type="search" id="landingToolSearch" class="dir-search" placeholder="Search tools (e.g. Merge PDF, Bijoy, Khata, 2048)..." aria-label="Search all ONEORA tools" />
+        </div>
+        <div id="landingToolTabs" class="dir-tabs" role="tablist" aria-label="Filter tools by category"></div>
+        <div id="landingToolGrid" class="dir-grid"></div>
+      </div>
+    </section>
+
     <!-- Asymmetric Bento Studios Showcase -->
-    <section id="studios" class="surface-band">
+    <section id="studios">
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">Complete Ecosystem</span>
@@ -1088,7 +1149,7 @@
           <p style="margin-bottom: 16px;">
             ONEORA was built with one clear purpose: give students, professionals, families, and small business owners a single dependable app for documents, money, and daily organisation — without clutter, dark patterns, or forced subscriptions.
           </p>
-          <p style="font-size: 0.9rem; font-weight: 600; color: var(--text);">App Developer: Suman Nayak · Version 3.1.0</p>
+          <p style="font-size: 0.9rem; font-weight: 600; color: var(--text);">App Developer: Suman Nayak · Version 3.9.0</p>
         </div>
       </div>
     </section>
@@ -1248,6 +1309,7 @@
           <p><strong>Local-First Processing:</strong> PDFs, Office files, images, notes, habits, expenses, and AES-256 encrypted vault items are processed and stored locally on your device by default.</p>
           <p><strong>Optional Cloud Sync:</strong> If you choose to sign in with Google, only your Planner and Finance records are stored in your private, owner-restricted Firebase Firestore space. You can delete your cloud data anytime from Profile → Delete Cloud Data.</p>
           <p><strong>AI Assistant:</strong> Prompts and optional attached excerpts are sent over HTTPS solely to generate your requested reply and are never sold or shared with advertisers.</p>
+          <p><strong>Advertising &amp; Consent (CMP):</strong> Live ads are OFF by default. When enabled on Web (AdSense) or Android (AdMob), ad scripts remain blocked until you choose your preference in our Consent Banner (CMP). Ads only appear on Home, category lists, and result screens — never inside camera, scanner, sensors, or Vault — and private documents or finance records are never shared with ad networks.</p>
         </article>
         <article class="legal-box" id="terms">
           <h3>Terms of Use</h3>
@@ -1266,21 +1328,38 @@
         <span><strong style="color: var(--text);">ONEORA</strong> · One App, More Possibilities · Built by Suman Nayak</span>
       </div>
       <div class="footer-links">
-        <a href="./index.html">Launch App</a>
-        <a href="#studios">Studios</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#terms">Terms</a>
+        <a href="./index.html">Open Web App</a>
+        <a href="#all-tools">All Tools</a>
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms</a>
+        <a href="/contact">Contact</a>
       </div>
     </div>
   </footer>
 
+  <!-- Guided Install Modal (iOS Safari & Desktop Fallback) -->
+  <div id="landingInstallModal" class="install-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="landingInstallModalTitle">
+    <div class="install-modal-card">
+      <h3 id="landingInstallModalTitle" style="font-size:1.15rem;font-weight:800;margin-bottom:8px;">Install ONEORA on this device</h3>
+      <p id="landingInstallModalBody" style="font-size:0.9rem;color:var(--text-muted);margin-bottom:18px;line-height:1.6;">
+        Open your browser menu and select <strong>Install ONEORA</strong> or <strong>Add to Home Screen</strong> to use all offline tools like a native desktop or mobile app.
+      </p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <a href="./index.html" class="btn btn-primary">Open Web App</a>
+        <button type="button" id="landingInstallModalClose" class="btn btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./oneora-config.js"></script>
+  <script src="./oneora-seo-directory.js"></script>
   <script>
     (function () {
-      const root = document.documentElement;
-      const savedTheme = localStorage.getItem('oneora_site_theme');
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const themeBtn = document.getElementById('themeToggleBtn');
+      var root = document.documentElement;
+      var savedTheme = localStorage.getItem('oneora_site_theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var themeBtn = document.getElementById('themeToggleBtn');
 
       function applyTheme(dark) {
         root.classList.toggle('dark', dark);
@@ -1289,95 +1368,200 @@
 
       applyTheme(savedTheme ? savedTheme === 'dark' : prefersDark);
 
-      themeBtn?.addEventListener('click', () => {
-        const next = !root.classList.contains('dark');
-        localStorage.setItem('oneora_site_theme', next ? 'dark' : 'light');
-        applyTheme(next);
-      });
-
-      const mobileBtn = document.getElementById('mobileMenuBtn');
-      const drawer = document.getElementById('mobileDrawer');
-      mobileBtn?.addEventListener('click', () => drawer?.classList.toggle('open'));
-      drawer?.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => drawer.classList.remove('open')));
-
-      // Route-aware smooth scroll for /about, /pricing, /privacy, /terms
-      const pathMap = { '/about': '#about', '/pricing': '#pricing', '/privacy': '#privacy', '/terms': '#terms' };
-      const targetHash = pathMap[window.location.pathname];
-      if (targetHash) {
-        const el = document.querySelector(targetHash);
-        if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 120);
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var next = !root.classList.contains('dark');
+          localStorage.setItem('oneora_site_theme', next ? 'dark' : 'light');
+          applyTheme(next);
+        });
       }
 
-      // PWA Install prompt handler
-      let deferredPrompt = null;
-      const installBtn = document.getElementById('installPwaBtn');
-      window.addEventListener('beforeinstallprompt', (e) => {
+      var mobileBtn = document.getElementById('mobileMenuBtn');
+      var drawer = document.getElementById('mobileDrawer');
+      if (mobileBtn && drawer) {
+        mobileBtn.addEventListener('click', function () { drawer.classList.toggle('open'); });
+        drawer.querySelectorAll('a').forEach(function (a) {
+          a.addEventListener('click', function () { drawer.classList.remove('open'); });
+        });
+      }
+
+      // PWA Install prompt handler (Hero + Header buttons, auto-hidden if standalone)
+      var deferredPrompt = null;
+      var installBtns = [document.getElementById('installPwaBtn'), document.getElementById('headerInstallPwaBtn')].filter(Boolean);
+      var installModal = document.getElementById('landingInstallModal');
+      var installModalBody = document.getElementById('landingInstallModalBody');
+      var installModalClose = document.getElementById('landingInstallModalClose');
+      var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+
+      if (isStandalone) {
+        installBtns.forEach(function (b) { b.style.display = 'none'; });
+      }
+      window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         deferredPrompt = e;
       });
-      installBtn?.addEventListener('click', async () => {
-        if (deferredPrompt) {
-          deferredPrompt.prompt();
-          await deferredPrompt.userChoice;
-          deferredPrompt = null;
-        } else {
-          window.location.href = '/?install=1';
-        }
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        installBtns.forEach(function (b) { b.style.display = 'none'; });
+      });
+      if (installModalClose && installModal) {
+        installModalClose.addEventListener('click', function () { installModal.classList.remove('open'); });
+        installModal.addEventListener('click', function (e) { if (e.target === installModal) installModal.classList.remove('open'); });
+      }
+      installBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(function () { deferredPrompt = null; });
+            return;
+          }
+          if (installModal && installModalBody) {
+            if (isIos) {
+              installModalBody.innerHTML = '1. Tap the <strong>Share</strong> icon in Safari.<br/>2. Scroll down and tap <strong>Add to Home Screen</strong>.<br/>ONEORA will run offline like a native app.';
+            } else {
+              installModalBody.innerHTML = 'Click the <strong>Install</strong> icon in your browser address bar (Chrome / Edge), or open the browser menu and select <strong>Install ONEORA</strong> to launch it as an offline desktop or mobile app.';
+            }
+            installModal.classList.add('open');
+          } else {
+            window.location.href = './index.html?install=1';
+          }
+        });
       });
 
+      // Live All-Tools Directory Renderer (100% offline-capable via ONEORA_SEO_DIRECTORY)
+      (function initToolDirectory() {
+        var dir = window.ONEORA_SEO_DIRECTORY;
+        var tabsEl = document.getElementById('landingToolTabs');
+        var gridEl = document.getElementById('landingToolGrid');
+        var searchEl = document.getElementById('landingToolSearch');
+        var statEl = document.getElementById('landingToolCountStat');
+        if (!dir || !tabsEl || !gridEl) return;
+        if (statEl && dir.tools && dir.tools.length) {
+          statEl.textContent = String(dir.tools.length);
+        }
+        var activeCat = 'all';
+        var query = '';
+
+        function esc(s) {
+          return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function renderTabs() {
+          var items = [{ key: 'all', label: 'All (' + dir.tools.length + ')' }].concat(
+            dir.categories.map(function (c) {
+              var count = dir.tools.filter(function (t) { return t.cat === c.key; }).length;
+              return { key: c.key, label: c.label + ' (' + count + ')' };
+            })
+          );
+          tabsEl.innerHTML = items.map(function (item) {
+            return '<button type="button" class="dir-tab' + (item.key === activeCat ? ' active' : '') + '" data-dir-cat="' + esc(item.key) + '">' + esc(item.label) + '</button>';
+          }).join('');
+          tabsEl.querySelectorAll('[data-dir-cat]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              activeCat = b.getAttribute('data-dir-cat') || 'all';
+              renderTabs();
+              renderGrid();
+            });
+          });
+        }
+
+        function renderGrid() {
+          var q = query.trim().toLowerCase();
+          var list = dir.tools.filter(function (t) {
+            if (activeCat !== 'all' && t.cat !== activeCat) return false;
+            if (!q) return true;
+            return (t.name + ' ' + t.desc + ' ' + t.catLabel + ' ' + t.slug).toLowerCase().indexOf(q) !== -1;
+          });
+          if (!list.length) {
+            gridEl.innerHTML = '<div class="dir-card" style="grid-column:1/-1;text-align:center;"><p>No tools matched "' + esc(query) + '". Try searching PDF, Passport, Khata, Measure, or 2048.</p></div>';
+            return;
+          }
+          gridEl.innerHTML = list.map(function (t) {
+            var directUrl = './index.html?tool=' + encodeURIComponent(t.toolId) + (t.sub ? '&sub=' + encodeURIComponent(t.sub) : '');
+            var seoUrl = '/tools/' + encodeURIComponent(t.slug);
+            var tag = t.offline ? (t.phonePreferred ? 'Offline · Phone best' : 'Offline') : 'Needs internet';
+            return (
+              '<article class="dir-card">' +
+                '<div class="dir-card-top">' +
+                  '<span class="dir-cat-label">' + esc(t.catLabel) + '</span>' +
+                  '<span class="dir-mode-tag">' + esc(tag) + '</span>' +
+                '</div>' +
+                '<h3><a href="' + directUrl + '">' + esc(t.name) + '</a></h3>' +
+                '<p>' + esc(t.desc) + '</p>' +
+                '<div class="dir-card-actions">' +
+                  '<a href="' + directUrl + '" class="dir-open-link">Open Tool →</a>' +
+                  '<a href="' + seoUrl + '" class="dir-seo-link">Guide &amp; FAQ</a>' +
+                '</div>' +
+              '</article>'
+            );
+          }).join('');
+        }
+
+        if (searchEl) {
+          searchEl.addEventListener('input', function () {
+            query = searchEl.value || '';
+            renderGrid();
+          });
+        }
+        renderTabs();
+        renderGrid();
+      })();
+
       // Dynamic Pricing Toggle (Synced with Central /api/config/monetization)
-      const sitePricing = {
-        plus: { monthly: 49, yearly: 399 },
-        pro: { monthly: 99, yearly: 799 }
-      };
-      let siteCycle = 'yearly';
-      const btnM = document.getElementById('siteCycleMonthly');
-      const btnY = document.getElementById('siteCycleYearly');
+      var sitePricing = { plus: { monthly: 49, yearly: 399 }, pro: { monthly: 99, yearly: 799 } };
+      var siteCycle = 'yearly';
+      var btnM = document.getElementById('siteCycleMonthly');
+      var btnY = document.getElementById('siteCycleYearly');
       function renderSitePrices() {
-        const plusPriceEl = document.getElementById('sitePlusPrice');
-        const plusCycleEl = document.getElementById('sitePlusCycle');
-        const proPriceEl = document.getElementById('siteProPrice');
-        const proCycleEl = document.getElementById('siteProCycle');
-        const suffix = siteCycle === 'yearly' ? '/ year' : '/ month';
+        var plusPriceEl = document.getElementById('sitePlusPrice');
+        var plusCycleEl = document.getElementById('sitePlusCycle');
+        var proPriceEl = document.getElementById('siteProPrice');
+        var proCycleEl = document.getElementById('siteProCycle');
+        var suffix = siteCycle === 'yearly' ? '/ year' : '/ month';
         if (plusPriceEl) plusPriceEl.textContent = '₹' + sitePricing.plus[siteCycle];
         if (plusCycleEl) plusCycleEl.textContent = suffix;
         if (proPriceEl) proPriceEl.textContent = '₹' + sitePricing.pro[siteCycle];
         if (proCycleEl) proCycleEl.textContent = suffix;
-        btnM?.classList.toggle('active', siteCycle === 'monthly');
-        btnY?.classList.toggle('active', siteCycle === 'yearly');
+        if (btnM) btnM.classList.toggle('active', siteCycle === 'monthly');
+        if (btnY) btnY.classList.toggle('active', siteCycle === 'yearly');
       }
-      btnM?.addEventListener('click', () => { siteCycle = 'monthly'; renderSitePrices(); });
-      btnY?.addEventListener('click', () => { siteCycle = 'yearly'; renderSitePrices(); });
-      fetch('/api/config/monetization', { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((cfg) => {
-          if (cfg?.catalog?.plans?.plus && cfg?.catalog?.plans?.pro) {
-            sitePricing.plus.monthly = cfg.catalog.plans.plus.monthlyPrice;
-            sitePricing.plus.yearly = cfg.catalog.plans.plus.yearlyPrice;
-            sitePricing.pro.monthly = cfg.catalog.plans.pro.monthlyPrice;
-            sitePricing.pro.yearly = cfg.catalog.plans.pro.yearlyPrice;
-            renderSitePrices();
-          }
-        })
-        .catch(() => {});
+      if (btnM) btnM.addEventListener('click', function () { siteCycle = 'monthly'; renderSitePrices(); });
+      if (btnY) btnY.addEventListener('click', function () { siteCycle = 'yearly'; renderSitePrices(); });
+      if (typeof window.apiFetch === 'function') {
+        window.apiFetch('/api/config/monetization', { retries: 0 })
+          .then(function (res) {
+            var cfg = res && res.ok ? res.data : null;
+            if (cfg && cfg.catalog && cfg.catalog.plans && cfg.catalog.plans.plus && cfg.catalog.plans.pro) {
+              sitePricing.plus.monthly = cfg.catalog.plans.plus.monthlyPrice;
+              sitePricing.plus.yearly = cfg.catalog.plans.plus.yearlyPrice;
+              sitePricing.pro.monthly = cfg.catalog.plans.pro.monthlyPrice;
+              sitePricing.pro.yearly = cfg.catalog.plans.pro.yearlyPrice;
+              renderSitePrices();
+            }
+          })
+          .catch(function () {});
+      }
 
       // Validated Contact form
-      const form = document.getElementById('contactForm');
-      const statusEl = document.getElementById('cfStatus');
-      form?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const name = (document.getElementById('cfName').value || '').trim();
-        const email = (document.getElementById('cfEmail').value || '').trim();
-        const msg = (document.getElementById('cfMsg').value || '').trim();
-        if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || msg.length < 8) {
-          statusEl.style.color = 'var(--danger)';
-          statusEl.textContent = 'Please enter your name, a valid email address, and a message (at least 8 characters).';
-          return;
-        }
-        statusEl.style.color = 'var(--success)';
-        statusEl.textContent = 'Thank you, ' + name + '! Your enquiry has been recorded. You can also launch ONEORA directly right now.';
-        form.reset();
-      });
+      var form = document.getElementById('contactForm');
+      var statusEl = document.getElementById('cfStatus');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var name = (document.getElementById('cfName').value || '').trim();
+          var email = (document.getElementById('cfEmail').value || '').trim();
+          var msg = (document.getElementById('cfMsg').value || '').trim();
+          if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || msg.length < 8) {
+            statusEl.style.color = 'var(--danger)';
+            statusEl.textContent = 'Please enter your name, a valid email address, and a message (at least 8 characters).';
+            return;
+          }
+          statusEl.style.color = 'var(--success)';
+          statusEl.textContent = 'Thank you, ' + name + '! Your enquiry has been recorded. You can also launch ONEORA directly right now.';
+          form.reset();
+        });
+      }
     })();
   </script>
 </body>

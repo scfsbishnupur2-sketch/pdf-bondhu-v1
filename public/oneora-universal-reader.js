@@ -451,7 +451,12 @@
       } else if (tag === "h3" || tag === "h4") {
         bodyParts.push(buildParagraphXml(node, { styleId: "Heading3", defaultBold: true, defaultHalfPt: 26 }));
       } else if (tag === "ul" || tag === "ol") {
-        var items = node.querySelectorAll(":scope > li");
+        var items = [];
+        for (var liChildIdx = 0; liChildIdx < node.children.length; liChildIdx++) {
+          if (node.children[liChildIdx].tagName && node.children[liChildIdx].tagName.toLowerCase() === "li") {
+            items.push(node.children[liChildIdx]);
+          }
+        }
         for (var liIdx = 0; liIdx < items.length; liIdx++) {
           var prefix = tag === "ol" ? liIdx + 1 + ". " : "• ";
           bodyParts.push(buildParagraphXml(items[liIdx], { listPrefix: prefix }));
@@ -2490,7 +2495,7 @@
     }
     function cloneExcelState() {
       return {
-        sheets: global.structuredClone(excelSheets),
+        sheets: typeof global.structuredClone === "function" ? global.structuredClone(excelSheets) : JSON.parse(JSON.stringify(excelSheets)),
         names: excelSheetNames.slice(),
         active: excelActiveSheet
       };

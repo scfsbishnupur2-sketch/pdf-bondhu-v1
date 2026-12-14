@@ -6,7 +6,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
   "background_color": "#FFF7EE",
   "theme_color": "#5B3FD0",
   "categories": ["productivity", "utilities", "finance"],
@@ -24,7 +25,7 @@
       "purpose": "any"
     },
     {
-      "src": "./pwa-512x512.png",
+      "src": "./pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

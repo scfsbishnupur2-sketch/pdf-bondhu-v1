@@ -60,14 +60,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "dailyUtilitiesHub", sub: "dailyPanelSmart", cat: "daily", name: "QR & Speed Test", desc: "QR Scanner, QR Generator, Wi-Fi QR & Internet Speed Test", popular: true, keywords: "create qr code qr scanner wifi qr barcode internet speed test" },
     { id: "oneoraSocialTool", sub: "wa_direct", cat: "daily", name: "Direct WhatsApp", desc: "Message any WhatsApp number without saving contact + Chat QR & quick templates", popular: true, keywords: "whatsapp direct chat message without saving number wa.me qr link phone হোয়াটসঅ্যাপ" },
     { id: "oneoraSocialTool", sub: "social_img", cat: "image", name: "Social Image Resizer", desc: "Offline WhatsApp DP, Status, Instagram, YouTube & Facebook image compressor & resizer", popular: true, keywords: "social image compressor resizer whatsapp dp status instagram post youtube thumbnail facebook cover ছবি" },
-    { id: "oneoraSocialTool", sub: "ai_social", cat: "daily", name: "AI Caption & Bio", desc: "Bengali/English/Banglish Captions, Profile Bios & Hashtags (Needs internet + offline templates)", popular: false, keywords: "ai caption bio hashtag generator instagram facebook whatsapp status youtube bengali banglish ক্যাপশন" },
+    { id: "oneoraSocialTool", sub: "ai_social", cat: "daily", name: "AI Caption & Bio", desc: "Bengali/English/Banglish Captions, Profile Bios & Hashtags (Needs internet + offline templates)", popular: false, needsInternet: true, keywords: "ai caption bio hashtag generator instagram facebook whatsapp status youtube bengali banglish ক্যাপশন" },
     { id: "oneoraVoiceHelperTool", sub: "voice_notes", cat: "daily", name: "Bengali Voice Typing", desc: "Voice-to-Text in Bengali, English & Hindi — dictate notes, read aloud & save offline", popular: true, keywords: "voice to text bengali bangla speech typing dictation mic notes audio ভয়েস বাংলা টাইপিং" },
     { id: "oneoraVoiceHelperTool", sub: "letter_drafts", cat: "india", name: "Letter & Applications", desc: "Bengali & English School Leave, Bank KYC, Job & Civic Application Drafts + A4 PDF", popular: true, keywords: "letter application draft bengali dorkhasto leave bank kyc job complaint pdf দরখাস্ত চিঠি আবেদনপত্র" },
     { id: "oneoraVoiceHelperTool", sub: "quick_reminders", cat: "daily", name: "Offline Reminders", desc: "Quick Medicine, Bill, EMI & Call Reminders — synced offline with Life Planner", popular: false, keywords: "reminder medicine bill emi alarm alert daily helper offline planner রিমাইন্ডার" },
     // India Essentials, Vault, Planner, Money, AI & Pro Extras
     { id: "oneoraUtilitiesSafetyTool", sub: "land_converter", cat: "india", name: "Land & Plot Area", desc: "Indian Land Converter (Bigha, Katha, Shatak/Decimal, Sq Ft) & 4-Side Amin Plot Valuation", popular: true, keywords: "land converter bigha katha shatak decimal chhatak acre plot area amin valuation jomi map wb assam bihar জমি বিঘা কাঠা শতক" },
     { id: "oneoraUtilitiesSafetyTool", sub: "password_safety", cat: "vault", name: "Password & PIN", desc: "Cryptographic Password, Memorable Passphrase, Secure PIN Generator & Local Strength Check", popular: true, keywords: "password generator pin otp passphrase strength checker safety security vault offline পাসওয়ার্ড পিন" },
-    { id: "oneoraUtilitiesSafetyTool", sub: "speed_test", cat: "daily", name: "Internet Speed Test", desc: "Real Ping, Jitter, Download & Upload Speed Test with history (Needs internet)", popular: true, keywords: "internet speed test ping jitter download upload mbps wifi 5g 4g network bandwidth স্পিড টেস্ট" },
+    { id: "oneoraUtilitiesSafetyTool", sub: "speed_test", cat: "daily", name: "Internet Speed Test", desc: "Real Ping, Jitter, Download & Upload Speed Test with history (Needs internet)", popular: true, needsInternet: true, keywords: "internet speed test ping jitter download upload mbps wifi 5g 4g network bandwidth স্পিড টেস্ট" },
     { id: "indiaEssentials", cat: "india", name: "India Essentials", desc: "Official Govt Portals, PAN/Aadhaar/Passport checklists", popular: false, keywords: "india government portal pan aadhaar voter passport checklist scholarship" },
     { id: "documentCenter", cat: "vault", name: "Document Vault", desc: "Personal Document Center — Folders, PIN, Biometric & AES-256 Vault", popular: false, keywords: "my files document center vault folders pin biometric encrypt" },
     { id: "oneoraPlannerTab", cat: "life", name: "Life Planner", desc: "My Daily Life Planner — Calendar, Date Notes, Reminders, Tasks & Habits", popular: true, keywords: "planner calendar date notes reminders medicine birthday tasks habits daily schedule" },
@@ -82,8 +82,40 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraFinCalcTool", sub: "emi", cat: "finance", name: "Loan & EMI", desc: "Loan & EMI Calculator — Monthly EMI, prepayment savings & amortization table", popular: true, keywords: "emi loan home car personal interest prepayment amortization calculator লোন ইএমআই" },
     { id: "oneoraFinCalcTool", sub: "gst", cat: "finance", name: "GST & Discount", desc: "GST (CGST/SGST/IGST) Add/Remove & Stacked Coupon Discount Calculator", popular: false, keywords: "gst cgst sgst igst tax discount mrp coupon final price shop billing calculator জিএসটি ছাড়" },
     { id: "oneoraFinCalcTool", sub: "trading", cat: "finance", name: "Option Brokerage", desc: "NSE/BSE F&O Option Brokerage, Charges, Breakeven & Scalping Risk-Reward", popular: true, keywords: "option brokerage scalping nifty banknifty sensex stt charges breakeven risk reward position size trading অপশন ব্রোকারেজ" },
-    { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A", popular: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
-    { id: "oneoraExtrasTab", cat: "pdf", name: "Redact & Pro", desc: "PDF Redact, Collage, Watermark, Password Gen, World Clock & Expiry", popular: false, keywords: "redact flatten pdf collage watermark background color password generator world clock text formatter links emergency helpline expiry" }
+    { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A", popular: true, needsInternet: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
+    { id: "oneoraExtrasTab", cat: "pdf", name: "Redact & Pro", desc: "PDF Redact, Collage, Watermark, Password Gen, World Clock & Expiry", popular: false, keywords: "redact flatten pdf collage watermark background color password generator world clock text formatter links emergency helpline expiry" },
+    // Smart Tools · Measure Suite
+    { id: "oneoraMeasureTool", sub: "photo", cat: "smarttools", name: "Measure", desc: "Photo Ruler, Height & Distance, Screen Ruler, Bubble Level, Volume & Units", popular: true, keywords: "measure photo ruler calibrate line polygon rectangle circle angle height distance level bubble inclinometer volume unit converter পরিমাপ মাপ রুলার" },
+    { id: "oneoraMeasureTool", sub: "height", cat: "smarttools", name: "Height & Distance", desc: "Camera + phone tilt trigonometry to estimate distance & object height", popular: true, keywords: "height distance measure camera tilt sensor trigonometry eye height crosshair উচ্চতা দূরত্ব" },
+    { id: "oneoraMeasureTool", sub: "ruler", cat: "smarttools", name: "Ruler, Level & Angle", desc: "Card-calibrated Screen Ruler, 2-axis Bubble Level & Protractor Inclinometer", popular: false, keywords: "screen ruler cm inch card calibrate bubble spirit level inclinometer angle meter রুলার লেভেল কোণ" },
+    { id: "oneoraMeasureTool", sub: "volume", cat: "smarttools", name: "Volume Helper", desc: "Cuboid, Cube, Cylinder & Sphere volume and surface area calculator", popular: false, keywords: "volume helper cuboid cube cylinder sphere liter surface area calculator আয়তন ঘনক" },
+    { id: "oneoraMeasureTool", sub: "units", cat: "smarttools", name: "Unit Converter Pro", desc: "Basic, Living, Science & Misc units — all conversions at once + favourites", popular: true, keywords: "unit converter length area weight volume temperature speed pressure energy power time data fuel cooking shoe clothing currency offline একক রূপান্তর" },
+    // Smart Tools · Sensor & Light Suite
+    { id: "oneoraSensorsTool", sub: "compass", cat: "smarttools", name: "Compass", desc: "Magnetic heading, degrees, N/E/S/W dial, tilt bubble & bearing lock", popular: true, keywords: "compass direction north south east west heading degree tilt bearing lock কম্পাস দিক নির্ণয়" },
+    { id: "oneoraSensorsTool", sub: "metal", cat: "smarttools", name: "Metal Detector", desc: "Magnetic field in µT with radial gauge, live graph, beep & vibration", popular: true, keywords: "metal detector magnetic field microtesla sensor beep vibrate graph ধাতু শনাক্তকারী" },
+    { id: "oneoraSensorsTool", sub: "sound", cat: "smarttools", name: "Sound Meter", desc: "Approximate microphone dB gauge with min/avg/max, live graph & calibration", popular: true, keywords: "sound meter decibel db noise microphone graph calibration approximate শব্দ মিটার ডেসিবেল" },
+    { id: "oneoraSensorsTool", sub: "light", cat: "smarttools", name: "Light Meter", desc: "Illuminance in lux via ambient sensor or camera brightness estimate", popular: false, keywords: "light meter lux illuminance foot candles brightness ambient sensor camera আলোর মিটার লাক্স" },
+    { id: "oneoraSensorsTool", sub: "flashlight", cat: "smarttools", name: "Flashlight", desc: "Rear LED torch, international SOS Morse signal, strobe & screen light", popular: true, keywords: "flashlight torch led sos morse strobe light lamp টর্চ ফ্ল্যাশলাইট" },
+    { id: "oneoraSensorsTool", sub: "magnifier", cat: "smarttools", name: "Magnifier", desc: "Camera zoom up to 8× with freeze frame, flash & reading contrast", popular: false, keywords: "magnifier magnifying glass camera zoom freeze flash read fine print ম্যাগনিফায়ার জুম" },
+    { id: "oneoraSensorsTool", sub: "mirror", cat: "smarttools", name: "Mirror", desc: "Front camera mirror with ring-light border, flip view, zoom & freeze", popular: false, keywords: "mirror front camera selfie ring light flip freeze আয়না মিরর" },
+    // Smart Tools · Camera & Vision Suite
+    { id: "oneoraCamToolsTool", sub: "gpscam", cat: "smarttools", name: "GPS Map Camera", desc: "Burn lat/lon (Decimal & DMS), altitude, compass, address, mini map & GPS EXIF", popular: true, keywords: "gps map camera geotag stamp latitude longitude dms altitude exif photo location জিপিএস ম্যাপ ক্যামেরা" },
+    { id: "oneoraCamToolsTool", sub: "color", cat: "smarttools", name: "Color Detector", desc: "Live camera or image color picker — HEX, RGB, HSL, CMYK, color name & palette", popular: true, keywords: "color detector picker hex rgb hsl cmyk palette swatch camera colour রঙ শনাক্তকারী" },
+    { id: "oneoraCamToolsTool", sub: "motion", cat: "smarttools", name: "Motion Cam", desc: "Auto-capture movement with frame difference, sensitivity, gallery & wake lock", popular: false, keywords: "motion cam detector security camera auto capture frame diff timestamp মোশন ক্যামেরা" },
+    // Games & Fun (11 Offline Games)
+    { id: "oneoraGamesTool", sub: "g2048", cat: "games", name: "2048", desc: "Classic 4×4 sliding tile puzzle with undo & local high score", popular: true, keywords: "2048 puzzle number tile game offline গেম" },
+    { id: "oneoraGamesTool", sub: "tictactoe", cat: "games", name: "Tic Tac Toe", desc: "Play vs Friend or vs Computer (Casual & Unbeatable AI)", popular: true, keywords: "tic tac toe xo game friend computer ai offline" },
+    { id: "oneoraGamesTool", sub: "rps", cat: "games", name: "Rock Paper Scissors", desc: "Fast offline showdown with win streak & best score", popular: false, keywords: "rock paper scissors rps game hand offline" },
+    { id: "oneoraGamesTool", sub: "tower", cat: "games", name: "Tower Block", desc: "Precision timing canvas stacker — drop blocks to build sky high", popular: true, keywords: "tower block stacker arcade canvas timing game offline" },
+    { id: "oneoraGamesTool", sub: "cricket", cat: "games", name: "Cricket Scorer", desc: "Overs, wickets, extras, run rate & shareable offline PDF scorecard", popular: true, keywords: "cricket scorer scorecard runs overs wickets extras pdf match ক্রিকেট স্কোর" },
+    { id: "oneoraGamesTool", sub: "coin", cat: "games", name: "Coin Toss", desc: "Animated Heads / Tails coin flip with live toss tally", popular: false, keywords: "coin toss flip heads tails decision টস কয়েন" },
+    { id: "oneoraGamesTool", sub: "dice", cat: "games", name: "Dice Roller", desc: "Roll 1 to 6 dice with SVG pips & instant total sum", popular: false, keywords: "dice roller ludo board game 1-6 লুডু ছক্কা" },
+    { id: "oneoraGamesTool", sub: "math", cat: "games", name: "Math Game", desc: "60-second mental math sprint with Easy, Medium & Hard modes", popular: false, keywords: "math game quiz brain sprint arithmetic high score অঙ্ক গেম" },
+    { id: "oneoraGamesTool", sub: "tug", cat: "games", name: "Tug of War", desc: "2-player split-screen tap battle or play solo vs Bot", popular: false, keywords: "tug of war 2 player party tap battle rope game" },
+    { id: "oneoraGamesTool", sub: "wheel", cat: "games", name: "Lucky Wheel", desc: "Customizable spinner wheel with editable options & tick sound", popular: true, keywords: "lucky wheel spin decision picker editable options লাকি হুইল" },
+    { id: "oneoraGamesTool", sub: "bottle", cat: "games", name: "Spin the Bottle", desc: "Interactive party bottle spinner with smooth physics", popular: false, keywords: "spin the bottle party game truth dare offline" },
+    // Life & Money · Health Hub
+    { id: "oneoraHealthTool", sub: "bmi", cat: "lifestyle", name: "Health & Fitness", desc: "BMI, BMR/Daily Calories & Water Tracker linked to ONEORA Reminders", popular: true, keywords: "health bmi bmr calories tdee water tracker hydration reminder fitness স্বাস্থ্য জল" }
   ];
   const FAV_KEY = "oneora_favs_v2";
   const RECENT_TOOLS_KEY = "oneora_recent_tools_v2";
@@ -91,19 +123,90 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const RECENT_SEARCH_KEY = "oneora_recent_search_v2";
   const PROFILE_KEY = "oneora_profile_v2";
   const THEME_MODE_KEY = "oneora_theme_mode_v2";
+  const CAT_VIEW_MODE_KEY = "oneora_cat_view_mode_v1";
   let activeToolId = "homeDashboard";
   let activePastelCat = null;
   let toolOriginCat = null;
   let sheetToolCtx = null;
-  function oneoraHaptic(pattern = 10) {
+  let activeCatFilter = "all";
+  let catSkeletonTimer = null;
+  let catScrollTicking = false;
+  function tr(key, fallback) {
     try {
-      if (navigator && typeof navigator.vibrate === "function") {
-        navigator.vibrate(pattern);
+      if (global.OneoraI18n && typeof global.OneoraI18n.t === "function") {
+        return global.OneoraI18n.t(key, fallback);
       }
     } catch (e) {
     }
+    return fallback;
   }
-  global.oneoraHaptic = oneoraHaptic;
+  function prefersReducedMotion() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+  function getCatViewMode() {
+    try {
+      const saved = localStorage.getItem(CAT_VIEW_MODE_KEY);
+      if (saved === "list" || saved === "grid") return saved;
+    } catch (e) {
+    }
+    return "grid";
+  }
+  function setCatViewMode(mode) {
+    const resolved = mode === "list" ? "list" : "grid";
+    try {
+      localStorage.setItem(CAT_VIEW_MODE_KEY, resolved);
+    } catch (e) {
+    }
+    syncCatViewToggleUi(resolved);
+    return resolved;
+  }
+  function syncCatViewToggleUi(mode = getCatViewMode()) {
+    const isList = mode === "list";
+    const seg = document.getElementById("pastelCatViewSegment");
+    if (seg) {
+      seg.setAttribute("data-active-view", isList ? "list" : "grid");
+      const thumb = document.getElementById("pastelCatSegmentThumb");
+      if (thumb) {
+        thumb.style.transform = isList ? "translate3d(100%, 0, 0)" : "translate3d(0%, 0, 0)";
+      }
+      seg.querySelectorAll("[data-cat-view]").forEach(function(optBtn) {
+        const match = optBtn.getAttribute("data-cat-view") === (isList ? "list" : "grid");
+        optBtn.classList.toggle("is-active", match);
+        optBtn.setAttribute("aria-pressed", match ? "true" : "false");
+      });
+    }
+    const btn = document.getElementById("pastelCatViewToggleBtn");
+    const gridIcon = document.getElementById("pastelCatIconGrid");
+    const listIcon = document.getElementById("pastelCatIconList");
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", isList ? "true" : "false");
+    btn.setAttribute("aria-label", isList ? tr("viewGrid", "Switch to Grid view") : tr("viewList", "Switch to List view"));
+    btn.title = isList ? tr("viewGrid", "Grid view") : tr("viewList", "List view");
+    if (gridIcon) gridIcon.classList.toggle("hidden", !isList);
+    if (listIcon) listIcon.classList.toggle("hidden", isList);
+  }
+  function setVendorLoadingVisible(show) {
+    let bar = document.getElementById("oneoraVendorLoadingBar");
+    if (show) {
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "oneoraVendorLoadingBar";
+        bar.setAttribute("aria-hidden", "true");
+        document.body.appendChild(bar);
+      }
+      bar.classList.remove("hidden");
+    } else if (bar) {
+      bar.classList.add("hidden");
+    }
+  }
+  function oneoraHaptic(pattern = "light") {
+    if (typeof global.haptic === "function") global.haptic(pattern);
+  }
+  if (typeof global.oneoraHaptic !== "function") global.oneoraHaptic = oneoraHaptic;
   const PASTEL_CATEGORIES = {
     pdf: {
       key: "pdf",
@@ -146,6 +249,20 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       subtitle: "Encrypted Vault, Passwords, PIN Generator & Security",
       svg: '<rect x="3" y="11" width="18" height="11" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
       match: (t) => t.cat === "vault" || t.id === "pdfSecurityTool" || t.id === "oneoraExtrasTab"
+    },
+    smarttools: {
+      key: "smarttools",
+      label: "Smart Tools",
+      subtitle: "Measure, 7 Sensors, GPS Map Cam, Color & Motion Cam",
+      svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
+      match: (t) => t.cat === "smarttools"
+    },
+    games: {
+      key: "games",
+      label: "Games & Fun",
+      subtitle: "Offline Mini-Games, Cricket Scorer, Lucky Wheel & More",
+      svg: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
+      match: (t) => t.cat === "games"
     }
   };
   function getPastelCatForTool(tool) {
@@ -154,6 +271,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (tool.cat === "image") return "image";
     if (tool.cat === "office") return "office";
     if (tool.cat === "india") return "india";
+    if (tool.cat === "smarttools") return "smarttools";
+    if (tool.cat === "games") return "games";
     if (tool.cat === "vault" || tool.cat === "ai") return "vault";
     if (tool.cat === "life" || tool.cat === "finance" || tool.cat === "lifestyle" || tool.cat === "daily") return "lifemoney";
     return "pdf";
@@ -181,22 +300,125 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function escHtml(s) {
     return String(s != null ? s : "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
+  let activeExitTimer = null;
+  let activeExitEl = null;
+  let lastCategoryOriginKey = null;
+  let lastCategoryOriginRect = null;
+
+  function isMotionSimplified() {
+    if (prefersReducedMotion()) return true;
+    try {
+      var root = document.documentElement;
+      return Boolean(root && (root.classList.contains("oneora-reduce-effects") || root.classList.contains("oneora-reduced-motion")));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clearActiveExitScreen() {
+    if (activeExitTimer) {
+      clearTimeout(activeExitTimer);
+      activeExitTimer = null;
+    }
+    if (activeExitEl) {
+      activeExitEl.classList.remove("oneora-screen-exiting", "oneora-screen-exit-scale", "oneora-screen-exit-back");
+      activeExitEl.style.top = "";
+      activeExitEl.style.left = "";
+      activeExitEl.style.width = "";
+      activeExitEl.style.height = "";
+      activeExitEl.classList.add("hidden");
+      activeExitEl.classList.remove("flex");
+      activeExitEl = null;
+    }
+  }
+
+  function animatePreviousScreenOut(prevSec, dir) {
+    if (!prevSec || isMotionSimplified()) return false;
+    try {
+      const rect = prevSec.getBoundingClientRect();
+      if (!rect || rect.width < 40 || rect.height < 40) return false;
+      clearActiveExitScreen();
+      activeExitEl = prevSec;
+      prevSec.style.top = `${Math.round(rect.top)}px`;
+      prevSec.style.left = `${Math.round(rect.left)}px`;
+      prevSec.style.width = `${Math.round(rect.width)}px`;
+      prevSec.classList.remove("hidden");
+      prevSec.classList.add("flex", "flex-col", "oneora-screen-exiting");
+      void prevSec.offsetWidth;
+      prevSec.classList.add(dir === "back" ? "oneora-screen-exit-back" : "oneora-screen-exit-scale");
+      activeExitTimer = setTimeout(clearActiveExitScreen, 440);
+      return true;
+    } catch (e) {
+      clearActiveExitScreen();
+      return false;
+    }
+  }
+
   function openSection(sectionId, options = {}) {
     const sections = document.querySelectorAll(".tab-content");
     const target = document.getElementById(sectionId);
     if (!target) return;
     const prevToolId = activeToolId;
+    const prevSec = prevToolId && prevToolId !== sectionId ? document.getElementById(prevToolId) : null;
     if (prevToolId === "documentCenter" && sectionId !== "documentCenter" && hasVaultPin()) {
       vaultUnlocked = false;
       activeVaultKey = null;
       vaultBioAutoPrompted = false;
     }
+    clearActiveExitScreen();
+    const topTabs = ["homeDashboard", "allToolsHub", "oneoraAiTab", "documentCenter"];
+    const isTopTab = topTabs.includes(sectionId);
+    const isCategoryScreen = sectionId === "pastelCategoryScreen";
+
+    let dir = options.transition || "";
+    if (!dir) {
+      if (sectionId === "homeDashboard") dir = "back";
+      else if (isCategoryScreen && !topTabs.includes(prevToolId)) dir = "back";
+      else if (isTopTab && topTabs.includes(prevToolId)) dir = "fade";
+      else dir = "forward";
+    }
+
+    const shouldExitPrev = Boolean(
+      prevSec &&
+      !prevSec.classList.contains("hidden") &&
+      options.transition !== "none" &&
+      (dir === "forward" || dir === "back" || dir === "expand" || dir === "back-pop")
+    );
+    const exitingPrev = shouldExitPrev ? animatePreviousScreenOut(prevSec, (dir === "back" || dir === "back-pop") ? "back" : "forward") : false;
+
     sections.forEach((sec) => {
+      if (exitingPrev && sec === prevSec) return;
       sec.classList.add("hidden");
-      sec.classList.remove("flex");
+      sec.classList.remove(
+        "flex",
+        "oneora-screen-enter-forward",
+        "oneora-screen-enter-back",
+        "oneora-screen-enter-fade",
+        "oneora-screen-enter-expand",
+        "oneora-screen-enter-pop"
+      );
     });
     target.classList.remove("hidden");
     target.classList.add("flex", "flex-col");
+    if (!isMotionSimplified() && options.transition !== "none" && prevToolId !== sectionId) {
+      let cls = "oneora-screen-enter-forward";
+      if (dir === "expand") cls = "oneora-screen-enter-expand";
+      else if (dir === "back-pop") cls = "oneora-screen-enter-pop";
+      else if (dir === "back") cls = "oneora-screen-enter-back";
+      else if (dir === "fade") cls = "oneora-screen-enter-fade";
+      target.classList.add(cls);
+      const cleanupAnim = () => {
+        target.classList.remove(
+          "oneora-screen-enter-forward",
+          "oneora-screen-enter-back",
+          "oneora-screen-enter-fade",
+          "oneora-screen-enter-expand",
+          "oneora-screen-enter-pop"
+        );
+      };
+      target.addEventListener("animationend", cleanupAnim, { once: true });
+      setTimeout(cleanupAnim, 540);
+    }
     activeToolId = sectionId;
     if (global.OneoraLoader && typeof global.OneoraLoader.loadMany === "function") {
       const vendorMap = {
@@ -232,13 +454,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       };
       const needed = vendorMap[sectionId];
       if (needed && needed.length) {
+        setVendorLoadingVisible(true);
         global.OneoraLoader.loadMany(needed).catch(function() {
+        }).then(function() {
+          setVendorLoadingVisible(false);
         });
       }
     }
-    const topTabs = ["homeDashboard", "allToolsHub", "oneoraAiTab", "documentCenter"];
-    const isTopTab = topTabs.includes(sectionId);
-    const isCategoryScreen = sectionId === "pastelCategoryScreen";
     if (isTopTab) {
       toolOriginCat = null;
       if (sectionId === "homeDashboard") activePastelCat = null;
@@ -292,7 +514,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       btn.setAttribute("aria-current", match ? "page" : "false");
       btn.classList.toggle("pb-nav-active", match);
     });
-    if (!options.silent) oneoraHaptic(8);
+    if (!options.silent) oneoraHaptic("select");
+    if (global.OneoraMotion && typeof global.OneoraMotion.positionNavCapsule === "function") {
+      requestAnimationFrame(function() { global.OneoraMotion.positionNavCapsule(!options.silent); });
+    }
     if (!isTopTab && !isCategoryScreen || sectionId === "documentCenter" || sectionId === "oneoraPlannerTab" || sectionId === "oneoraMoneyTab") {
       recordRecentTool(sectionId, options.sub || "");
     }
@@ -301,7 +526,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (subBtn) subBtn.click();
     }
     if (sectionId === "recentActivityTab") renderRecentActivityTab();
-    if (sectionId === "homeDashboard") renderHomeDynamicWidgets();
+    if (sectionId === "homeDashboard") {
+      renderHomeDynamicWidgets();
+      if (global.OneoraMotion && typeof global.OneoraMotion.refreshHomeCountUpStats === "function") {
+        global.OneoraMotion.refreshHomeCountUpStats(false);
+      }
+    }
     if (sectionId === "allToolsHub") renderAllToolsGrid();
     if (sectionId === "documentCenter") {
       if (options.sub === "passwords" || options.sub === "files") {
@@ -338,6 +568,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (sectionId === "oneoraUtilitiesSafetyTool" && global.OneoraUtilitiesSafety) {
       global.OneoraUtilitiesSafety.render(null, options.sub || "");
     }
+    if (sectionId === "oneoraMeasureTool" && global.OneoraMeasure) {
+      global.OneoraMeasure.render(options.sub || "photo");
+    }
+    if (sectionId === "oneoraSensorsTool" && global.OneoraSensors) {
+      global.OneoraSensors.render(options.sub || "compass");
+    }
+    if (sectionId === "oneoraCamToolsTool" && global.OneoraCamTools) {
+      global.OneoraCamTools.render(options.sub || "gpscam");
+    }
+    if (sectionId === "oneoraGamesTool" && global.OneoraGames) {
+      global.OneoraGames.render(options.sub || "g2048");
+    }
+    if (sectionId === "oneoraHealthTool" && global.OneoraHealth) {
+      global.OneoraHealth.render(options.sub || "bmi");
+    }
     if (sectionId === "oneoraAiTab" && global.OneoraExtras) global.OneoraExtras.renderAi();
     if (sectionId === "oneoraExtrasTab" && global.OneoraExtras) global.OneoraExtras.renderExtras();
     if (sectionId === "oneoraCompanionTab" && global.OneoraCompanion) global.OneoraCompanion.render(options.sub || "");
@@ -351,79 +596,368 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   global.openOneoraTool = openSection;
   // Backward-compatible alias
   global.openPdfBondhuTool = openSection;
-  function openPastelCategory(catKey) {
+  global.getOneoraToolCatalog = function() {
+    return TOOL_CATALOG.slice();
+  };
+  function playSharedElementTransition(sourceEl, tool, catKey, openFn) {
+    if (!sourceEl || !tool || prefersReducedMotion()) {
+      if (typeof openFn === "function") openFn();
+      return;
+    }
+    try {
+      const rect = sourceEl.getBoundingClientRect();
+      if (!rect || rect.width < 20 || rect.height < 20) {
+        if (typeof openFn === "function") openFn();
+        return;
+      }
+      const vis = getToolVisual(tool);
+      const ghost = document.createElement("div");
+      ghost.className = "oneora-shared-ghost";
+      ghost.setAttribute("data-pastel-cat", catKey || getPastelCatForTool(tool));
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1, 1)`;
+      ghost.style.opacity = "1";
+      ghost.innerHTML = `
+        <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
+          <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-extrabold truncate">${escHtml(tool.name)}</div>
+          <div class="text-xs opacity-75 truncate">${escHtml(tool.desc)}</div>
+        </div>`;
+      document.body.appendChild(ghost);
+      if (typeof openFn === "function") openFn();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const destEl = document.getElementById("toolContextBackBar") || document.getElementById(tool.id);
+          const dRect = destEl && !destEl.classList.contains("hidden") ? destEl.getBoundingClientRect() : null;
+          const targetLeft = dRect && dRect.width > 40 ? dRect.left : Math.max(16, (window.innerWidth - Math.min(720, window.innerWidth - 32)) / 2);
+          const targetTop = dRect && dRect.height > 20 ? dRect.top : 74;
+          const targetW = dRect && dRect.width > 40 ? dRect.width : Math.min(720, window.innerWidth - 32);
+          const targetH = dRect && dRect.height > 20 ? Math.min(dRect.height, 92) : 76;
+          const sx = Math.max(0.5, Math.min(2.4, targetW / rect.width));
+          const sy = Math.max(0.35, Math.min(1.6, targetH / rect.height));
+          ghost.style.transform = `translate3d(${targetLeft}px, ${targetTop}px, 0) scale(${sx}, ${sy})`;
+          ghost.style.opacity = "0";
+        });
+      });
+      const removeGhost = () => {
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      };
+      ghost.addEventListener("transitionend", removeGhost, { once: true });
+      setTimeout(removeGhost, 360);
+    } catch (e) {
+      if (typeof openFn === "function") openFn();
+    }
+  }
+  function syncCatFilterChipsUi(activeFilter = activeCatFilter) {
+    const wrap = document.getElementById("pastelCatFilterChips");
+    if (!wrap) return;
+    wrap.querySelectorAll("[data-cat-filter]").forEach((btn) => {
+      const isMatch = btn.getAttribute("data-cat-filter") === activeFilter;
+      btn.classList.toggle("is-active", isMatch);
+      btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+    });
+  }
+  function syncCategoryHeaderCollapse() {
+    const header = document.getElementById("pastelCatHeader");
+    if (!header) return;
+    if (activeToolId !== "pastelCategoryScreen") {
+      header.classList.remove("is-collapsed");
+      return;
+    }
+    const shouldCollapse = (window.scrollY || window.pageYOffset || 0) > 42;
+    header.classList.toggle("is-collapsed", shouldCollapse);
+  }
+  function renderCategorySkeleton(catKey) {
+    const listEl = document.getElementById("pastelCatToolsList");
+    if (!listEl) return;
+    const mode = getCatViewMode();
+    listEl.classList.toggle("pastel-cat-grid", mode === "grid");
+    listEl.classList.toggle("pastel-cat-list", mode === "list");
+    const count = 6;
+    let html = "";
+    for (let i = 0; i < count; i++) {
+      if (mode === "list") {
+        html += `
+          <div class="pastel-cat-skeleton-card" aria-hidden="true">
+            <div class="pastel-skel-bar w-11 h-11 rounded-2xl shrink-0"></div>
+            <div class="flex-1 space-y-2">
+              <div class="pastel-skel-bar h-3.5 w-2/5"></div>
+              <div class="pastel-skel-bar h-3 w-4/5"></div>
+            </div>
+          </div>`;
+      } else {
+        html += `
+          <div class="pastel-cat-skeleton-card" aria-hidden="true">
+            <div class="flex items-center justify-between">
+              <div class="pastel-skel-bar w-11 h-11 rounded-2xl"></div>
+              <div class="pastel-skel-bar w-6 h-6 rounded-full"></div>
+            </div>
+            <div class="space-y-2 mt-4">
+              <div class="pastel-skel-bar h-3.5 w-3/4"></div>
+              <div class="pastel-skel-bar h-2.5 w-full"></div>
+              <div class="pastel-skel-bar h-2.5 w-2/3"></div>
+            </div>
+            <div class="pastel-skel-bar h-4 w-16 mt-3"></div>
+          </div>`;
+      }
+    }
+    listEl.innerHTML = html;
+  }
+  function buildCategoryFlipLayer(cfg, rect) {
+    const layer = document.createElement("div");
+    layer.className = "oneora-cat-flip-layer";
+    layer.setAttribute("data-pastel-cat", cfg.key);
+    layer.style.width = `${Math.round(rect.width)}px`;
+    layer.style.height = `${Math.round(rect.height)}px`;
+    layer.style.transform = `translate3d(${Math.round(rect.left)}px, ${Math.round(rect.top)}px, 0) scale(1, 1)`;
+    layer.style.opacity = "1";
+    layer.innerHTML = `
+      <div class="flex items-center gap-3.5 min-w-0">
+        <span class="pastel-white-tile !w-12 !h-12 !rounded-[18px] shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>
+        </span>
+        <div class="min-w-0">
+          <div class="text-lg font-extrabold leading-tight truncate">${escHtml(cfg.label)}</div>
+          <div class="text-xs font-semibold opacity-75 truncate mt-0.5">${escHtml(cfg.subtitle)}</div>
+        </div>
+      </div>`;
+    return layer;
+  }
+
+  function playCategoryFlipExpand(sourceEl, cfg) {
+    if (!sourceEl || !cfg || isMotionSimplified()) return false;
+    try {
+      const fromRect = sourceEl.getBoundingClientRect();
+      if (!fromRect || fromRect.width < 40 || fromRect.height < 40) return false;
+      lastCategoryOriginKey = cfg.key;
+      lastCategoryOriginRect = {
+        left: fromRect.left,
+        top: fromRect.top,
+        width: fromRect.width,
+        height: fromRect.height
+      };
+      const layer = buildCategoryFlipLayer(cfg, fromRect);
+      document.body.appendChild(layer);
+      requestAnimationFrame(function() {
+        requestAnimationFrame(function() {
+          const destHeader = document.getElementById("pastelCatHeader") || document.getElementById("pastelCategoryScreen");
+          const toRect = destHeader ? destHeader.getBoundingClientRect() : null;
+          const targetLeft = toRect && toRect.width > 60 ? toRect.left : 16;
+          const targetTop = toRect && toRect.height > 40 ? toRect.top : 74;
+          const targetW = toRect && toRect.width > 60 ? toRect.width : Math.min(820, window.innerWidth - 32);
+          const targetH = toRect && toRect.height > 40 ? toRect.height : 180;
+          const sx = Math.max(0.6, Math.min(3.5, targetW / fromRect.width));
+          const sy = Math.max(0.5, Math.min(2.6, targetH / fromRect.height));
+          layer.style.transform = `translate3d(${Math.round(targetLeft)}px, ${Math.round(targetTop)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+          layer.style.opacity = "0";
+        });
+      });
+      const cleanup = () => {
+        if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+      };
+      layer.addEventListener("transitionend", cleanup, { once: true });
+      setTimeout(cleanup, 520);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function closePastelCategoryToHome() {
+    const catKey = activePastelCat || lastCategoryOriginKey;
+    const cfg = catKey && PASTEL_CATEGORIES[catKey] ? PASTEL_CATEGORIES[catKey] : null;
+    const headerEl = document.getElementById("pastelCatHeader");
+    const fromRect = headerEl && !isMotionSimplified() ? headerEl.getBoundingClientRect() : null;
+    oneoraHaptic("light");
+    openSection("homeDashboard", { transition: "back-pop" });
+    if (!cfg || !fromRect || fromRect.width < 60 || isMotionSimplified()) return;
+    try {
+      const layer = buildCategoryFlipLayer(cfg, fromRect);
+      document.body.appendChild(layer);
+      requestAnimationFrame(function() {
+        requestAnimationFrame(function() {
+          const homeCard = document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${cfg.key}"]`);
+          const cardRect = homeCard ? homeCard.getBoundingClientRect() : null;
+          const toRect = cardRect && cardRect.width > 40 && cardRect.height > 40 ? cardRect : lastCategoryOriginRect;
+          if (!toRect) {
+            layer.style.opacity = "0";
+            return;
+          }
+          const sx = Math.max(0.25, Math.min(1.5, toRect.width / fromRect.width));
+          const sy = Math.max(0.25, Math.min(1.5, toRect.height / fromRect.height));
+          layer.style.transform = `translate3d(${Math.round(toRect.left)}px, ${Math.round(toRect.top)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+          layer.style.opacity = "0";
+          if (homeCard) {
+            homeCard.classList.add("oneora-cat-card-landed");
+            setTimeout(() => homeCard.classList.remove("oneora-cat-card-landed"), 460);
+          }
+        });
+      });
+      const cleanup = () => {
+        if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+      };
+      layer.addEventListener("transitionend", cleanup, { once: true });
+      setTimeout(cleanup, 520);
+    } catch (e) {}
+  }
+
+  function openPastelCategory(catKey, options = {}) {
     const resolved = PASTEL_CATEGORIES[catKey] ? catKey : normalizePastelCat(catKey);
     const cfg = PASTEL_CATEGORIES[resolved];
     if (!cfg) {
       openSection("allToolsHub");
       return;
     }
+    const sourceEl = options.sourceEl || (activeToolId === "homeDashboard" ? document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${cfg.key}"]`) : null);
     activePastelCat = cfg.key;
+    activeCatFilter = "all";
     const screen = document.getElementById("pastelCategoryScreen");
+    const headerEl = document.getElementById("pastelCatHeader");
     const iconEl = document.getElementById("pastelCatIconTile");
+    const compactIconEl = document.getElementById("pastelCatCompactIcon");
     const titleEl = document.getElementById("pastelCatTitle");
+    const compactTitleEl = document.getElementById("pastelCatCompactTitle");
     const subEl = document.getElementById("pastelCatSubtitle");
     const searchEl = document.getElementById("pastelCatSearchInput");
     if (screen) screen.setAttribute("data-pastel-cat", cfg.key);
+    if (headerEl) headerEl.classList.remove("is-collapsed");
     if (iconEl) {
       iconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>`;
     }
+    if (compactIconEl) {
+      compactIconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>`;
+    }
     if (titleEl) titleEl.textContent = cfg.label;
+    if (compactTitleEl) compactTitleEl.textContent = cfg.label;
     if (subEl) subEl.textContent = cfg.subtitle;
     if (searchEl) searchEl.value = "";
     const catScanBtn = document.getElementById("pastelCatScanNowBtn");
     if (catScanBtn) {
       catScanBtn.classList.toggle("hidden", cfg.key !== "pdf");
     }
-    renderPastelCategoryList(cfg.key, "");
-    openSection("pastelCategoryScreen");
+    syncCatViewToggleUi();
+    syncCatFilterChipsUi("all");
+    clearTimeout(catSkeletonTimer);
+    const shouldExpand = Boolean(sourceEl && !options.transition && !isMotionSimplified());
+    if (shouldExpand) {
+      playCategoryFlipExpand(sourceEl, cfg);
+    }
+    openSection("pastelCategoryScreen", { transition: options.transition || (shouldExpand ? "expand" : "forward") });
+    if (options.instant || isMotionSimplified()) {
+      renderPastelCategoryList(cfg.key, "");
+    } else {
+      renderCategorySkeleton(cfg.key);
+      catSkeletonTimer = setTimeout(() => {
+        if (activePastelCat === cfg.key) {
+          renderPastelCategoryList(cfg.key, "");
+        }
+      }, 130);
+    }
   }
   global.openPastelCategory = openPastelCategory;
+  global.closePastelCategoryToHome = closePastelCategoryToHome;
   function renderPastelCategoryList(catKey, query = "") {
     const cfg = PASTEL_CATEGORIES[catKey];
     const listEl = document.getElementById("pastelCatToolsList");
     const countEl = document.getElementById("pastelCatCountText");
     if (!cfg || !listEl) return;
+    const mode = getCatViewMode();
+    listEl.classList.toggle("pastel-cat-grid", mode === "grid");
+    listEl.classList.toggle("pastel-cat-list", mode === "list");
     const q = String(query || "").trim().toLowerCase();
+    const favs = getFavourites();
     const allInCat = TOOL_CATALOG.filter((t) => cfg.match(t));
-    const filtered = allInCat.filter((t) => !q || `${t.name} ${t.desc} ${t.keywords}`.toLowerCase().includes(q));
+    const filtered = allInCat.filter((t) => {
+      const key = t.sub ? `${t.id}:${t.sub}` : t.id;
+      if (activeCatFilter === "popular" && !t.popular) return false;
+      if (activeCatFilter === "pinned" && !favs.includes(key)) return false;
+      if (activeCatFilter === "offline" && t.needsInternet) return false;
+      if (activeCatFilter === "online" && !t.needsInternet) return false;
+      return !q || `${t.name} ${t.desc} ${t.keywords}`.toLowerCase().includes(q);
+    });
     if (countEl) {
       countEl.textContent = `${filtered.length} ${filtered.length === 1 ? "tool" : "tools"}`;
     }
     if (!filtered.length) {
       listEl.innerHTML = `
-        <div class="oneora-empty-state flex flex-col items-center gap-2 py-10">
+        <div class="col-span-2 oneora-empty-state flex flex-col items-center gap-2 py-10">
           <div class="pastel-white-tile !w-12 !h-12 mb-1">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </div>
           <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No matching tools in ${escHtml(cfg.label)}</p>
           <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Try another keyword or clear the filter.</p>
+          ${activeCatFilter !== "all" || q ? `<button type="button" id="pastelCatResetFilterBtn" class="mt-2 px-4 py-2 rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold min-h-[44px]">${escHtml(tr("catFilterAll", "Show All"))}</button>` : ""}
         </div>`;
+      const resetBtn = document.getElementById("pastelCatResetFilterBtn");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          activeCatFilter = "all";
+          syncCatFilterChipsUi("all");
+          const s = document.getElementById("pastelCatSearchInput");
+          if (s) s.value = "";
+          renderPastelCategoryList(cfg.key, "");
+        });
+      }
       return;
     }
-    const favs = getFavourites();
+    const badgeOfflineTxt = tr("badgeOffline", "Offline");
+    const badgeOnlineTxt = tr("badgeOnline", "Needs internet");
+    const isOddGrid = mode === "grid" && filtered.length % 2 === 1;
     listEl.innerHTML = filtered.map((tool, idx) => {
       const key = tool.sub ? `${tool.id}:${tool.sub}` : tool.id;
       const isFav = favs.includes(key);
       const vis = getToolVisual(tool);
-      return `
-          <div class="pastel-tool-row pastel-stagger" style="--stagger-i:${Math.min(idx, 12)}" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${cfg.key}" data-longpress-fav="${key}">
+      const isOnline = Boolean(tool.needsInternet);
+      const badgeHtml = isOnline
+        ? `<span class="oneora-net-badge is-online"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOnlineTxt)}</span>`
+        : `<span class="oneora-net-badge is-offline"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOfflineTxt)}</span>`;
+      const staggerStyle = `--stagger-i:${Math.min(idx, 10)}`;
+      if (mode === "list") {
+        return `
+          <div class="pastel-tool-row pastel-stagger" style="${staggerStyle}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${cfg.key}" data-longpress-fav="${key}">
             <button type="button" class="pastel-row-open text-left flex items-center gap-3.5 flex-1 min-w-0 focus:outline-none min-h-[44px]">
-              <span class="pastel-tool-row-icon">
+              <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
               </span>
               <div class="min-w-0 flex-1">
-                <h3 class="text-sm sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(tool.name)}</h3>
-                <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-1">${escHtml(tool.desc)}</p>
+                <div class="flex items-center gap-2 min-w-0">
+                  <h3 class="text-sm sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(tool.name)}</h3>
+                  ${badgeHtml}
+                </div>
+                <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-2">${escHtml(tool.desc)}</p>
               </div>
             </button>
             <button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-white/85 dark:bg-[#17131F]/60 shadow-xs" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/50 hover:text-[#5B3FD0]"}">
               <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             </button>
-            <span class="text-[#5C506B] dark:text-[#C5B9DA] opacity-70 pr-0.5 pointer-events-none" aria-hidden="true">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
           </div>`;
+      }
+      const spanClass = isOddGrid && idx === filtered.length - 1 ? " is-span-full" : "";
+      return `
+        <div class="pastel-tool-card pastel-stagger${spanClass}" style="${staggerStyle}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${cfg.key}" data-longpress-fav="${key}">
+          <button type="button" class="pastel-row-open pastel-card-open focus:outline-none">
+            <div class="pastel-card-top w-full flex items-start justify-between mb-3 pr-9">
+              <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
+              </span>
+            </div>
+            <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug truncate">${escHtml(tool.name)}</h3>
+                <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-relaxed line-clamp-2">${escHtml(tool.desc)}</p>
+              </div>
+              <div class="pt-1 flex items-center gap-1.5">
+                ${badgeHtml}
+              </div>
+            </div>
+          </button>
+          <button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn pastel-card-pin ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-[#EFEAFF]/80 dark:bg-[#17131F]/65" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/55 hover:text-[#5B3FD0]"}">
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+        </div>`;
     }).join("");
     bindPastelSheetRows(listEl);
   }
@@ -458,32 +992,40 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (starSvg) starSvg.setAttribute("fill", isFav ? "currentColor" : "none");
       pinBtn.classList.toggle("!text-[#5B3FD0]", isFav);
     }
-    sheet.classList.remove("hidden");
-    sheet.classList.add("flex");
-    oneoraHaptic(12);
+    if (global.OneoraSheets && typeof global.OneoraSheets.open === "function") {
+      global.OneoraSheets.open(sheet, { haptic: "medium", onClose: closePastelToolSheet });
+    } else {
+      sheet.classList.remove("hidden");
+      sheet.classList.add("flex");
+      oneoraHaptic("medium");
+    }
   }
   function closePastelToolSheet() {
     const sheet = document.getElementById("pastelToolSheet");
     if (!sheet) return;
-    sheet.classList.add("hidden");
-    sheet.classList.remove("flex");
+    if (global.OneoraSheets && typeof global.OneoraSheets.close === "function") {
+      global.OneoraSheets.close(sheet);
+    } else {
+      sheet.classList.add("hidden");
+      sheet.classList.remove("flex");
+    }
   }
   global.closePastelToolSheet = closePastelToolSheet;
   function wirePastelSheetAndCategories() {
     document.querySelectorAll("[data-open-pastel-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        oneoraHaptic(10);
-        openPastelCategory(btn.getAttribute("data-open-pastel-cat"));
+        oneoraHaptic("medium");
+        openPastelCategory(btn.getAttribute("data-open-pastel-cat"), { sourceEl: btn });
       });
     });
     const catBackBtn = document.getElementById("pastelCatBackBtn");
     if (catBackBtn) {
-      catBackBtn.addEventListener("click", () => openSection("homeDashboard"));
+      catBackBtn.addEventListener("click", () => closePastelCategoryToHome());
     }
     const catScanBtn = document.getElementById("pastelCatScanNowBtn");
     if (catScanBtn) {
       catScanBtn.addEventListener("click", () => {
-        oneoraHaptic(10);
+        oneoraHaptic("medium");
         openSection("pdfScanner", { fromCat: "pdf", instantCamera: true });
       });
     }
@@ -493,6 +1035,57 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (activePastelCat) renderPastelCategoryList(activePastelCat, catSearch.value);
       });
     }
+    const viewSeg = document.getElementById("pastelCatViewSegment");
+    if (viewSeg) {
+      syncCatViewToggleUi();
+      viewSeg.addEventListener("click", (e) => {
+        const opt = e.target && e.target.closest ? e.target.closest("[data-cat-view]") : null;
+        if (!opt) return;
+        const nextMode = opt.getAttribute("data-cat-view") === "list" ? "list" : "grid";
+        if (nextMode === getCatViewMode()) return;
+        oneoraHaptic("select");
+        setCatViewMode(nextMode);
+        if (activePastelCat) {
+          const q = catSearch ? catSearch.value : "";
+          renderPastelCategoryList(activePastelCat, q);
+        }
+      });
+    }
+    const viewToggleBtn = document.getElementById("pastelCatViewToggleBtn");
+    if (viewToggleBtn) {
+      syncCatViewToggleUi();
+      viewToggleBtn.addEventListener("click", () => {
+        oneoraHaptic("select");
+        const nextMode = getCatViewMode() === "grid" ? "list" : "grid";
+        setCatViewMode(nextMode);
+        if (activePastelCat) {
+          const q = catSearch ? catSearch.value : "";
+          renderPastelCategoryList(activePastelCat, q);
+        }
+      });
+    }
+    const filterWrap = document.getElementById("pastelCatFilterChips");
+    if (filterWrap) {
+      filterWrap.addEventListener("click", (e) => {
+        const chip = e.target && e.target.closest ? e.target.closest("[data-cat-filter]") : null;
+        if (!chip) return;
+        oneoraHaptic(8);
+        activeCatFilter = chip.getAttribute("data-cat-filter") || "all";
+        syncCatFilterChipsUi(activeCatFilter);
+        if (activePastelCat) {
+          const q = catSearch ? catSearch.value : "";
+          renderPastelCategoryList(activePastelCat, q);
+        }
+      });
+    }
+    window.addEventListener("scroll", () => {
+      if (catScrollTicking || activeToolId !== "pastelCategoryScreen") return;
+      catScrollTicking = true;
+      requestAnimationFrame(() => {
+        catScrollTicking = false;
+        syncCategoryHeaderCollapse();
+      });
+    }, { passive: true });
     const sheet = document.getElementById("pastelToolSheet");
     const closeBtn = document.getElementById("pastelSheetCloseBtn");
     const pinBtn = document.getElementById("pastelSheetPinBtn");
@@ -538,9 +1131,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (backBtn) {
       backBtn.addEventListener("click", () => {
         if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
-          openPastelCategory(toolOriginCat);
+          openPastelCategory(toolOriginCat, { transition: "back", instant: true });
         } else {
-          openSection("homeDashboard");
+          openSection("homeDashboard", { transition: "back" });
         }
       });
     }
@@ -593,12 +1186,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         fbModal.classList.remove("flex");
         return true;
       }
+      if (activeToolId === "pastelCategoryScreen") {
+        closePastelCategoryToHome();
+        return true;
+      }
       if (activeToolId !== "homeDashboard" && activeToolId !== "pastelCategoryScreen" && toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
-        openPastelCategory(toolOriginCat);
+        openPastelCategory(toolOriginCat, { transition: "back", instant: true });
         return true;
       }
       if (activeToolId !== "homeDashboard") {
-        openSection("homeDashboard");
+        openSection("homeDashboard", { transition: "back" });
         return true;
       }
       return typeof prevBack === "function" ? prevBack() : false;
@@ -724,11 +1321,88 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     quick_reminders: { tone: "tone-amber", svg: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' },
     land_converter: { tone: "tone-amber", svg: '<path d="M3 17l6-6 4 4 8-8"/><path d="M3 21h18"/><path d="M3 3v18"/>' },
     password_safety: { tone: "tone-violet", svg: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/>' },
-    speed_test: { tone: "tone-blue", svg: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>' }
+    speed_test: { tone: "tone-blue", svg: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>' },
+    oneoraMeasureTool: { grad: "linear-gradient(135deg, #0891B2 0%, #2563EB 100%)", tone: "tone-blue", svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/>' },
+    photo: { grad: "linear-gradient(135deg, #0891B2 0%, #2563EB 100%)", tone: "tone-blue", svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/>' },
+    height: { grad: "linear-gradient(135deg, #0D9488 0%, #06B6D4 100%)", tone: "tone-emerald", svg: '<path d="M12 2v20"/><path d="m8 6 4-4 4 4"/><path d="m8 18 4 4 4-4"/><circle cx="12" cy="12" r="2"/>' },
+    ruler: { grad: "linear-gradient(135deg, #4F46E5 0%, #0EA5E9 100%)", tone: "tone-violet", svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/>' },
+    volume: { grad: "linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)", tone: "tone-violet", svg: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>' },
+    units: { grad: "linear-gradient(135deg, #059669 0%, #0891B2 100%)", tone: "tone-emerald", svg: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>' },
+    oneoraSensorsTool: { grad: "linear-gradient(135deg, #4F46E5 0%, #0891B2 100%)", tone: "tone-blue", svg: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>' },
+    compass: { grad: "linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%)", tone: "tone-blue", svg: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>' },
+    metal: { grad: "linear-gradient(135deg, #E11D48 0%, #F59E0B 100%)", tone: "tone-rose", svg: '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/>' },
+    sound: { grad: "linear-gradient(135deg, #059669 0%, #0EA5E9 100%)", tone: "tone-emerald", svg: '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>' },
+    light: { grad: "linear-gradient(135deg, #F59E0B 0%, #EAB308 100%)", tone: "tone-amber", svg: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>' },
+    flashlight: { grad: "linear-gradient(135deg, #EA580C 0%, #F59E0B 100%)", tone: "tone-amber", svg: '<path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/><line x1="12" y1="12" x2="12" y2="12.01"/>' },
+    magnifier: { grad: "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)", tone: "tone-violet", svg: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>' },
+    mirror: { grad: "linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)", tone: "tone-rose", svg: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="m9 9 3-3"/><path d="m10 13 5-5"/>' },
+    oneoraCamToolsTool: { grad: "linear-gradient(135deg, #0D9488 0%, #2563EB 100%)", tone: "tone-blue", svg: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>' },
+    gpscam: { grad: "linear-gradient(135deg, #059669 0%, #0284C7 100%)", tone: "tone-emerald", svg: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>' },
+    color: { grad: "linear-gradient(135deg, #EC4899 0%, #F59E0B 50%, #06B6D4 100%)", tone: "tone-violet", svg: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>' },
+    motion: { grad: "linear-gradient(135deg, #E11D48 0%, #7C3AED 100%)", tone: "tone-rose", svg: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>' },
+    oneoraGamesTool: { grad: "linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)", tone: "tone-violet", svg: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>' },
+    g2048: { grad: "linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)", tone: "tone-amber", svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
+    tictactoe: { grad: "linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)", tone: "tone-violet", svg: '<path d="M9 3v18"/><path d="M15 3v18"/><path d="M3 9h18"/><path d="M3 15h18"/>' },
+    rps: { grad: "linear-gradient(135deg, #EC4899 0%, #F43F5E 100%)", tone: "tone-rose", svg: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>' },
+    tower: { grad: "linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%)", tone: "tone-blue", svg: '<rect x="4" y="16" width="16" height="5" rx="1"/><rect x="6" y="10" width="12" height="5" rx="1"/><rect x="8" y="4" width="8" height="5" rx="1"/>' },
+    cricket: { grad: "linear-gradient(135deg, #059669 0%, #10B981 100%)", tone: "tone-emerald", svg: '<circle cx="17" cy="7" r="3"/><path d="m14 10-9 9"/><path d="m4 17 3 3"/><path d="M7 21h14"/>' },
+    coin: { grad: "linear-gradient(135deg, #D97706 0%, #FBBF24 100%)", tone: "tone-amber", svg: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M9 10h6"/>' },
+    dice: { grad: "linear-gradient(135deg, #7C3AED 0%, #2563EB 100%)", tone: "tone-violet", svg: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/>' },
+    math: { grad: "linear-gradient(135deg, #0891B2 0%, #4F46E5 100%)", tone: "tone-blue", svg: '<path d="M5 12h14"/><path d="M12 5v14"/>' },
+    tug: { grad: "linear-gradient(135deg, #E11D48 0%, #5B3FD0 100%)", tone: "tone-rose", svg: '<path d="M3 12h18"/><path d="m7 8-4 4 4 4"/><path d="m17 8 4 4-4 4"/>' },
+    wheel: { grad: "linear-gradient(135deg, #EC4899 0%, #F59E0B 100%)", tone: "tone-amber", svg: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M3 12h18"/><path d="m5.6 5.6 12.8 12.8"/>' },
+    bottle: { grad: "linear-gradient(135deg, #059669 0%, #06B6D4 100%)", tone: "tone-emerald", svg: '<path d="M10 2h4v4l3 4v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10l3-4V2z"/>' },
+    oneoraHealthTool: { grad: "linear-gradient(135deg, #059669 0%, #0891B2 100%)", tone: "tone-emerald", svg: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M12 8v5"/><path d="M9.5 10.5h5"/>' },
+    bmi: { grad: "linear-gradient(135deg, #059669 0%, #0891B2 100%)", tone: "tone-emerald", svg: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>' }
+  };
+  const TOOL_GRAD_MAP = {
+    "from-emerald-500 to-teal-600": "linear-gradient(135deg, #10B981 0%, #0D9488 100%)",
+    "from-cyan-500 to-teal-500": "linear-gradient(135deg, #06B6D4 0%, #14B8A6 100%)",
+    "from-rose-500 to-pink-500": "linear-gradient(135deg, #F43F5E 0%, #EC4899 100%)",
+    "from-blue-600 to-violet-600": "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)",
+    "from-orange-500 to-amber-500": "linear-gradient(135deg, #F97316 0%, #F59E0B 100%)",
+    "from-indigo-600 to-purple-600": "linear-gradient(135deg, #4F46E5 0%, #9333EA 100%)",
+    "from-emerald-500 to-green-500": "linear-gradient(135deg, #10B981 0%, #22C55E 100%)",
+    "from-violet-600 to-fuchsia-600": "linear-gradient(135deg, #7C3AED 0%, #C026D3 100%)",
+    "from-sky-500 to-indigo-600": "linear-gradient(135deg, #0EA5E9 0%, #4F46E5 100%)",
+    "from-emerald-600 to-teal-500": "linear-gradient(135deg, #059669 0%, #14B8A6 100%)",
+    "from-purple-600 to-indigo-700": "linear-gradient(135deg, #9333EA 0%, #4338CA 100%)",
+    "from-pink-500 to-rose-500": "linear-gradient(135deg, #EC4899 0%, #F43F5E 100%)",
+    "from-blue-500 to-cyan-500": "linear-gradient(135deg, #3B82F6 0%, #06B6D4 100%)",
+    "from-amber-500 to-orange-600": "linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)",
+    "from-indigo-500 to-blue-600": "linear-gradient(135deg, #6366F1 0%, #2563EB 100%)",
+    "from-fuchsia-500 to-purple-600": "linear-gradient(135deg, #D946EF 0%, #9333EA 100%)",
+    "from-sky-500 to-blue-600": "linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%)",
+    "from-green-500 to-emerald-500": "linear-gradient(135deg, #22C55E 0%, #10B981 100%)",
+    "from-red-500 to-rose-500": "linear-gradient(135deg, #EF4444 0%, #F43F5E 100%)",
+    "from-teal-500 to-cyan-600": "linear-gradient(135deg, #14B8A6 0%, #0891B2 100%)",
+    "from-blue-600 to-indigo-600": "linear-gradient(135deg, #2563EB 0%, #4F46E5 100%)",
+    "from-amber-500 to-orange-500": "linear-gradient(135deg, #F59E0B 0%, #F97316 100%)",
+    "from-orange-500 to-rose-500": "linear-gradient(135deg, #F97316 0%, #F43F5E 100%)",
+    "from-indigo-500 to-violet-600": "linear-gradient(135deg, #6366F1 0%, #7C3AED 100%)",
+    "from-emerald-600 to-teal-600": "linear-gradient(135deg, #059669 0%, #0D9488 100%)",
+    "from-emerald-600 to-green-600": "linear-gradient(135deg, #059669 0%, #16A34A 100%)",
+    "from-lime-500 to-emerald-600": "linear-gradient(135deg, #84CC16 0%, #059669 100%)",
+    "from-green-600 to-emerald-700": "linear-gradient(135deg, #16A34A 0%, #047857 100%)",
+    "from-teal-600 to-emerald-500": "linear-gradient(135deg, #0D9488 0%, #10B981 100%)",
+    "from-violet-600 to-indigo-600": "linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)",
+    "from-cyan-500 to-blue-600": "linear-gradient(135deg, #06B6D4 0%, #2563EB 100%)",
+    "from-pink-500 to-violet-600": "linear-gradient(135deg, #EC4899 0%, #7C3AED 100%)",
+    "from-emerald-500 to-cyan-500": "linear-gradient(135deg, #10B981 0%, #06B6D4 100%)",
+    "from-orange-500 via-amber-500 to-emerald-600": "linear-gradient(135deg, #F97316 0%, #F59E0B 50%, #059669 100%)",
+    "from-teal-500 to-emerald-600": "linear-gradient(135deg, #14B8A6 0%, #059669 100%)",
+    "from-indigo-600 to-cyan-500": "linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%)"
+  };
+  const TONE_GRAD_MAP = {
+    "tone-rose": "linear-gradient(135deg, #F43F5E 0%, #FB7185 100%)",
+    "tone-blue": "linear-gradient(135deg, #2563EB 0%, #38BDF8 100%)",
+    "tone-emerald": "linear-gradient(135deg, #059669 0%, #34D399 100%)",
+    "tone-amber": "linear-gradient(135deg, #D97706 0%, #FBBF24 100%)",
+    "tone-violet": "linear-gradient(135deg, #5B3FD0 0%, #A78BFA 100%)"
   };
   function getToolTone(tool) {
     const vis = TOOL_VISUALS[tool.sub || tool.id] || TOOL_VISUALS[tool.id];
-    if (vis && vis.tone !== void 0) return vis.tone;
+    if (vis && vis.tone) return vis.tone;
     if (tool.cat === "pdf") return "tone-rose";
     if (tool.cat === "image") return "tone-blue";
     if (tool.cat === "office" || tool.cat === "finance" || tool.cat === "vault" || tool.cat === "lifestyle") return "tone-emerald";
@@ -739,7 +1413,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const vis = TOOL_VISUALS[tool.sub || tool.id] || TOOL_VISUALS[tool.id] || {
       svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>'
     };
-    return { svg: vis.svg, tone: getToolTone(tool) };
+    const tone = getToolTone(tool);
+    const grad = vis.grad || (vis.bg && TOOL_GRAD_MAP[vis.bg]) || TONE_GRAD_MAP[tone] || TONE_GRAD_MAP["tone-violet"];
+    return { svg: vis.svg, tone, grad };
   }
   function renderToolMiniCard(tool, showStar = true, explicitCat = "") {
     const key = tool.sub ? `${tool.id}:${tool.sub}` : tool.id;
@@ -769,6 +1445,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const toolId = row.getAttribute("data-sheet-tool");
       const sub = row.getAttribute("data-sheet-sub") || "";
       const catKey = row.getAttribute("data-sheet-cat") || "";
+      const directOpen = row.getAttribute("data-cat-direct-open") === "1";
       const favKey = row.getAttribute("data-longpress-fav") || (sub ? `${toolId}:${sub}` : toolId);
       const openBtn = row.querySelector(".pastel-row-open");
       let pressTimer = null;
@@ -794,11 +1471,18 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             return;
           }
           const tool = TOOL_CATALOG.find((t) => t.id === toolId && (!sub || t.sub === sub)) || TOOL_CATALOG.find((t) => t.id === toolId);
-          if (tool && tool.id === "pdfScanner") {
+          if (!tool) return;
+          if (tool.id === "pdfScanner") {
             openSection("pdfScanner", { fromCat: catKey || "pdf", instantCamera: true });
             return;
           }
-          if (tool) openPastelToolSheet(tool, catKey);
+          if (directOpen) {
+            playSharedElementTransition(row, tool, catKey, () => {
+              openSection(tool.id, { sub: tool.sub || "", fromCat: catKey || "", transition: "forward" });
+            });
+            return;
+          }
+          openPastelToolSheet(tool, catKey);
         });
       }
     });
@@ -823,15 +1507,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       pdf: "Reader & Studio",
       image: "Passport, Social & OCR",
       office: "Bijoy, Excel & ZIP",
-      lifemoney: "Khata, SIP & Daily",
+      lifemoney: "Khata, SIP & Health",
       india: "Land, Letters & IDs",
-      vault: "Files, PIN & AES"
+      vault: "Files, PIN & AES",
+      smarttools: "Measure, Sensors & GPS Cam",
+      games: "2048, Cricket & Wheel"
     };
     Object.keys(PASTEL_CATEGORIES).forEach((key) => {
       const card = document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${key}"] .pastel-cat-sub`);
       if (!card) return;
       const count = TOOL_CATALOG.filter((t) => PASTEL_CATEGORIES[key].match(t)).length;
-      card.textContent = `${count} tools · ${hints[key] || ""}`;
+      card.textContent = count > 0 ? `${count} tools · ${hints[key] || ""}` : hints[key] || "Coming soon";
     });
   }
   function renderHomeDynamicWidgets() {
@@ -2307,26 +2993,29 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       });
     }
     syncProfileUi();
-    function applyThemeMode(mode) {
+    function applyThemeMode(mode, animate) {
+      if (animate && global.OneoraMotion && typeof global.OneoraMotion.triggerThemeTransition === "function") {
+        global.OneoraMotion.triggerThemeTransition();
+      }
       localStorage.setItem(THEME_MODE_KEY, mode);
       const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       const isDark = mode === "dark" || mode === "system" && prefersDark;
       document.documentElement.classList.toggle("dark", isDark);
       localStorage.setItem("oneora_theme", isDark ? "dark" : "light");
       const meta = document.getElementById("metaThemeColor");
-      if (meta) meta.setAttribute("content", isDark ? "#17131F" : "#FFF7EE");
+      if (meta) meta.setAttribute("content", isDark ? "#110D1B" : "#FFF7EE");
       document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
         const act = btn.getAttribute("data-theme-mode") === mode;
-        btn.classList.toggle("bg-[#7457E8]", act);
+        btn.classList.toggle("bg-[#5B3FD0]", act);
         btn.classList.toggle("text-white", act);
-        btn.classList.toggle("border-[#7457E8]", act);
+        btn.classList.toggle("border-[#5B3FD0]", act);
       });
     }
     document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => applyThemeMode(btn.getAttribute("data-theme-mode")));
+      btn.addEventListener("click", () => applyThemeMode(btn.getAttribute("data-theme-mode"), true));
     });
     const savedMode = localStorage.getItem(THEME_MODE_KEY) || (document.documentElement.classList.contains("dark") ? "dark" : "light");
-    applyThemeMode(savedMode);
+    applyThemeMode(savedMode, false);
     const clearHistBtn = document.getElementById("settingsClearHistoryBtn");
     if (clearHistBtn) {
       clearHistBtn.addEventListener("click", () => {
@@ -2705,6 +3394,11 @@ ${msg}`;
     refreshStorageOverview();
     document.addEventListener("oneora:langchange", () => {
       renderHomeDynamicWidgets();
+      syncCatViewToggleUi();
+      if (activeToolId === "pastelCategoryScreen" && activePastelCat) {
+        const s = document.getElementById("pastelCatSearchInput");
+        renderPastelCategoryList(activePastelCat, s ? s.value : "");
+      }
     });
     (function initPwaInstallUi() {
       let deferredInstallPrompt = null;
@@ -2844,5 +3538,19 @@ ${msg}`;
         console.warn("Shortcut route check failed:", e);
       }
     }, 220);
+    // Live sync exact tool counts onto Home category cards so counts never drift
+    try {
+      const catCards = document.querySelectorAll("#pastelHomeCategoriesGrid [data-open-pastel-cat]");
+      catCards.forEach((card) => {
+        const key = card.getAttribute("data-open-pastel-cat");
+        const cfg = key && PASTEL_CATEGORIES[key];
+        const subEl = card.querySelector(".pastel-cat-sub");
+        if (!cfg || !subEl) return;
+        const count = TOOL_CATALOG.filter(cfg.match).length;
+        const rawText = (subEl.textContent || "").trim();
+        const suffix = rawText.indexOf("·") !== -1 ? rawText.slice(rawText.indexOf("·")).trim() : ("· " + cfg.label);
+        subEl.textContent = `${count} tools ${suffix}`;
+      });
+    } catch (e) {}
   });
 })(window);

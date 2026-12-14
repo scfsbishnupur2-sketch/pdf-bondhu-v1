@@ -43,8 +43,51 @@
   let activeToolSectionId = "homeDashboard";
   let lastResultCtx = null;
   let suppressResultOverlay = false;
-  function haptic(pattern = 10) {
-    if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(pattern);
+  let stickyMorphState = "idle";
+  let stickyMorphResetTimer = null;
+  let stickySafetyTimer = null;
+  function haptic(kind = "light") {
+    if (typeof global.haptic === "function") global.haptic(kind);
+    else if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(kind);
+  }
+  function setStickyMorphState(nextState) {
+    const btn = document.getElementById("pastelStickyPrimaryBtn");
+    const state = nextState || "idle";
+    stickyMorphState = state;
+    if (stickyMorphResetTimer) {
+      clearTimeout(stickyMorphResetTimer);
+      stickyMorphResetTimer = null;
+    }
+    if (stickySafetyTimer) {
+      clearTimeout(stickySafetyTimer);
+      stickySafetyTimer = null;
+    }
+    if (!btn) return;
+    btn.setAttribute("data-morph-state", state);
+    btn.setAttribute("aria-busy", state === "loading" ? "true" : "false");
+    if (state === "success") {
+      const checkPath = btn.querySelector(".pastel-btn-check-path");
+      if (checkPath) {
+        checkPath.classList.remove("is-drawing");
+        void checkPath.getBoundingClientRect();
+        checkPath.classList.add("is-drawing");
+      }
+      haptic("success");
+    } else if (state === "error") {
+      haptic("error");
+      stickyMorphResetTimer = setTimeout(function() {
+        setStickyMorphState("idle");
+        syncStickyBarState();
+      }, 680);
+    } else if (state === "loading") {
+      // Safety fallback: if a tool validates silently or doesn't download a file, restore after 22s
+      stickySafetyTimer = setTimeout(function() {
+        if (stickyMorphState === "loading") {
+          setStickyMorphState("idle");
+          syncStickyBarState();
+        }
+      }, 22000);
+    }
   }
   function enhanceToolScreens() {
     Object.entries(TOOL_CONFIG).forEach(([secId, cfg]) => {
@@ -164,6 +207,9 @@
     body.appendChild(targetEl);
     details.appendChild(summary);
     details.appendChild(body);
+    details.addEventListener("toggle", function() {
+      haptic("select");
+    });
   }
   function enhanceCollapsibleOptions(sec, secId) {
     var _a, _b;
@@ -265,6 +311,7 @@
       stickyObserver.disconnect();
       stickyObserver = null;
     }
+    setStickyMorphState("idle");
     const resolved = resolveActiveActionButton(secId);
     if (!resolved) {
       setInlinePrimaryHidden(null);
@@ -315,6 +362,7 @@
     const btn = document.getElementById("pastelStickyPrimaryBtn");
     const labelEl = document.getElementById("pastelStickyPrimaryLabel");
     if (!bar || !btn || !labelEl || !activeStickyTarget) return;
+    if (stickyMorphState === "loading" || stickyMorphState === "success") return;
     if (activeStickyTarget.isInput) {
       btn.disabled = false;
       labelEl.textContent = activeStickyTarget.cfg.primaryLabel || "Choose File";
@@ -328,10 +376,34 @@
   function initStickyBarControls() {
     const btn = document.getElementById("pastelStickyPrimaryBtn");
     if (!btn) return;
+    btn.setAttribute("data-morph-state", "idle");
     btn.addEventListener("click", () => {
-      if (!activeStickyTarget || btn.disabled) return;
-      haptic(14);
-      activeStickyTarget.el.click();
+      if (!activeStickyTarget || btn.disabled || stickyMorphState === "loading" || stickyMorphState === "success") return;
+      if (activeStickyTarget.isInput) {
+        haptic("light");
+        activeStickyTarget.el.click();
+        return;
+      }
+      haptic("medium");
+      setStickyMorphState("loading");
+      try {
+        activeStickyTarget.el.click();
+      } catch (err) {
+        setStickyMorphState("error");
+      }
+      // If the underlying button stays enabled & no async download begins within 4.5s and no loader is visible, gracefully settle
+      setTimeout(function() {
+        if (stickyMorphState !== "loading") return;
+        const realBtn = activeStickyTarget && !activeStickyTarget.isInput ? activeStickyTarget.el : null;
+        const stillBusy = Boolean(
+          (realBtn && (realBtn.disabled || /processing|working|merging|compressing|converting|saving|extracting|loading|generating/i.test(realBtn.textContent || ""))) ||
+          document.querySelector(".animate-spin:not(.pastel-btn-spinner-svg)")
+        );
+        if (!stillBusy) {
+          setStickyMorphState("idle");
+          syncStickyBarState();
+        }
+      }, 4500);
     });
   }
   function openPastelResultScreen(blob, filename) {
@@ -356,15 +428,34 @@
       void checkRing.offsetWidth;
       checkRing.classList.add("pastel-result-animate");
     }
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-    haptic([12, 30, 18]);
+    if (global.OneoraSheets && typeof global.OneoraSheets.open === "function") {
+      global.OneoraSheets.open(modal, { haptic: "success", onClose: closePastelResultScreen });
+    } else {
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      haptic("success");
+    }
+    try {
+      document.dispatchEvent(new CustomEvent("oneora:resultopen", { detail: { filename: safeName, catKey: catKey } }));
+    } catch (e) {}
   }
   function closePastelResultScreen() {
     const modal = document.getElementById("pastelResultModal");
     if (!modal) return;
-    modal.classList.add("hidden");
-    modal.classList.remove("flex");
+    const finish = function() {
+      setStickyMorphState("idle");
+      syncStickyBarState();
+      try {
+        document.dispatchEvent(new CustomEvent("oneora:resultclose"));
+      } catch (e) {}
+    };
+    if (global.OneoraSheets && typeof global.OneoraSheets.close === "function") {
+      global.OneoraSheets.close(modal, finish);
+    } else {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      finish();
+    }
   }
   global.closePastelResultScreen = closePastelResultScreen;
   function initResultScreen() {
@@ -486,7 +577,14 @@
       const res = prevDownload(blob, filename);
       try {
         if (!suppressResultOverlay && blob && TOOL_CONFIG[activeToolSectionId]) {
-          setTimeout(() => openPastelResultScreen(blob, filename), 220);
+          const stickyBar = document.getElementById("pastelStickyActionBar");
+          const hasVisibleSticky = Boolean(stickyBar && !stickyBar.classList.contains("hidden"));
+          if (hasVisibleSticky) {
+            setStickyMorphState("success");
+            setTimeout(() => openPastelResultScreen(blob, filename), 620);
+          } else {
+            setTimeout(() => openPastelResultScreen(blob, filename), 220);
+          }
         }
       } catch (err) {
         console.warn("Result screen skipped:", err);
@@ -494,6 +592,23 @@
       return res;
     };
     global.utils._pastelResultHooked = true;
+
+    if (typeof global.utils.showToast === "function" && !global.utils._pastelMorphToastHooked) {
+      const prevToast = global.utils.showToast.bind(global.utils);
+      global.utils.showToast = function(title, msg, type) {
+        const res = prevToast(title, msg, type);
+        try {
+          if (stickyMorphState === "loading") {
+            const t = String(type || "").toLowerCase();
+            if (t === "error" || t === "warning" || t === "warn") {
+              setStickyMorphState("error");
+            }
+          }
+        } catch (e) {}
+        return res;
+      };
+      global.utils._pastelMorphToastHooked = true;
+    }
   }
   document.addEventListener("DOMContentLoaded", () => {
     setTimeout(() => {
@@ -509,6 +624,7 @@
   });
   global.OneoraToolTemplate = {
     syncStickyBarForSection,
+    setStickyMorphState,
     openPastelResultScreen,
     closePastelResultScreen
   };

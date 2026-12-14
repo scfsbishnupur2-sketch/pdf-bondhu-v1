@@ -18,6 +18,49 @@
     }
     return "";
   }
+  function isAiConfigured() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.isAiConfigured === "function") {
+      return global.OneoraConfig.isAiConfigured();
+    }
+    return Boolean(getAiEndpoint());
+  }
+  function nowTimeLabel() {
+    try {
+      return new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return "";
+    }
+  }
+  function buildOfflineTemplateReply(kind) {
+    if (kind === "formal_letter") {
+      return aiLang === "bn"
+        ? "অফলাইন টেমপ্লেট (আনুষ্ঠানিক চিঠি):\n\nতারিখ: [তারিখ লিখুন]\n\nপ্রতি,\nমাননীয় [পদবী / আধিকারিক],\n[প্রতিষ্ঠানের নাম]\n\nবিষয়: [সংক্ষিপ্ত বিষয়]\n\nমহাশয় / মহাশয়া,\nবিনীত নিবেদন এই যে, আমি [আপনার নাম]। [আপনার মূল অনুরোধ বা কারণ এখানে লিখুন]।\n\nঅনুগ্রহ করে বিষয়টি বিবেচনা করে প্রয়োজনীয় ব্যবস্থা গ্রহণ করলে বাধিত থাকব।\n\nবিনীত,\n[আপনার নাম]\n[ফোন নম্বর]"
+        : "Offline Template — Formal Letter:\n\nDate: [DD/MM/YYYY]\n\nTo,\nThe [Recipient Title],\n[Organization / Office Name]\n\nSubject: [Clear one-line subject]\n\nRespected Sir/Madam,\nI am [Your Name]. I am writing to kindly request [state your request or issue clearly with relevant dates/IDs].\n\nI would be grateful for your prompt assistance.\n\nYours faithfully,\n[Your Name]\n[Contact Number]";
+    }
+    if (kind === "leave_request") {
+      return aiLang === "bn"
+        ? "অফলাইন টেমপ্লেট (ছুটির আবেদন):\n\nবিষয়: ছুটির জন্য আবেদনপত্র।\n\nমহাশয়,\nঅসুস্থতা / জরুরি পারিবারিক কারণের জন্য আমি [শুরুর তারিখ] থেকে [শেষ তারিখ] পর্যন্ত উপস্থিত থাকতে পারব না। অনুগ্রহ করে উক্ত দিনগুলির ছুটি মঞ্জুর করে বাধিত করবেন।\n\nধন্যবাদান্তে,\n[আপনার নাম]"
+        : "Offline Template — Leave Request:\n\nSubject: Application for Leave\n\nDear Sir/Madam,\nDue to [medical / personal reason], I will not be able to attend from [Start Date] to [End Date]. Kindly approve my leave for the mentioned dates.\n\nThank you,\n[Your Name]";
+    }
+    if (kind === "expenses") {
+      if (global.OneoraMoney && typeof global.OneoraMoney.getSummary === "function") {
+        const s = global.OneoraMoney.getSummary();
+        const cats = s.catSpend ? Object.keys(s.catSpend).map((k) => "- " + k + ": ₹" + s.catSpend[k]).join("\n") : "- No expenses logged yet";
+        return "Offline Expense Snapshot (Local Data):\n• This Month Income: ₹" + s.monthIncome + "\n• This Month Expense: ₹" + s.monthExpense + "\n• Net Savings: ₹" + s.monthSavings + "\n\nSpending by Category:\n" + cats + "\n\nQuick Savings Tip: Review your top 2 categories and set a weekly cap in Money Manager.";
+      }
+      return "Offline Expense Tip: Log daily expenses under Money Manager to see your monthly income, expense, and savings breakdown offline.";
+    }
+    if (kind === "planner") {
+      if (global.OneoraPlanner && typeof global.OneoraPlanner.getSummary === "function") {
+        const p = global.OneoraPlanner.getSummary();
+        const evList = (p.todayEvents || []).map((e) => "• " + e.title).join("\n") || "• No tasks scheduled for today yet";
+        const remList = (p.upcomingReminders || []).slice(0, 4).map((r) => "• " + r.title + " (" + r.timeStr + ")").join("\n") || "• No upcoming reminders";
+        return "Offline Daily Plan (" + p.todayKey + "):\n\nToday's Tasks:\n" + evList + "\n\nUpcoming Reminders:\n" + remList + "\n\nSuggested Flow:\n1. Morning (9–11 AM): Finish your highest-priority task first.\n2. Midday: Clear quick messages and bills.\n3. Evening: Review tomorrow's checklist in Planner.";
+      }
+      return "Offline Daily Plan:\n1. Morning: Focus 90 minutes on your top priority.\n2. Afternoon: Handle routine calls and errands.\n3. Evening: Plan 3 key tasks for tomorrow.";
+    }
+    return "Offline Starter Template: Use ONEORA's built-in Letter Drafts, Money Manager, Life Planner, and PDF tools anytime without internet.";
+  }
   let aiSending = false;
   let aiDocContext = "";
   let aiDocName = "";
@@ -101,53 +144,92 @@
     renderAi();
     toast("File Attached", `${name} attached for AI Q&A.`, "success");
   }
+  function pushOfflineTemplateToChat(label, kind) {
+    const t = nowTimeLabel();
+    memHistory.push({ role: "user", text: "Offline Template: " + label, at: t });
+    memHistory.push({ role: "assistant", text: buildOfflineTemplateReply(kind), at: t });
+    saveAiHistory(memHistory);
+    renderAi();
+    const box = document.getElementById("oneoraAiMessages");
+    if (box) box.scrollTop = box.scrollHeight;
+  }
   async function sendAiPrompt(message, template = "") {
     const clean = String(message || "").trim();
     if (!clean || aiSending) return;
-    const endpoint = getAiEndpoint();
-    if (!endpoint) {
+    const configured = isAiConfigured();
+    if (!configured) {
       const notCfgMsg = aiLang === "bn"
-        ? "ONEORA AI সার্ভার এখনো কনফিগার করা হয়নি। অনলাইন AI চালু করতে oneora-config.js ফাইলে AI_PROXY_URL সেট করুন। আপনার সব অফলাইন PDF, ইমেজ, প্ল্যানার ও ভল্ট টুলস ১০০% কাজ করছে।"
-        : "ONEORA AI cloud proxy is not configured in this build (AI_PROXY_URL is empty in oneora-config.js). All offline PDF, Image, Office, Planner, Money & Vault tools work 100% offline.";
-      memHistory.push({ role: "user", text: clean, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
-      memHistory.push({ role: "error", text: notCfgMsg, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
+        ? "AI এখনো সেট আপ করা হয়নি (AI is not set up yet)। ইনস্টল করা অ্যাপে AI চালু করতে oneora-config.js ফাইলে ONEORA_API_BASE সেট করুন। নিচের অফলাইন টেমপ্লেটগুলো এখনই ব্যবহার করতে পারেন।"
+        : "AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js to connect your backend server. You can use the Offline Templates above right away!";
+      memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
+      memHistory.push({ role: "error", text: notCfgMsg, at: nowTimeLabel() });
       saveAiHistory(memHistory);
-      toast("AI Not Configured", "Set AI_PROXY_URL in oneora-config.js to enable online AI.", "info");
+      toast("AI is not set up yet", "Set ONEORA_API_BASE in oneora-config.js, or use offline templates.", "info");
       renderAi();
       return;
     }
+    if (!navigator.onLine) {
+      const offlineMsg = aiLang === "bn"
+        ? "ইন্টারনেট প্রয়োজন (Needs internet)। আপনি এখন অফলাইনে আছেন — অনলাইন AI-এর জন্য ইন্টারনেট দরকার, তবে অফলাইন টেমপ্লেট ও বাকি সব টুলস কাজ করছে।"
+        : "Needs internet. You are currently offline — connect to Wi-Fi or mobile data to chat with ONEORA AI, or use the Offline Templates above.";
+      memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
+      memHistory.push({ role: "error", text: offlineMsg, at: nowTimeLabel() });
+      saveAiHistory(memHistory);
+      toast("Needs internet", "Connect to the internet to reach ONEORA AI.", "info");
+      renderAi();
+      return;
+    }
+    const priorHistory = memHistory
+      .filter((m) => m && (m.role === "user" || m.role === "assistant") && m.text)
+      .slice(-8)
+      .map((m) => ({ role: m.role, text: m.text }));
     aiSending = true;
-    memHistory.push({ role: "user", text: clean, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
+    memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
     saveAiHistory(memHistory);
     renderAi();
+    const msgBox = document.getElementById("oneoraAiMessages");
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
     try {
-      const resp = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: clean,
-          language: aiLang,
-          template,
-          docContext: aiDocContext,
-          docName: aiDocName,
-          imageBase64: aiImageBase64,
-          imageMimeType: aiImageMime,
-          history: memHistory.slice(-8).map((m) => ({ role: m.role, text: m.text }))
-        })
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data.error || `Server responded with status ${resp.status}`);
+      const targetPath = getAiEndpoint() || "/api/ai/chat";
+      const payload = {
+        message: clean,
+        language: aiLang,
+        template: template || "",
+        docContext: aiDocContext || "",
+        docName: aiDocName || "",
+        imageBase64: aiImageBase64 || "",
+        imageMimeType: aiImageMime || "",
+        history: priorHistory
+      };
+      const apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      if (typeof apiFetcher !== "function") {
+        throw new Error("ONEORA API client (oneora-config.js) is unavailable.");
       }
-      memHistory.push({
-        role: "assistant",
-        text: data.reply || "No response generated.",
-        at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+      const res = await apiFetcher(targetPath, {
+        method: "POST",
+        body: JSON.stringify(payload)
       });
-      saveAiHistory(memHistory);
+      if (!res || !res.ok) {
+        const errText = (res && res.error) ? res.error : "Could not reach ONEORA AI right now.";
+        memHistory.push({ role: "error", text: errText, at: nowTimeLabel() });
+        saveAiHistory(memHistory);
+      } else {
+        const replyText = res.data && typeof res.data.reply === "string" && res.data.reply.trim()
+          ? res.data.reply
+          : "No response generated.";
+        memHistory.push({
+          role: "assistant",
+          text: replyText,
+          at: nowTimeLabel()
+        });
+        saveAiHistory(memHistory);
+      }
     } catch (err) {
-      const errMsg = !navigator.onLine ? "You are currently offline. ONEORA AI needs an internet connection, while all PDF, Planner, Finance, and Utility tools work offline." : err instanceof Error ? err.message : "Could not reach ONEORA AI right now.";
-      memHistory.push({ role: "error", text: errMsg, at: (/* @__PURE__ */ new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) });
+      const errMsg = !navigator.onLine
+        ? "Needs internet. You are currently offline — all offline PDF, Planner, Finance, and Utility tools still work."
+        : (err instanceof Error ? err.message : "Could not reach ONEORA AI right now.");
+      memHistory.push({ role: "error", text: errMsg, at: nowTimeLabel() });
+      saveAiHistory(memHistory);
     } finally {
       aiSending = false;
       renderAi();
@@ -160,14 +242,28 @@
     const root = document.getElementById("oneoraAiRoot");
     if (!root) return;
     const saveOn = getAiSaveEnabled();
+    const configured = isAiConfigured();
+    const online = navigator.onLine !== false;
+    const statusLabel = !configured ? "AI not set up yet" : (online ? "Online · Ready" : "Needs internet");
+    const statusCls = !configured
+      ? "bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]"
+      : online
+        ? "bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]"
+        : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]";
     const templates = [
       { label: "Summarize Doc", prompt: "Summarize the attached document in clear bullet points with key dates and action items." },
-      { label: "Formal Letter", prompt: "Help me draft a polite, well-structured formal letter for an official request." },
+      { label: "Formal Letter", prompt: "Help me draft a polite, well-structured formal letter for an official request.", offlineKind: "formal_letter" },
       { label: "Job Application", prompt: "Write a crisp, professional job application email with placeholders I can fill in." },
       { label: "Translate BN/EN/HI", prompt: "Translate the following text accurately into Bengali, English, and Hindi: " },
       { label: "Fix Grammar", prompt: "Correct the grammar, clarity, and tone of this text while keeping my meaning: " },
-      { label: "Analyze My Expenses", action: "expenses" },
-      { label: "Plan My Day", action: "planner" }
+      { label: "Analyze My Expenses", action: "expenses", offlineKind: "expenses" },
+      { label: "Plan My Day", action: "planner", offlineKind: "planner" }
+    ];
+    const offlineQuickTemplates = [
+      { label: "Formal Letter", kind: "formal_letter" },
+      { label: "Leave Request", kind: "leave_request" },
+      { label: "Expense Snapshot", kind: "expenses" },
+      { label: "Daily Plan", kind: "planner" }
     ];
     root.innerHTML = `
       <div class="pastel-stage3-card !rounded-[30px] overflow-hidden flex flex-col">
@@ -178,7 +274,10 @@
               <img src="./icon.svg" alt="ONEORA" class="w-full h-full rounded-xl object-contain" />
             </div>
             <div>
-              <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#432B9F] dark:text-[#DDD0FF]">Multilingual Assistant · EN · বাংলা · हिन्दी</p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#432B9F] dark:text-[#DDD0FF]">Multilingual Assistant · EN · বাংলা · हिन्दी</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${statusCls}">${esc(statusLabel)}</span>
+              </div>
               <h2 class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">ONEORA AI</h2>
             </div>
           </div>
@@ -200,13 +299,32 @@
           `).join("")}
         </div>
 
-        <!-- Friendly Not-Configured Banner when AI_PROXY_URL is empty -->
-        ${!getAiEndpoint() ? `
-          <div class="px-4 py-3 bg-[#FFF1A8] dark:bg-[#3A3219] border-b border-[#6E5000]/15 flex items-start gap-2.5 text-xs text-[#4A3600] dark:text-[#FFE88E]">
-            <span class="font-extrabold shrink-0">Notice:</span>
-            <span class="font-semibold leading-snug">ONEORA AI cloud proxy is not configured yet (<code>AI_PROXY_URL</code> is empty in <code>oneora-config.js</code>). All offline PDF, Image, Office, Planner, Money &amp; Vault tools work 100% without internet.</span>
+        <!-- Friendly Not-Configured or Offline Banner with Offline Templates -->
+        ${!configured ? `
+          <div class="px-4 py-3.5 bg-[#FFF1A8] dark:bg-[#3A3219] border-b border-[#6E5000]/15 space-y-2.5 text-xs text-[#4A3600] dark:text-[#FFE88E]">
+            <div class="flex items-start gap-2">
+              <span class="font-extrabold shrink-0">AI is not set up yet:</span>
+              <span class="font-semibold leading-snug">Set <code>ONEORA_API_BASE</code> in <code>oneora-config.js</code> to connect your backend server for the installed app. Meanwhile, use these instant Offline Templates:</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${offlineQuickTemplates.map((ot) => `
+                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-[11px] font-extrabold min-h-[36px] shadow-xs">${esc(ot.label)}</button>
+              `).join("")}
+            </div>
           </div>
-        ` : ""}
+        ` : (!online ? `
+          <div class="px-4 py-3.5 bg-[#FFE7C2] dark:bg-[#3D2E1D] border-b border-[#804800]/15 space-y-2.5 text-xs text-[#5C3400] dark:text-[#FDE68A]">
+            <div class="flex items-start gap-2">
+              <span class="font-extrabold shrink-0">Needs internet:</span>
+              <span class="font-semibold leading-snug">You are offline right now. Connect to chat with ONEORA AI, or tap an Offline Template below:</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${offlineQuickTemplates.map((ot) => `
+                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-[11px] font-extrabold min-h-[36px] shadow-xs">${esc(ot.label)}</button>
+              `).join("")}
+            </div>
+          </div>
+        ` : "")}
 
         <!-- Active Context Bar -->
         ${aiDocName || aiImageName ? `
@@ -237,7 +355,18 @@
               <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Attach a PDF, Word doc, or photo to summarize, translate between বাংলা, English &amp; हिन्दी, analyze monthly spending, or draft formal letters.</p>
             </div>
           `}
-          ${aiSending ? '<div class="flex justify-start"><div class="px-4 py-2.5 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold animate-pulse">ONEORA AI is thinking…</div></div>' : ""}
+          ${aiSending ? `
+            <div id="oneoraAiTypingIndicator" class="flex justify-start" aria-live="polite">
+              <div class="px-4 py-3 rounded-[24px] rounded-bl-md bg-white dark:bg-[#221C2E] border border-[#2B2236]/8 dark:border-[#F5EEFF]/10 text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold inline-flex items-center gap-2.5 shadow-xs">
+                <span class="inline-flex items-center gap-1" aria-hidden="true">
+                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:0ms"></span>
+                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:140ms"></span>
+                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:280ms"></span>
+                </span>
+                <span>ONEORA AI is typing…</span>
+              </div>
+            </div>
+          ` : ""}
         </div>
 
         <!-- Pill Composer -->
@@ -303,11 +432,22 @@
       };
       rec.start();
     });
+    root.querySelectorAll("[data-ai-offline-tpl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.getAttribute("data-ai-offline-tpl") || "formal_letter";
+        const label = btn.getAttribute("data-ai-offline-label") || "Template";
+        pushOfflineTemplateToChat(label, kind);
+      });
+    });
     root.querySelectorAll("[data-ai-tpl]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const tpl = templates[Number(btn.getAttribute("data-ai-tpl"))];
         if (!tpl) return;
         const inp = root.querySelector("#aiPromptInput");
+        if ((!isAiConfigured() || !navigator.onLine) && tpl.offlineKind) {
+          pushOfflineTemplateToChat(tpl.label, tpl.offlineKind);
+          return;
+        }
         if (tpl.action === "expenses" && global.OneoraMoney) {
           const s = global.OneoraMoney.getSummary();
           const summaryTxt = `Analyze my monthly spending and suggest 3 realistic ways to save more. This Month Income: ₹${s.monthIncome}, Expense: ₹${s.monthExpense}, Savings: ₹${s.monthSavings}. Top categories: ${JSON.stringify(s.catSpend)}`;
@@ -350,6 +490,12 @@
       sendAiPrompt(val);
     });
   }
+  global.addEventListener("online", () => {
+    if (document.getElementById("oneoraAiRoot")) renderAi();
+  });
+  global.addEventListener("offline", () => {
+    if (document.getElementById("oneoraAiRoot")) renderAi();
+  });
   let extraSubTab = "redact";
   let redactPdfBytes = null;
   let redactPdfDoc = null;

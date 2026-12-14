@@ -1,0 +1,6 @@
+# ONEORA — Authorized Digital Sellers (ads.txt placeholder)
+# Replace pub-0000000000000000 with your verified Google AdSense / AdMob Publisher ID
+# ONLY when live web or Android ads are activated (ADS_ENABLED = true).
+# Learn more: https://support.google.com/adsense/answer/7532444
+#
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

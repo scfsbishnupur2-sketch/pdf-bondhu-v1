@@ -1,18 +1,42 @@
 /* ==========================================================================
-   ONEORA — Central Configuration, Legacy Key Migration & Native Bridge
-   Strict ES2017 · Offline-First · Zero External CDNs
+   ONEORA — Central Configuration, API Client (apiUrl / apiFetch),
+   Legacy Key Migration & Native Bridge
+   Strict ES2017 · Offline-First · Zero External CDNs · Zero AI Provider Keys
    ========================================================================== */
 
-// Single top-level endpoint constants (set absolute HTTPS URLs when deploying a backend).
-// Leave empty ("") for purely offline builds — ONEORA will display a friendly "not configured" state.
-var AI_PROXY_URL = ""; // e.g. "https://api.oneora.app/api/ai/chat"
-var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
+// Backend API Base URL for installed Android/WebView app builds.
+// - On your deployed backend (e.g. Vercel / Render / Cloud Run), set this to its absolute HTTPS URL:
+//     var ONEORA_API_BASE = "https://YOUR-BACKEND.vercel.app";
+// - Leave empty ("") to use same-origin on the website.
+// - Never put any AI provider key (Gemini/OpenAI) in this file — provider keys stay on the server only.
+var ONEORA_API_BASE = ""; // Placeholder: "https://YOUR-BACKEND.vercel.app"
+var ONEORA_APP_KEY = "";  // Optional app header sent as X-Oneora-Key
+
+// Optional explicit overrides (left empty to derive automatically from ONEORA_API_BASE)
+var AI_PROXY_URL = "";
+var FEEDBACK_ENDPOINT = "";
+
+// Single top-level Ads feature flag & placeholder IDs (keep ADS_ENABLED = false for Free-First Launch).
+// Ads only ever appear on Home, Category lists, and Result screens AFTER explicit CMP consent.
+var ADS_ENABLED = false;
+var ADSENSE_CLIENT_ID = ""; // e.g. "ca-pub-0000000000000000"
+var ADSENSE_SLOTS = {
+  home: "",
+  category: "",
+  result: ""
+};
+var ADMOB_SLOTS = {
+  home: "",
+  category: "",
+  result: ""
+};
 
 (function (global) {
   "use strict";
 
   var APP_NAME = "ONEORA";
-  var APP_VERSION = "3.1.0";
+  var APP_VERSION = "4.0.0";
+  var DEFAULT_TIMEOUT_MS = 25000;
 
   // Legacy -> ONEORA localStorage key map (one-time non-destructive migration)
   var LEGACY_KEY_MAP = [
@@ -65,31 +89,332 @@ var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
 
   migrateLegacyStorageOnce();
 
+  /* ------------------------------------------------------------------------
+     API Base Resolution, apiUrl(path) & apiFetch(path, options)
+     ------------------------------------------------------------------------ */
+  function isPlaceholderBase(raw) {
+    var val = String(raw || "").trim();
+    if (!val) return false;
+    return /YOUR-BACKEND|example\.com|your-domain/i.test(val);
+  }
+
   function cleanEndpointUrl(raw) {
     var val = String(raw || "").trim();
-    if (!val) return "";
-    if (/^https?:\/\//i.test(val)) return val;
+    if (!val || isPlaceholderBase(val)) return "";
+    if (/^https?:\/\//i.test(val)) return val.replace(/\/+$/, "");
     return "";
   }
 
-  function getAiProxyUrl() {
-    var configured = cleanEndpointUrl(AI_PROXY_URL);
+  function isInstalledAppContext() {
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge === "object") return true;
+      var loc = global.location;
+      if (!loc) return false;
+      var proto = String(loc.protocol || "").toLowerCase();
+      var host = String(loc.hostname || "").toLowerCase();
+      if (proto === "file:" || proto === "capacitor:" || proto === "ionic:") return true;
+      if (host === "appassets.androidplatform.net" || host === "android_asset") return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function getApiBase() {
+    var configured = cleanEndpointUrl(ONEORA_API_BASE);
     if (configured) return configured;
+    try {
+      var stored = cleanEndpointUrl(global.localStorage && global.localStorage.getItem("oneora_api_base"));
+      if (stored) return stored;
+    } catch (e) {}
+    return "";
+  }
+
+  function getAppKey() {
+    var key = String(ONEORA_APP_KEY || "").trim();
+    if (key) return key;
+    try {
+      var stored = String((global.localStorage && global.localStorage.getItem("oneora_app_key")) || "").trim();
+      if (stored) return stored;
+    } catch (e) {}
+    return "";
+  }
+
+  function isApiConfigured() {
+    // Explicit placeholder string like "https://YOUR-BACKEND.vercel.app" counts as not configured
+    if (isPlaceholderBase(ONEORA_API_BASE)) {
+      return Boolean(getApiBase());
+    }
+    var base = getApiBase();
+    if (base) return true;
+    // Empty base means same-origin on the website, but cannot work in an installed APK/WebView
+    return !isInstalledAppContext();
+  }
+
+  function apiUrl(path) {
+    var p = String(path || "").trim();
+    if (!p) return getApiBase() || "";
+    if (/^https?:\/\//i.test(p)) return p;
+    var normPath = p.charAt(0) === "/" ? p : "/" + p;
+    var base = getApiBase();
+    return base ? base + normPath : normPath;
+  }
+
+  function formatApiError(status, serverMsg, code) {
+    var cleanServer = String(serverMsg || "").trim();
+    if (code === "NOT_CONFIGURED") {
+      return "AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js to connect your backend server.";
+    }
+    if (code === "OFFLINE") {
+      return "Needs internet. You are currently offline — all offline tools and starter templates still work.";
+    }
+    if (code === "TIMEOUT") {
+      return "The request timed out after 25 seconds. Please check your connection and try again.";
+    }
+    if (status === 401 || status === 403) {
+      return cleanServer || "Access denied (401). Please check your ONEORA_APP_KEY configuration.";
+    }
+    if (status === 429) {
+      return cleanServer || "Too many requests (429). Please wait a minute and try again.";
+    }
+    if (status >= 500 && status <= 599) {
+      return cleanServer || ("Server error (" + status + "). The ONEORA backend is temporarily unavailable — please try again shortly.");
+    }
+    if (cleanServer) return cleanServer;
+    if (status > 0) return "Request failed with status " + status + ".";
+    return "Could not reach the ONEORA backend server. Check your internet connection and backend URL.";
+  }
+
+  function fetchWithTimeout(url, fetchOpts, timeoutMs) {
+    var ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : DEFAULT_TIMEOUT_MS;
+    if (typeof global.AbortController === "function") {
+      var controller = new global.AbortController();
+      var timerId = setTimeout(function () {
+        try { controller.abort(); } catch (e) {}
+      }, ms);
+      var merged = Object.assign({}, fetchOpts, { signal: controller.signal });
+      return global.fetch(url, merged).then(
+        function (res) {
+          clearTimeout(timerId);
+          return res;
+        },
+        function (err) {
+          clearTimeout(timerId);
+          if (err && err.name === "AbortError") {
+            var tErr = new Error("Request timed out");
+            tErr.code = "TIMEOUT";
+            throw tErr;
+          }
+          throw err;
+        }
+      );
+    }
+
+    // ES2017 fallback for very old WebViews without AbortController
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timerId = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        var tErr = new Error("Request timed out");
+        tErr.code = "TIMEOUT";
+        reject(tErr);
+      }, ms);
+      global.fetch(url, fetchOpts).then(
+        function (res) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timerId);
+          resolve(res);
+        },
+        function (err) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timerId);
+          reject(err);
+        }
+      );
+    });
+  }
+
+  function delayMs(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function apiFetch(path, options) {
+    var opts = options && typeof options === "object" ? options : {};
+    var isAbsoluteOverride = /^https?:\/\//i.test(String(path || "").trim());
+
+    if (!isAbsoluteOverride && !isApiConfigured()) {
+      return Promise.resolve({
+        ok: false,
+        status: 0,
+        code: "NOT_CONFIGURED",
+        data: null,
+        error: formatApiError(0, "", "NOT_CONFIGURED")
+      });
+    }
+
+    if (global.navigator && global.navigator.onLine === false) {
+      return Promise.resolve({
+        ok: false,
+        status: 0,
+        code: "OFFLINE",
+        data: null,
+        error: formatApiError(0, "", "OFFLINE")
+      });
+    }
+
+    var targetUrl = apiUrl(path);
+    var headers = {};
+    if (opts.headers && typeof opts.headers === "object") {
+      var hKeys = Object.keys(opts.headers);
+      for (var i = 0; i < hKeys.length; i++) {
+        headers[hKeys[i]] = opts.headers[hKeys[i]];
+      }
+    }
+
+    var responseType = opts.responseType || "json";
+    if (responseType === "json" && !headers["Accept"] && !headers["accept"]) {
+      headers["Accept"] = "application/json";
+    }
+    if (opts.body && typeof opts.body === "string" && !headers["Content-Type"] && !headers["content-type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    var appKey = getAppKey();
+    if (appKey && !headers["X-Oneora-Key"] && !headers["x-oneora-key"]) {
+      headers["X-Oneora-Key"] = appKey;
+    }
+
+    var fetchOpts = {
+      method: opts.method || "GET",
+      headers: headers,
+      cache: "no-store"
+    };
+    if (opts.body !== undefined) {
+      fetchOpts.body = opts.body;
+    }
+
+    var timeoutMs = typeof opts.timeoutMs === "number" ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
+    var maxRetries = typeof opts.retries === "number" ? opts.retries : 1;
+
+    function attempt(tryNum) {
+      return fetchWithTimeout(targetUrl, fetchOpts, timeoutMs)
+        .then(function (resp) {
+          if (responseType === "arrayBuffer") {
+            if (!resp.ok) {
+              return resp.text().catch(function () { return ""; }).then(function (txt) {
+                return {
+                  ok: false,
+                  status: resp.status,
+                  code: "HTTP_" + resp.status,
+                  data: null,
+                  error: formatApiError(resp.status, txt, "HTTP_" + resp.status)
+                };
+              });
+            }
+            return resp.arrayBuffer().then(function (buf) {
+              return { ok: true, status: resp.status, code: "OK", data: buf, error: "" };
+            });
+          }
+
+          if (responseType === "text") {
+            return resp.text().then(function (txt) {
+              if (!resp.ok) {
+                return {
+                  ok: false,
+                  status: resp.status,
+                  code: "HTTP_" + resp.status,
+                  data: txt,
+                  error: formatApiError(resp.status, txt, "HTTP_" + resp.status)
+                };
+              }
+              return { ok: true, status: resp.status, code: "OK", data: txt, error: "" };
+            });
+          }
+
+          // Default JSON parsing (resilient against non-JSON proxy error pages)
+          return resp.text().then(function (rawText) {
+            var parsed = null;
+            if (rawText) {
+              try {
+                parsed = JSON.parse(rawText);
+              } catch (parseErr) {
+                parsed = null;
+              }
+            }
+            if (!resp.ok) {
+              var serverMsg = parsed && typeof parsed.error === "string"
+                ? parsed.error
+                : (parsed && typeof parsed.message === "string" ? parsed.message : "");
+              return {
+                ok: false,
+                status: resp.status,
+                code: "HTTP_" + resp.status,
+                data: parsed || {},
+                error: formatApiError(resp.status, serverMsg, "HTTP_" + resp.status)
+              };
+            }
+            if (parsed === null && rawText && rawText.trim().charAt(0) === "<") {
+              // Caught HTML fallback page (e.g. SPA index.html returned instead of API JSON)
+              return {
+                ok: false,
+                status: 502,
+                code: "INVALID_BACKEND_RESPONSE",
+                data: null,
+                error: "The configured backend returned HTML instead of JSON. Check ONEORA_API_BASE in oneora-config.js."
+              };
+            }
+            return {
+              ok: true,
+              status: resp.status,
+              code: "OK",
+              data: parsed || {},
+              error: ""
+            };
+          });
+        })
+        .catch(function (err) {
+          var isTimeout = Boolean(err && err.code === "TIMEOUT");
+          if (!isTimeout && tryNum < maxRetries) {
+            return delayMs(450).then(function () {
+              return attempt(tryNum + 1);
+            });
+          }
+          var code = isTimeout ? "TIMEOUT" : (global.navigator && global.navigator.onLine === false ? "OFFLINE" : "NETWORK_ERROR");
+          return {
+            ok: false,
+            status: 0,
+            code: code,
+            data: null,
+            error: formatApiError(0, "", code)
+          };
+        });
+    }
+
+    return attempt(0);
+  }
+
+  function getAiProxyUrl() {
+    var explicit = cleanEndpointUrl(AI_PROXY_URL);
+    if (explicit) return explicit;
     try {
       var custom = cleanEndpointUrl(global.localStorage && global.localStorage.getItem("oneora_ai_proxy_url"));
       if (custom) return custom;
     } catch (e) {}
-    return "";
+    if (!isApiConfigured()) return "";
+    return apiUrl("/api/ai/chat");
   }
 
   function getFeedbackEndpoint() {
-    var configured = cleanEndpointUrl(FEEDBACK_ENDPOINT);
-    if (configured) return configured;
+    var explicit = cleanEndpointUrl(FEEDBACK_ENDPOINT);
+    if (explicit) return explicit;
     try {
       var custom = cleanEndpointUrl(global.localStorage && global.localStorage.getItem("oneora_feedback_endpoint"));
       if (custom) return custom;
     } catch (e) {}
-    return "";
+    if (!isApiConfigured()) return "";
+    return apiUrl("/api/feedback");
   }
 
   function resolveVendorAssetUrl(relPath) {
@@ -128,11 +453,51 @@ var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
     }
   };
 
+  function isAdsEnabled() {
+    if (Boolean(ADS_ENABLED)) return true;
+    try {
+      if (global.OneoraMonetization && typeof global.OneoraMonetization.getConfig === "function") {
+        var cfg = global.OneoraMonetization.getConfig();
+        if (cfg && cfg.flags && cfg.flags.MONETIZATION_ENABLED && cfg.flags.ADS_ENABLED) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  var ADS_CONFIG = {
+    enabled: Boolean(ADS_ENABLED),
+    isAdsEnabled: isAdsEnabled,
+    adSenseClientId: String(ADSENSE_CLIENT_ID || "").trim(),
+    adSenseSlots: {
+      home: String((ADSENSE_SLOTS && ADSENSE_SLOTS.home) || "").trim(),
+      category: String((ADSENSE_SLOTS && ADSENSE_SLOTS.category) || "").trim(),
+      result: String((ADSENSE_SLOTS && ADSENSE_SLOTS.result) || "").trim()
+    },
+    adMobSlots: {
+      home: String((ADMOB_SLOTS && ADMOB_SLOTS.home) || "").trim(),
+      category: String((ADMOB_SLOTS && ADMOB_SLOTS.category) || "").trim(),
+      result: String((ADMOB_SLOTS && ADMOB_SLOTS.result) || "").trim()
+    }
+  };
+
   global.OneoraConfig = {
     APP_NAME: APP_NAME,
     APP_VERSION: APP_VERSION,
-    AI_PROXY_URL: cleanEndpointUrl(AI_PROXY_URL),
-    FEEDBACK_ENDPOINT: cleanEndpointUrl(FEEDBACK_ENDPOINT),
+    ONEORA_API_BASE: getApiBase(),
+    ONEORA_APP_KEY: getAppKey(),
+    AI_PROXY_URL: getAiProxyUrl(),
+    FEEDBACK_ENDPOINT: getFeedbackEndpoint(),
+    ADS_ENABLED: Boolean(ADS_ENABLED),
+    ADS: ADS_CONFIG,
+    isInstalledAppContext: isInstalledAppContext,
+    getApiBase: getApiBase,
+    getAppKey: getAppKey,
+    isApiConfigured: isApiConfigured,
+    apiUrl: apiUrl,
+    apiFetch: apiFetch,
+    formatApiError: formatApiError,
     getAiProxyUrl: getAiProxyUrl,
     isAiConfigured: function () {
       return Boolean(getAiProxyUrl());
@@ -146,7 +511,9 @@ var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
     migrateLegacyStorageOnce: migrateLegacyStorageOnce
   };
 
-  // Keep global.AI_PROXY_URL in sync for any modules reading it directly
+  // Expose top-level helpers & backward-compatible aliases
+  global.apiUrl = apiUrl;
+  global.apiFetch = apiFetch;
   global.AI_PROXY_URL = getAiProxyUrl();
 
   /* ------------------------------------------------------------------------
@@ -179,12 +546,7 @@ var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
       }
     },
     vibrate: function (ms) {
-      var dur = Number(ms) || 10;
-      try {
-        if (global.navigator && typeof global.navigator.vibrate === "function") {
-          return global.navigator.vibrate(dur);
-        }
-      } catch (e) {}
+      if (typeof global.haptic === "function") return global.haptic(ms || "light");
       return false;
     },
     openExternalUrl: function (url) {
@@ -249,6 +611,59 @@ var FEEDBACK_ENDPOINT = ""; // e.g. "https://api.oneora.app/api/feedback"
     hasNativeSensor: function (sensorName) {
       var b = getBridge();
       return Boolean(b && typeof b.getSensorReading === "function" && sensorName);
+    },
+    getSensorReading: function (sensorName) {
+      var b = getBridge();
+      if (!b || typeof b.getSensorReading !== "function" || !sensorName) return null;
+      try {
+        var raw = b.getSensorReading(String(sensorName));
+        if (raw == null || raw === "") return null;
+        if (typeof raw === "string") {
+          try {
+            return JSON.parse(raw);
+          } catch (e1) {
+            var num = Number(raw);
+            return isFinite(num) ? num : null;
+          }
+        }
+        return raw;
+      } catch (e) {
+        return null;
+      }
+    },
+    showBannerAd: function (slotKey, personalized) {
+      var b = getBridge();
+      if (!b) return false;
+      try {
+        if (typeof b.showBannerAd === "function") {
+          var unitId = (ADS_CONFIG.adMobSlots && ADS_CONFIG.adMobSlots[slotKey]) || String(slotKey || "home");
+          b.showBannerAd(unitId, Boolean(personalized));
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    },
+    hideBannerAd: function () {
+      var b = getBridge();
+      if (!b) return false;
+      try {
+        if (typeof b.hideBannerAd === "function") {
+          b.hideBannerAd();
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    },
+    updateAdConsent: function (personalized) {
+      var b = getBridge();
+      if (!b) return false;
+      try {
+        if (typeof b.updateAdConsent === "function") {
+          b.updateAdConsent(Boolean(personalized));
+          return true;
+        }
+      } catch (e) {}
+      return false;
     }
   };
 })(window);

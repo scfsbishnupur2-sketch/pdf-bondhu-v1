@@ -15,18 +15,18 @@
     student: {
       id: 'student',
       label: 'Student',
-      subtitle: 'Reader, PDF notes, Bengali Voice, Bijoy & Offline OCR first',
+      subtitle: 'Reader, PDF notes, Smart Measure, Offline OCR & Games',
       pastelCat: 'pdf',
-      categoryOrder: ['pdf', 'office', 'image', 'india', 'lifemoney', 'vault'],
-      starterFavs: ['pdfReaderTool', 'oneoraVoiceHelperTool:voice_notes', 'oneoraOfficeProTool:bangla_convert', 'ocrScanner'],
+      categoryOrder: ['pdf', 'office', 'smarttools', 'image', 'india', 'lifemoney', 'games', 'vault'],
+      starterFavs: ['pdfReaderTool', 'oneoraVoiceHelperTool:voice_notes', 'oneoraMeasureTool:photo', 'ocrScanner'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>'
     },
     shop_owner: {
       id: 'shop_owner',
       label: 'Shop Owner',
-      subtitle: 'Khata/Udhar, GST, Direct WhatsApp & PDF Scanner first',
+      subtitle: 'Khata/Udhar, GST, Direct WhatsApp, Scanner & Smart Tools',
       pastelCat: 'lifemoney',
-      categoryOrder: ['lifemoney', 'pdf', 'india', 'office', 'image', 'vault'],
+      categoryOrder: ['lifemoney', 'pdf', 'india', 'office', 'smarttools', 'image', 'vault', 'games'],
       starterFavs: ['oneoraMoneyTab:khata', 'oneoraFinCalcTool:gst', 'oneoraSocialTool:wa_direct', 'pdfScanner'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>'
     },
@@ -35,17 +35,17 @@
       label: 'Job Seeker',
       subtitle: 'Exam KB photos, Application Letters, Resume & Vault first',
       pastelCat: 'india',
-      categoryOrder: ['india', 'pdf', 'image', 'office', 'vault', 'lifemoney'],
+      categoryOrder: ['india', 'pdf', 'image', 'office', 'vault', 'lifemoney', 'smarttools', 'games'],
       starterFavs: ['passportMaker', 'oneoraVoiceHelperTool:letter_drafts', 'imageCompress', 'documentCenter'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>'
     },
     general: {
       id: 'general',
       label: 'General',
-      subtitle: 'PDF, Land Area, SIP/Gold Calculators, Password & Vault',
+      subtitle: 'PDF, Smart Measure & Sensors, Finance, Vault & Offline Games',
       pastelCat: 'vault',
-      categoryOrder: ['pdf', 'image', 'office', 'lifemoney', 'india', 'vault'],
-      starterFavs: ['pdfReaderTool', 'oneoraFinCalcTool:sip', 'oneoraUtilitiesSafetyTool:land_converter', 'oneoraUtilitiesSafetyTool:password_safety'],
+      categoryOrder: ['pdf', 'image', 'office', 'lifemoney', 'india', 'vault', 'smarttools', 'games'],
+      starterFavs: ['pdfReaderTool', 'oneoraMeasureTool:photo', 'oneoraFinCalcTool:sip', 'oneoraGamesTool:g2048'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>'
     }
   };
@@ -57,9 +57,7 @@
   };
 
   function haptic(ms) {
-    try {
-      if (navigator.vibrate) navigator.vibrate(ms || 10);
-    } catch (_) {}
+    if (typeof window !== "undefined" && typeof window.haptic === "function") window.haptic(ms || "light");
   }
 
   function getPersona() {
@@ -298,7 +296,7 @@
           <div>${getPrivacyIllustration()}</div>
           <div class="space-y-1.5">
             <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#CFF3E2] dark:bg-[#1B362E] text-[#0F5137] dark:text-[#B9F2D9]">100% On-Device Privacy</span>
-            <h2 class="text-[26px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">Your files never leave your phone</h2>
+            <h2 class="text-[26px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">Your files never leave your device</h2>
             <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed max-w-sm mx-auto">Lock your Vault with PIN or fingerprint, and share files from any app using “Open with ONEORA”.</p>
           </div>
           <div class="pastel-ob-card p-4 space-y-2.5 text-left">
@@ -481,9 +479,9 @@
     applyHomePersona(getPersona());
     initSettingsBindings();
 
-    // First-launch onboarding check (skip if existing user upgraded or deep-linked via shortcut/share)
+    // First-launch onboarding check (skip if existing user upgraded or deep-linked via shortcut/share/SEO tool URL)
     const params = new URLSearchParams(window.location.search);
-    const hasDeepLink = params.has('shortcut') || params.has('shared') || params.has('open');
+    const hasDeepLink = params.has('shortcut') || params.has('shared') || params.has('open') || params.has('tool') || params.has('cat');
     const hasExistingData = Boolean(
       localStorage.getItem('oneora_recent_tools_v2') ||
         localStorage.getItem('oneora_profile_v2') ||

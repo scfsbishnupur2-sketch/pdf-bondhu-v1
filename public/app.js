@@ -514,12 +514,17 @@ const scanSettings = {
   pageSize: "a4",
   // 'fit', 'a4', 'letter'
   qualityMode: "high",
-  // 'standard' (2400px/0.92), 'high' (3200px/0.95), 'original' (native/lossless embed)
+  // 'standard' (2400px/0.92), 'high' (3200px/0.95), 'original' (4096px/0.96)
   quality: 0.95,
   // Always >= 0.92
-  autoMagic: "original",
-  // 'original' (default — true original colours), 'magic', 'gray', 'bw'
+  exportFormat: "jpeg",
+  // 'jpeg' (>= 0.92 direct embed) or 'png' (lossless embed)
+  searchablePdf: false,
+  // Optional offline OCR invisible text layer
+  autoMagic: "magic",
+  // 'magic' (Bright Document default), 'color', 'gray', 'bw', 'original'
   autoCrop: true,
+  autoCapture: true,
   scanMode: "document"
   // 'document', 'idcard', 'book', 'photo'
 };
@@ -531,15 +536,28 @@ try {
       scanSettings.qualityMode = savedScanPrefs.qualityMode;
       scanSettings.quality = savedScanPrefs.qualityMode === "original" ? 0.96 : savedScanPrefs.qualityMode === "high" ? 0.95 : 0.92;
     }
-    if (["original", "magic", "gray", "bw"].indexOf(savedScanPrefs.autoMagic) !== -1) scanSettings.autoMagic = savedScanPrefs.autoMagic;
+    if (["jpeg", "png"].indexOf(savedScanPrefs.exportFormat) !== -1) scanSettings.exportFormat = savedScanPrefs.exportFormat;
+    if (typeof savedScanPrefs.searchablePdf === "boolean") scanSettings.searchablePdf = savedScanPrefs.searchablePdf;
+    if (["original", "magic", "color", "gray", "bw"].indexOf(savedScanPrefs.autoMagic) !== -1) scanSettings.autoMagic = savedScanPrefs.autoMagic;
     if (typeof savedScanPrefs.autoCrop === "boolean") scanSettings.autoCrop = savedScanPrefs.autoCrop;
+    if (typeof savedScanPrefs.autoCapture === "boolean") scanSettings.autoCapture = savedScanPrefs.autoCapture;
     if (["document", "idcard", "book", "photo"].indexOf(savedScanPrefs.scanMode) !== -1) scanSettings.scanMode = savedScanPrefs.scanMode;
   }
 } catch (e) {}
 const scanWorkerBridge = /* @__PURE__ */ (() => {
   let worker = null;
   let seq = 1;
+  let cvInitStarted = false;
+  let cvReadyState = { ready: false, engine: "purejs" };
   const pending = {};
+  const eventListeners = {};
+  function emitEvent(name, data) {
+    const list = eventListeners[name];
+    if (!list || !list.length) return;
+    list.forEach(function(fn) {
+      try { fn(data); } catch (e) {}
+    });
+  }
   function getWorker() {
     if (worker) return worker;
     if (typeof Worker === "undefined") return null;
@@ -547,6 +565,10 @@ const scanWorkerBridge = /* @__PURE__ */ (() => {
       worker = new Worker("./scanner-worker.js");
       worker.onmessage = function(ev) {
         const msg = ev.data || {};
+        if (msg.event) {
+          emitEvent(msg.event, msg.data || {});
+          return;
+        }
         const cb = pending[msg.id];
         if (!cb) return;
         delete pending[msg.id];
@@ -563,55 +585,103 @@ const scanWorkerBridge = /* @__PURE__ */ (() => {
         } catch (e) {
         }
         worker = null;
+        cvInitStarted = false;
       };
       return worker;
     } catch (e) {
       return null;
     }
   }
-  return {
-    call: function(cmd, payload, transferables) {
-      return new Promise(function(resolve, reject) {
-        const w = getWorker();
-        if (!w) return reject(new Error("Worker unsupported"));
-        const id = seq++;
-        const timer = setTimeout(function() {
-          if (pending[id]) {
-            delete pending[id];
-            reject(new Error("Worker timeout"));
-          }
-        }, 18e3);
-        pending[id] = {
-          resolve: function(v) {
-            clearTimeout(timer);
-            resolve(v);
-          },
-          reject: function(e) {
-            clearTimeout(timer);
-            reject(e);
-          }
-        };
-        try {
-          w.postMessage({ id, cmd, payload }, transferables || []);
-        } catch (err) {
-          clearTimeout(timer);
+  function call(cmd, payload, transferables, timeoutMs) {
+    return new Promise(function(resolve, reject) {
+      const w = getWorker();
+      if (!w) return reject(new Error("Worker unsupported"));
+      const id = seq++;
+      const timer = setTimeout(function() {
+        if (pending[id]) {
           delete pending[id];
-          reject(err);
+          reject(new Error("Worker timeout"));
         }
+      }, timeoutMs || 25000);
+      pending[id] = {
+        resolve: function(v) {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: function(e) {
+          clearTimeout(timer);
+          reject(e);
+        }
+      };
+      try {
+        w.postMessage({ id, cmd, payload }, transferables || []);
+      } catch (err) {
+        clearTimeout(timer);
+        delete pending[id];
+        reject(err);
+      }
+    });
+  }
+  return {
+    call: call,
+    onEvent: function(eventName, fn) {
+      if (!eventListeners[eventName]) eventListeners[eventName] = [];
+      eventListeners[eventName].push(fn);
+      return function() {
+        const idx = eventListeners[eventName].indexOf(fn);
+        if (idx !== -1) eventListeners[eventName].splice(idx, 1);
+      };
+    },
+    getEngineStatus: function() {
+      return cvReadyState;
+    },
+    initOpenCV: function() {
+      if (cvReadyState.ready) return Promise.resolve(cvReadyState);
+      if (cvInitStarted) return call("status", {}, [], 5000).catch(function() { return cvReadyState; });
+      cvInitStarted = true;
+      return call("initOpenCV", {}, [], 25000).then(function(res) {
+        if (res) cvReadyState = res;
+        return cvReadyState;
+      }).catch(function() {
+        cvReadyState = { ready: false, engine: "purejs" };
+        return cvReadyState;
       });
     }
   };
 })();
 const cvUtils = {
-  isReady: () => typeof cv !== "undefined" && cv.Mat,
-  // Off-thread edge detection with automatic fallback to sync detector
-  detectDocumentCornersAsync: async (imageElement) => {
+  isReady: () => (typeof cv !== "undefined" && cv.Mat) || Boolean(scanWorkerBridge.getEngineStatus().ready),
+  // Variance of Laplacian sharpness check via Web Worker (~480px copy)
+  measureSharpnessAsync: async (imageOrCanvas) => {
     try {
-      const natW = imageElement.naturalWidth || imageElement.width;
-      const natH = imageElement.naturalHeight || imageElement.height;
-      const scale = Math.min(1, 360 / Math.max(natW, natH));
-      const dw = Math.max(48, Math.round(natW * scale));
-      const dh = Math.max(48, Math.round(natH * scale));
+      const natW = imageOrCanvas.naturalWidth || imageOrCanvas.videoWidth || imageOrCanvas.width;
+      const natH = imageOrCanvas.naturalHeight || imageOrCanvas.videoHeight || imageOrCanvas.height;
+      if (!natW || !natH) return { variance: 0, isBlurry: true };
+      const scale = Math.min(1, 480 / Math.max(natW, natH));
+      const dw = Math.max(64, Math.round(natW * scale));
+      const dh = Math.max(64, Math.round(natH * scale));
+      const c = document.createElement("canvas");
+      c.width = dw;
+      c.height = dh;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(imageOrCanvas, 0, 0, dw, dh);
+      const imgData = ctx.getImageData(0, 0, dw, dh);
+      const buf = imgData.data.buffer;
+      const res = await scanWorkerBridge.call("measureSharpness", { rgba: buf, width: dw, height: dh }, [buf], 8000);
+      if (res && typeof res.variance === "number") return res;
+    } catch (e) {}
+    return { variance: 100, isBlurry: false };
+  },
+  // Off-thread multi-strategy edge detection on ~720px copy (full-res stays untouched!)
+  detectDocumentCornersAsync: async (imageElement, opts) => {
+    const options = opts || {};
+    const targetDim = options.maxDim || 720;
+    try {
+      const natW = imageElement.naturalWidth || imageElement.videoWidth || imageElement.width;
+      const natH = imageElement.naturalHeight || imageElement.videoHeight || imageElement.height;
+      const scale = Math.min(1, targetDim / Math.max(natW, natH));
+      const dw = Math.max(64, Math.round(natW * scale));
+      const dh = Math.max(64, Math.round(natH * scale));
       const c = document.createElement("canvas");
       c.width = dw;
       c.height = dh;
@@ -619,37 +689,55 @@ const cvUtils = {
       ctx.drawImage(imageElement, 0, 0, dw, dh);
       const imgData = ctx.getImageData(0, 0, dw, dh);
       const buf = imgData.data.buffer;
-      const res = await scanWorkerBridge.call("detectEdges", { rgba: buf, width: dw, height: dh }, [buf]);
+      const res = await scanWorkerBridge.call("detectEdges", { rgba: buf, width: dw, height: dh }, [buf], 15000);
       if (res && Array.isArray(res.corners) && res.corners.length === 4) {
         return {
           corners: cvUtils.orderPoints(res.corners),
+          confidence: typeof res.confidence === "number" ? res.confidence : 0.7,
+          detected: Boolean(res.detected),
+          lowConfidence: Boolean(res.lowConfidence),
+          partialPage: Boolean(res.partialPage),
+          hint: res.hint || "",
           skewDeg: res.skewDeg || 0,
-          isFullPage: Boolean(res.isFullPage)
+          isFullPage: Boolean(res.isFullPage),
+          strategy: res.strategy || "worker",
+          engine: res.engine || "purejs"
         };
       }
     } catch (e) {
     }
+    const fbCorners = cvUtils.detectDocumentCorners(imageElement);
     return {
-      corners: cvUtils.detectDocumentCorners(imageElement),
+      corners: fbCorners,
+      confidence: 0.35,
+      detected: false,
+      lowConfidence: true,
+      partialPage: false,
+      hint: "",
       skewDeg: 0,
-      isFullPage: false
+      isFullPage: false,
+      strategy: "sync-fallback",
+      engine: "purejs"
     };
   },
-  // Off-thread perspective warp + hue-preserving filter (falls back to main thread if needed)
+  // Off-thread full-resolution bicubic perspective warp + hue-preserving filter + auto-rotate
   warpAndEnhanceAsync: async (imageElement, corners, opts) => {
     const options = opts || {};
     const maxDim = Math.max(800, options.maxDim || 2400);
-    const filter = options.filter || "original";
+    const filter = options.filter || "magic";
     const brightness = Number(options.brightness) || 0;
     const contrast = Number(options.contrast) || 0;
     const sharpness = Number(options.sharpness) || 0;
     const isFull = Boolean(options.isFullPage);
+    const scanMode = options.scanMode || "document";
+    const trimEdge = options.trimEdge !== false;
+    const autoRotate = Boolean(options.autoRotate);
     try {
       const natW = imageElement.naturalWidth || imageElement.width;
       const natH = imageElement.naturalHeight || imageElement.height;
       const caps = window.OneoraCapabilities;
-      const maxPixels = caps && caps.maxSafeCanvasPixels ? caps.maxSafeCanvasPixels : 12 * 1024 * 1024;
-      if (isFull && filter === "original" && brightness === 0 && contrast === 0 && sharpness === 0) {
+      const maxPixels = caps && caps.maxSafeCanvasPixels ? caps.maxSafeCanvasPixels : 14 * 1024 * 1024;
+      if (isFull && filter === "original" && brightness === 0 && contrast === 0 && sharpness === 0 && !autoRotate) {
         let outW = natW;
         let outH = natH;
         const longEdge = Math.max(outW, outH);
@@ -670,12 +758,14 @@ const cvUtils = {
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = "high";
         octx.drawImage(imageElement, 0, 0, outCanvas.width, outCanvas.height);
+        outCanvas._autoRotationSteps = 0;
         return outCanvas;
       }
+      // Keep full-resolution source (capped only by device safe pixel limit)
       let srcW = natW;
       let srcH = natH;
       const srcLong = Math.max(srcW, srcH);
-      const srcLimit = Math.min(4096, Math.max(maxDim, 2400));
+      const srcLimit = Math.min(4096, Math.max(maxDim, 3200));
       if (srcLong > srcLimit) {
         const sr = srcLimit / srcLong;
         srcW = Math.round(srcW * sr);
@@ -704,8 +794,11 @@ const cvUtils = {
         filter,
         brightness,
         contrast,
-        sharpness
-      }, [srcBuf]);
+        sharpness,
+        scanMode,
+        trimEdge,
+        autoRotate
+      }, [srcBuf], 30000);
       if (res && res.rgba && res.width && res.height) {
         const outCanvas = document.createElement("canvas");
         outCanvas.width = res.width;
@@ -713,6 +806,7 @@ const cvUtils = {
         const octx = outCanvas.getContext("2d");
         const outData = new ImageData(new Uint8ClampedArray(res.rgba), res.width, res.height);
         octx.putImageData(outData, 0, 0);
+        outCanvas._autoRotationSteps = res.autoRotationSteps || 0;
         return outCanvas;
       }
     } catch (e) {
@@ -730,7 +824,9 @@ const cvUtils = {
       ctx.drawImage(imageElement, 0, 0, c.width, c.height);
       return c;
     })() : cvUtils.warpPerspectiveFromCorners(imageElement, corners, maxDim);
-    return cvUtils.enhanceScanCanvas(warped, filter, { brightness, contrast, sharpness }, maxDim);
+    const outFb = cvUtils.enhanceScanCanvas(warped, filter, { brightness, contrast, sharpness }, maxDim);
+    outFb._autoRotationSteps = 0;
+    return outFb;
   },
   orderPoints: (pts) => {
     const arr = pts.map((p) => ({ x: p.x, y: p.y }));
@@ -1196,12 +1292,13 @@ const cvUtils = {
     const bgData = needsBg ? cvUtils._buildIlluminationMap(canvas, w, h) : null;
     const contrastFactor = 259 * (contr * 2.1 + 255) / (255 * (259 - contr * 2.1));
     const brightOffset = bright * 1.5;
+    const isColorMode = filterMode === "color";
     const isVivid = filterMode === "vivid" || filterMode === "autopro" || filterMode === "whiteboard";
-    const isMagic = filterMode === "magic" || isVivid;
-    const whiteCut = isVivid ? 0.84 : 0.87;
-    const whiteSoft = isVivid ? 0.70 : 0.74;
-    const inkGamma = isVivid ? 1.38 : 1.28;
-    const satBoost = isVivid ? 1.60 : 1.38;
+    const isMagic = filterMode === "magic" || isColorMode || isVivid;
+    const whiteCut = isColorMode ? 0.94 : isVivid ? 0.86 : 0.90;
+    const whiteSoft = isColorMode ? 0.80 : isVivid ? 0.72 : 0.76;
+    const inkGamma = isColorMode ? 1.08 : isVivid ? 1.32 : 1.20;
+    const satBoost = isColorMode ? 1.18 : isVivid ? 1.48 : 1.30;
 
     for (let i = 0; i < data.length; i += 4) {
       let r = data[i];
@@ -2206,14 +2303,28 @@ function initPdfScanner() {
   const studioWorkspace = document.getElementById("scanStudioWorkspace");
   const bottomDock = document.getElementById("scanBottomDock");
   const docTitleInput = document.getElementById("scanDocTitleInput");
+  const renameFocusBtn = document.getElementById("scanRenameFocusBtn");
+  const headerCropBtn = document.getElementById("scanHeaderCropBtn");
   const pageCounterEl = document.getElementById("scanPageCounter");
   const activeFilterBadge = document.getElementById("scanActiveFilterBadge");
   const cropAutoFullToggle = document.getElementById("scanCropAutoFullToggle");
   const autoStraightenBtn = document.getElementById("scanAutoStraightenBtn");
+  const undoDeleteBar = document.getElementById("scanUndoDeleteBar");
+  const undoDeleteText = document.getElementById("scanUndoDeleteText");
+  const undoDeleteBtn = document.getElementById("scanUndoDeleteBtn");
+  const compareContainer = document.getElementById("scanCompareContainer");
+  const compareOriginalLayer = document.getElementById("scanCompareOriginalLayer");
+  const originalPreviewImg = document.getElementById("scanOriginalPreviewImg");
+  const compareDivider = document.getElementById("scanCompareDivider");
+  const compareBeforeLabel = document.getElementById("scanCompareBeforeLabel");
+  const compareAfterLabel = document.getElementById("scanCompareAfterLabel");
   const liveCamBtn = document.getElementById("scanLiveCamBtn");
   const liveCamModal = document.getElementById("scanLiveCamModal");
+  const liveViewport = document.getElementById("scanLiveViewport");
   const liveCamVideo = document.getElementById("scanLiveCamVideo");
   const liveEdgeCanvas = document.getElementById("scanLiveEdgeCanvas");
+  const liveFocusRing = document.getElementById("scanLiveFocusRing");
+  const cvProgressPill = document.getElementById("scanCvProgressPill");
   const shutterFlashEl = document.getElementById("scanShutterFlash");
   const liveFallbackOverlay = document.getElementById("scanLiveCamFallbackOverlay");
   const liveFallbackTitle = document.getElementById("scanLiveFallbackTitle");
@@ -2221,10 +2332,17 @@ function initPdfScanner() {
   const liveRetryCamBtn = document.getElementById("scanLiveRetryCamBtn");
   const liveSystemCamCardBtn = document.getElementById("scanLiveSystemCamCardBtn");
   const liveGalleryCardBtn = document.getElementById("scanLiveGalleryCardBtn");
+  const liveHintPill = document.getElementById("scanLiveHintPill");
   const liveModeTitle = document.getElementById("scanLiveModeTitle");
   const liveEdgeHint = document.getElementById("scanLiveEdgeHint");
+  const liveAutoToggleBtn = document.getElementById("scanLiveAutoToggleBtn");
+  const liveAutoLabel = document.getElementById("scanLiveAutoLabel");
   const liveOptionsBtn = document.getElementById("scanLiveOptionsBtn");
   const liveCamCaptureBtn = document.getElementById("scanLiveCamCaptureBtn");
+  const shutterProgressCircle = document.getElementById("scanShutterProgressCircle");
+  const liveThumbStackBtn = document.getElementById("scanLiveThumbStackBtn");
+  const liveThumbStackImg = document.getElementById("scanLiveThumbStackImg");
+  const liveThumbBadge = document.getElementById("scanLiveThumbBadge");
   const liveCamCloseBtn = document.getElementById("scanLiveCamCloseBtn");
   const liveCamFallbackBtn = document.getElementById("scanLiveCamFallbackBtn");
   const liveGalleryBtn = document.getElementById("scanLiveGalleryBtn");
@@ -2245,6 +2363,9 @@ function initPdfScanner() {
   const settingsPanel = document.getElementById("scanSettingsPanel");
   const setPageSize = document.getElementById("scanSetPageSize");
   const setQuality = document.getElementById("scanSetQuality");
+  const setExportFormat = document.getElementById("scanSetExportFormat");
+  const setSearchablePdf = document.getElementById("scanSetSearchablePdf");
+  const openDebugLabBtn = document.getElementById("scanOpenDebugLabBtn");
   const setAutoMagic = document.getElementById("scanSetAutoMagic");
   const mainPreviewImg = document.getElementById("scanMainPreviewImg");
   const quadCropCanvas = document.getElementById("scanQuadCropCanvas");
@@ -2252,8 +2373,11 @@ function initPdfScanner() {
   const prevPageBtn = document.getElementById("scanPrevPageBtn");
   const nextPageBtn = document.getElementById("scanNextPageBtn");
   const cropControlsBar = document.getElementById("scanCropControlsBar");
+  const cropHintText = document.getElementById("scanCropHintText");
   const quadAutoBtn = document.getElementById("scanQuadAutoBtn");
   const quadFullBtn = document.getElementById("scanQuadFullBtn");
+  const quadResetBtn = document.getElementById("scanQuadResetBtn");
+  const quadApplyAllBtn = document.getElementById("scanQuadApplyAllBtn");
   const quadCancelBtn = document.getElementById("scanQuadCancelBtn");
   const quadApplyBtn = document.getElementById("scanQuadApplyBtn");
   const cleanupControlsBar = document.getElementById("scanCleanupControlsBar");
@@ -2264,6 +2388,9 @@ function initPdfScanner() {
   const applyFilterAllBtn = document.getElementById("scanApplyFilterAllBtn");
   const filterChips = document.querySelectorAll(".scan-filter-chip");
   const adjustDrawer = document.getElementById("scanAdjustDrawer");
+  const adjustBackdrop = document.getElementById("scanAdjustBackdrop");
+  const adjustCloseBtn = document.getElementById("scanAdjustCloseBtn");
+  const adjustDoneBtn = document.getElementById("scanAdjustDoneBtn");
   const adjustResetBtn = document.getElementById("scanAdjustResetBtn");
   const adjustApplyAllBtn = document.getElementById("scanAdjustApplyAllBtn");
   const brightSlider = document.getElementById("scanBrightSlider");
@@ -2285,25 +2412,37 @@ function initPdfScanner() {
   const toolDeletePage = document.getElementById("scanToolDeletePage");
   const addCameraBtn = document.getElementById("scanAddCameraBtn");
   const addGalleryBtn = document.getElementById("scanAddGalleryBtn");
+  const sharePdfBtn = document.getElementById("scanSharePdfBtn");
+  const saveToVaultBtn = document.getElementById("scanSaveToVaultBtn");
   const savePdfBtn = document.getElementById("pdfScannerActionBtn");
   if (!cameraInput || !studioWorkspace) return;
   if (docTitleInput) {
     const todayStr = (/* @__PURE__ */ new Date()).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
     docTitleInput.value = "ONEORA Scan " + todayStr;
   }
+  if (renameFocusBtn && docTitleInput) {
+    renameFocusBtn.addEventListener("click", () => {
+      if (typeof window.haptic === "function") window.haptic("light");
+      docTitleInput.focus();
+      try { docTitleInput.select(); } catch (e) {}
+    });
+  }
   function saveScanPrefs() {
     try {
       localStorage.setItem("oneora_scan_prefs_v1", JSON.stringify({
         pageSize: scanSettings.pageSize,
         qualityMode: scanSettings.qualityMode,
+        exportFormat: scanSettings.exportFormat,
+        searchablePdf: Boolean(scanSettings.searchablePdf),
         autoMagic: scanSettings.autoMagic,
         autoCrop: scanSettings.autoCrop,
+        autoCapture: scanSettings.autoCapture !== false,
         scanMode: scanSettings.scanMode
       }));
     } catch (e) {}
   }
   function syncSheetFilterUI() {
-    const active = scanSettings.autoMagic || "original";
+    const active = scanSettings.autoMagic || "magic";
     sheetFilterBtns.forEach((btn) => {
       const match = btn.getAttribute("data-sheet-filter") === active;
       btn.classList.toggle("is-active", match);
@@ -2316,14 +2455,25 @@ function initPdfScanner() {
     syncSheetFilterUI();
     if (setPageSize) setPageSize.value = scanSettings.pageSize;
     if (setQuality) setQuality.value = scanSettings.qualityMode;
+    if (setExportFormat) setExportFormat.value = scanSettings.exportFormat || "jpeg";
+    if (setSearchablePdf) setSearchablePdf.checked = Boolean(scanSettings.searchablePdf);
     if (setAutoCrop) setAutoCrop.checked = scanSettings.autoCrop !== false;
-    optionsSheet.classList.remove("hidden");
-    optionsSheet.classList.add("flex");
+    if (window.OneoraSheets && typeof window.OneoraSheets.open === "function") {
+      window.OneoraSheets.open(optionsSheet);
+    } else {
+      optionsSheet.classList.remove("hidden");
+      optionsSheet.classList.add("flex");
+      if (typeof window.haptic === "function") window.haptic("medium");
+    }
   }
   function closeScanOptionsSheet() {
     if (!optionsSheet) return;
-    optionsSheet.classList.add("hidden");
-    optionsSheet.classList.remove("flex");
+    if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
+      window.OneoraSheets.close(optionsSheet);
+    } else {
+      optionsSheet.classList.add("hidden");
+      optionsSheet.classList.remove("flex");
+    }
   }
   if (settingsBtn) {
     settingsBtn.addEventListener("click", openScanOptionsSheet);
@@ -2336,10 +2486,11 @@ function initPdfScanner() {
   if (optionsDoneBtn) optionsDoneBtn.addEventListener("click", closeScanOptionsSheet);
   sheetFilterBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      const val = btn.getAttribute("data-sheet-filter") || "original";
+      const val = btn.getAttribute("data-sheet-filter") || "magic";
       scanSettings.autoMagic = val;
       syncSheetFilterUI();
       saveScanPrefs();
+      if (typeof window.haptic === "function") window.haptic("select");
     });
   });
   if (setPageSize) {
@@ -2358,10 +2509,24 @@ function initPdfScanner() {
       saveScanPrefs();
     });
   }
+  if (setExportFormat) {
+    setExportFormat.value = scanSettings.exportFormat || "jpeg";
+    setExportFormat.addEventListener("change", (e) => {
+      scanSettings.exportFormat = e.target.value === "png" ? "png" : "jpeg";
+      saveScanPrefs();
+    });
+  }
+  if (setSearchablePdf) {
+    setSearchablePdf.checked = Boolean(scanSettings.searchablePdf);
+    setSearchablePdf.addEventListener("change", (e) => {
+      scanSettings.searchablePdf = Boolean(e.target.checked);
+      saveScanPrefs();
+    });
+  }
   if (setAutoMagic) {
-    setAutoMagic.value = scanSettings.autoMagic || "original";
+    setAutoMagic.value = scanSettings.autoMagic || "magic";
     setAutoMagic.addEventListener("change", (e) => {
-      scanSettings.autoMagic = e.target.value || "original";
+      scanSettings.autoMagic = e.target.value || "magic";
       syncSheetFilterUI();
       saveScanPrefs();
     });
@@ -2376,30 +2541,116 @@ function initPdfScanner() {
   syncSheetFilterUI();
   const filterLabels = {
     original: "Original",
-    magic: "Magic Colour",
-    vivid: "Magic Colour",
+    magic: "Bright Document",
+    color: "Colour",
+    vivid: "Bright Document",
     gray: "Grayscale",
     bw: "B&W",
-    autopro: "Magic Colour",
-    whiteboard: "Magic Colour"
+    autopro: "Bright Document",
+    whiteboard: "Bright Document"
   };
   let pages = [];
   let activeIndex = -1;
   let stageMode = "preview";
   let retakeTargetIndex = null;
   let cropDraftCorners = null;
-  let draggingCornerIdx = -1;
+  let cropInitialCorners = null;
+  let draggingCornerIdx = -1; // 0..3 corners, 4..7 edge midpoints
+  let dragEdgeStart = null;
   let isDrawingCleanup = false;
   let currentCleanupStroke = null;
   let liveStream = null;
   let liveTorchOn = false;
   let liveEdgeRaf = 0;
   let liveLastDetectAt = 0;
+  let liveDetectInFlight = false;
   let liveDetectedQuad = null;
   let liveSmoothQuad = null;
+  let liveCornerHistory = [];
+  let liveStableSince = 0;
+  let liveLocked = false;
+  let liveExposureLocked = false;
+  let liveLastPartial = false;
+  let livePartialHint = "";
+  let liveFocusTimer = null;
+  let lastBlurRejectAt = 0;
   let liveScratchCanvas = null;
   let liveOriginSection = "homeDashboard";
   let liveCaptureBusy = false;
+  let cvWarmupTriggered = false;
+  let liveAutoHoldSince = 0;
+  let lastAutoCaptureAt = 0;
+  let prevLivePageCount = 0;
+  let compareSplitPct = 14;
+  let compareCrossedMid = false;
+  let isDraggingCompare = false;
+  let lastDeletedScanPage = null;
+  let undoDeleteTimer = null;
+  let cachedExportResult = null;
+  const SHUTTER_RING_CIRC = 2 * Math.PI * 40;
+  if (shutterProgressCircle) {
+    shutterProgressCircle.style.strokeDasharray = SHUTTER_RING_CIRC.toFixed(2);
+    shutterProgressCircle.style.strokeDashoffset = SHUTTER_RING_CIRC.toFixed(2);
+  }
+  function setShutterProgress(ratio, isLockedState) {
+    const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+    if (shutterProgressCircle) {
+      shutterProgressCircle.style.strokeDashoffset = (SHUTTER_RING_CIRC * (1 - clamped)).toFixed(2);
+    }
+    if (liveCamCaptureBtn) {
+      liveCamCaptureBtn.classList.toggle("is-ring-active", clamped > 0.02);
+      liveCamCaptureBtn.classList.toggle("is-ring-locked", Boolean(isLockedState));
+    }
+  }
+  function syncAutoCaptureUI() {
+    const on = scanSettings.autoCapture !== false;
+    if (liveAutoToggleBtn) {
+      liveAutoToggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      liveAutoToggleBtn.classList.toggle("is-auto-on", on);
+    }
+    if (liveAutoLabel) {
+      liveAutoLabel.textContent = on ? "Auto" : "Manual";
+    }
+  }
+  syncAutoCaptureUI();
+  if (liveAutoToggleBtn) {
+    liveAutoToggleBtn.addEventListener("click", () => {
+      scanSettings.autoCapture = !(scanSettings.autoCapture !== false);
+      liveAutoHoldSince = 0;
+      if (!scanSettings.autoCapture) setShutterProgress(0, false);
+      syncAutoCaptureUI();
+      saveScanPrefs();
+      if (typeof window.haptic === "function") window.haptic("select");
+    });
+  }
+  let cvProgressUnsub = null;
+  function ensureScannerOpenCV() {
+    if (cvWarmupTriggered) return;
+    cvWarmupTriggered = true;
+    if (cvProgressUnsub) {
+      try { cvProgressUnsub(); } catch (e) {}
+    }
+    cvProgressUnsub = scanWorkerBridge.onEvent("cvProgress", function(info) {
+      if (!cvProgressPill) return;
+      const pct = info && typeof info.pct === "number" ? info.pct : 0;
+      if (pct >= 100) {
+        cvProgressPill.textContent = "Scanner engine ready";
+        setTimeout(function() {
+          if (cvProgressPill) cvProgressPill.classList.add("hidden");
+        }, 700);
+      } else if (pct > 0) {
+        cvProgressPill.textContent = info.phase === "compiling"
+          ? "Preparing vision engine…"
+          : ("Loading vision engine " + pct + "%…");
+        cvProgressPill.classList.remove("hidden");
+      }
+    });
+    scanWorkerBridge.initOpenCV().then(function() {
+      if (cvProgressPill) {
+        setTimeout(function() { cvProgressPill.classList.add("hidden"); }, 800);
+      }
+    });
+  }
   function isCornersFullPage(corners) {
     if (!corners || corners.length !== 4) return true;
     const eps = 0.015;
@@ -2451,7 +2702,8 @@ function initPdfScanner() {
     const natW = img.naturalWidth || img.width || 0;
     const natH = img.naturalHeight || img.height || 0;
     const caps = window.OneoraCapabilities;
-    const maxEdge = (caps && caps.isLowRam) ? 2400 : 3200;
+    // Preserve full-resolution still up to safe device memory cap
+    const maxEdge = (caps && caps.isLowRam) ? 2800 : 4096;
     if (natW <= maxEdge && natH <= maxEdge) {
       return Promise.resolve(img);
     }
@@ -2469,7 +2721,7 @@ function initPdfScanner() {
       const safeImg = new Image();
       safeImg.onload = () => resolve(safeImg);
       safeImg.onerror = () => resolve(img);
-      safeImg.src = c.toDataURL("image/jpeg", 0.94);
+      safeImg.src = c.toDataURL("image/jpeg", 0.95);
     });
   }
   function rotateCanvas90(srcCanvas, times = 1) {
@@ -2517,15 +2769,29 @@ function initPdfScanner() {
   }
   async function renderPageCanvasAsync(page, maxDim = 2400) {
     const isFull = isCornersFullPage(page.corners);
+    const runAutoRotate = Boolean(page.pendingAutoRotate);
     const enhanced = await cvUtils.warpAndEnhanceAsync(page.originalImg, page.corners, {
       maxDim,
       filter: page.filter,
       brightness: page.brightness,
       contrast: page.contrast,
       sharpness: page.sharpness,
-      isFullPage: isFull
+      isFullPage: isFull,
+      scanMode: page.scanMode || scanSettings.scanMode || "document",
+      trimEdge: !isFull,
+      autoRotate: runAutoRotate
     });
-    const rotated = rotateCanvas90(enhanced, page.rotationSteps);
+    let rotated = enhanced;
+    if (runAutoRotate) {
+      const autoSteps = enhanced && typeof enhanced._autoRotationSteps === "number" ? enhanced._autoRotationSteps : 0;
+      page.pendingAutoRotate = false;
+      if (autoSteps !== 0) {
+        page.rotationSteps = (page.rotationSteps + autoSteps) % 4;
+      }
+      // Worker already rotated the pixels by autoSteps; only apply any prior manual rotation if present
+    } else {
+      rotated = rotateCanvas90(enhanced, page.rotationSteps);
+    }
     applyCleanupStrokesToCanvas(rotated, page.cleanupStrokes);
     return rotated;
   }
@@ -2560,9 +2826,148 @@ function initPdfScanner() {
     applyCleanupStrokesToCanvas(rotated, page.cleanupStrokes);
     return rotated;
   }
+  function buildFilterThumbnailsForPage(page) {
+    if (!page || !page.warpedCanvas) return;
+    const key = String(page.rotationSteps || 0) + "_" + page.warpedCanvas.width + "x" + page.warpedCanvas.height;
+    if (page._filterThumbsKey === key && page._filterThumbs) return;
+    const rotatedBase = rotateCanvas90(page.warpedCanvas, page.rotationSteps || 0);
+    const tiny = document.createElement("canvas");
+    const r = Math.min(1, 96 / Math.max(rotatedBase.width, rotatedBase.height));
+    tiny.width = Math.max(36, Math.round(rotatedBase.width * r));
+    tiny.height = Math.max(36, Math.round(rotatedBase.height * r));
+    const tctx = tiny.getContext("2d");
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = "medium";
+    tctx.drawImage(rotatedBase, 0, 0, tiny.width, tiny.height);
+    const modes = ["magic", "color", "gray", "bw", "original"];
+    const thumbs = {};
+    for (let i = 0; i < modes.length; i++) {
+      const m = modes[i];
+      try {
+        const c = m === "original" ? tiny : cvUtils.enhanceScanCanvas(tiny, m, { brightness: 0, contrast: 0, sharpness: 0 }, 96);
+        thumbs[m] = c.toDataURL("image/jpeg", 0.78);
+      } catch (e) {
+        thumbs[m] = tiny.toDataURL("image/jpeg", 0.75);
+      }
+    }
+    page._filterThumbs = thumbs;
+    page._filterThumbsKey = key;
+  }
+  function renderFilterThumbnailsUI(page) {
+    if (!page || !page._filterThumbs) return;
+    const imgs = document.querySelectorAll(".scan-filter-thumb-img[data-filter-thumb]");
+    imgs.forEach((imgEl) => {
+      const m = imgEl.getAttribute("data-filter-thumb");
+      if (m && page._filterThumbs[m]) {
+        if (imgEl.getAttribute("src") !== page._filterThumbs[m]) {
+          imgEl.src = page._filterThumbs[m];
+        }
+      }
+    });
+  }
+  function applyCompareSplitUI(pct) {
+    const clamped = Math.max(0, Math.min(100, Number(pct)));
+    compareSplitPct = clamped;
+    if (compareOriginalLayer) {
+      compareOriginalLayer.style.clipPath = "inset(0 " + (100 - clamped).toFixed(2) + "% 0 0)";
+      compareOriginalLayer.style.webkitClipPath = "inset(0 " + (100 - clamped).toFixed(2) + "% 0 0)";
+    }
+    if (compareDivider) {
+      compareDivider.style.left = clamped.toFixed(2) + "%";
+      compareDivider.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    }
+    if (compareBeforeLabel) {
+      compareBeforeLabel.style.opacity = clamped < 10 ? "0" : "1";
+    }
+    if (compareAfterLabel) {
+      compareAfterLabel.style.opacity = clamped > 90 ? "0" : "1";
+    }
+  }
+  function syncCompareOverlayForPage(page) {
+    const showCompare = Boolean(
+      stageMode === "preview" &&
+      page &&
+      page.filter !== "original" &&
+      page.croppedOriginalDataUrl &&
+      compareOriginalLayer &&
+      compareDivider
+    );
+    if (compareOriginalLayer) compareOriginalLayer.classList.toggle("hidden", !showCompare);
+    if (compareDivider) compareDivider.classList.toggle("hidden", !showCompare);
+    if (compareBeforeLabel) compareBeforeLabel.classList.toggle("hidden", !showCompare);
+    if (compareAfterLabel) compareAfterLabel.classList.toggle("hidden", !showCompare);
+    if (showCompare) {
+      if (originalPreviewImg && originalPreviewImg.getAttribute("src") !== page.croppedOriginalDataUrl) {
+        originalPreviewImg.src = page.croppedOriginalDataUrl;
+      }
+      if (compareAfterLabel) {
+        const shortLabels = { magic: "Bright", color: "Colour", gray: "Gray", bw: "B&W" };
+        compareAfterLabel.textContent = shortLabels[page.filter] || "Bright";
+      }
+      applyCompareSplitUI(compareSplitPct);
+    }
+  }
+  if (compareContainer && compareDivider) {
+    const updateCompareFromClientX = (clientX) => {
+      const rect = compareContainer.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      const crossed = (compareSplitPct < 50 && pct >= 50) || (compareSplitPct >= 50 && pct < 50);
+      if (crossed && !compareCrossedMid) {
+        compareCrossedMid = true;
+        if (typeof window.haptic === "function") window.haptic("select");
+      } else if (Math.abs(pct - 50) > 6) {
+        compareCrossedMid = false;
+      }
+      applyCompareSplitUI(pct);
+    };
+    compareContainer.addEventListener("pointerdown", (e) => {
+      if (stageMode !== "preview" || compareDivider.classList.contains("hidden")) return;
+      isDraggingCompare = true;
+      compareContainer.classList.add("is-dragging");
+      try { compareContainer.setPointerCapture(e.pointerId); } catch (err) {}
+      updateCompareFromClientX(e.clientX);
+      if (typeof window.haptic === "function") window.haptic("light");
+    });
+    compareContainer.addEventListener("pointermove", (e) => {
+      if (!isDraggingCompare) return;
+      updateCompareFromClientX(e.clientX);
+    });
+    const endCompareDrag = () => {
+      if (!isDraggingCompare) return;
+      isDraggingCompare = false;
+      compareContainer.classList.remove("is-dragging");
+    };
+    compareContainer.addEventListener("pointerup", endCompareDrag);
+    compareContainer.addEventListener("pointercancel", endCompareDrag);
+    compareDivider.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        applyCompareSplitUI(compareSplitPct - 5);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        applyCompareSplitUI(compareSplitPct + 5);
+      }
+    });
+  }
   async function refreshPagePreview(page) {
-    const previewCanvas = await renderPageCanvasAsync(page, 1400);
+    cachedExportResult = null;
+    const previewCanvas = await renderPageCanvasAsync(page, 1600);
     page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.92);
+    if (page.warpedCanvas) {
+      const origRotated = rotateCanvas90(page.warpedCanvas, page.rotationSteps || 0);
+      const origSmall = document.createElement("canvas");
+      const oRatio = Math.min(1, 1400 / Math.max(origRotated.width, origRotated.height));
+      origSmall.width = Math.max(64, Math.round(origRotated.width * oRatio));
+      origSmall.height = Math.max(64, Math.round(origRotated.height * oRatio));
+      const oCtx = origSmall.getContext("2d");
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = "high";
+      oCtx.drawImage(origRotated, 0, 0, origSmall.width, origSmall.height);
+      applyCleanupStrokesToCanvas(origSmall, page.cleanupStrokes);
+      page.croppedOriginalDataUrl = origSmall.toDataURL("image/jpeg", 0.88);
+      buildFilterThumbnailsForPage(page);
+    }
     const thumbCanvas = document.createElement("canvas");
     const ratio = Math.min(1, 180 / Math.max(previewCanvas.width, previewCanvas.height));
     thumbCanvas.width = Math.max(40, Math.round(previewCanvas.width * ratio));
@@ -2572,24 +2977,37 @@ function initPdfScanner() {
     page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.82);
   }
   function closeDrawers() {
-    if (filtersDrawer) filtersDrawer.classList.add("hidden");
-    if (adjustDrawer) adjustDrawer.classList.add("hidden");
+    if (adjustDrawer && !adjustDrawer.classList.contains("hidden")) {
+      if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
+        window.OneoraSheets.close(adjustDrawer);
+      } else {
+        adjustDrawer.classList.add("hidden");
+        adjustDrawer.classList.remove("flex");
+      }
+    }
   }
   function setStageMode(nextMode) {
     stageMode = nextMode;
     const isCrop = nextMode === "crop";
     const isCleanup = nextMode === "cleanup";
+    if (compareContainer) compareContainer.classList.toggle("hidden", isCrop || isCleanup);
     mainPreviewImg.classList.toggle("hidden", isCrop || isCleanup);
     quadCropCanvas.classList.toggle("hidden", !isCrop);
     cleanupCanvas.classList.toggle("hidden", !isCleanup);
     cropControlsBar.classList.toggle("hidden", !isCrop);
     cleanupControlsBar.classList.toggle("hidden", !isCleanup);
+    if (filtersDrawer) filtersDrawer.classList.toggle("hidden", isCrop || isCleanup || pages.length === 0);
+    if (headerCropBtn) headerCropBtn.classList.toggle("hidden", isCrop || isCleanup || pages.length === 0);
+    if (quadApplyAllBtn) {
+      quadApplyAllBtn.classList.toggle("hidden", pages.length <= 1);
+    }
     if (isCrop || isCleanup) {
       closeDrawers();
       prevPageBtn.classList.add("hidden");
       nextPageBtn.classList.add("hidden");
     } else {
       syncNavArrows();
+      if (pages[activeIndex]) syncCompareOverlayForPage(pages[activeIndex]);
     }
   }
   function syncNavArrows() {
@@ -2600,11 +3018,8 @@ function initPdfScanner() {
   function syncFilterChipsUI(filterKey) {
     filterChips.forEach((chip) => {
       const isMatch = chip.getAttribute("data-filter") === filterKey;
-      if (isMatch) {
-        chip.className = "scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px] shadow";
-      } else {
-        chip.className = "scan-filter-chip px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap min-h-[44px]";
-      }
+      chip.classList.toggle("is-active", isMatch);
+      chip.setAttribute("aria-pressed", isMatch ? "true" : "false");
     });
   }
   function syncAdjustSlidersUI(page) {
@@ -2616,6 +3031,23 @@ function initPdfScanner() {
     sharpSlider.value = String(page.sharpness);
     sharpVal.textContent = String(page.sharpness);
   }
+  let dragFromIdx = -1;
+  function reorderScanPages(fromIdx, toIdx) {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= pages.length || toIdx >= pages.length) return;
+    const moved = pages.splice(fromIdx, 1)[0];
+    pages.splice(toIdx, 0, moved);
+    if (activeIndex === fromIdx) {
+      activeIndex = toIdx;
+    } else if (fromIdx < activeIndex && toIdx >= activeIndex) {
+      activeIndex -= 1;
+    } else if (fromIdx > activeIndex && toIdx <= activeIndex) {
+      activeIndex += 1;
+    }
+    cachedExportResult = null;
+    if (typeof window.haptic === "function") window.haptic("select");
+    renderStudioUI();
+    renderLiveMultiPageStrip();
+  }
   function renderStudioUI() {
     if (pages.length === 0) {
       activeIndex = -1;
@@ -2624,6 +3056,7 @@ function initPdfScanner() {
       emptyState.classList.remove("hidden");
       studioWorkspace.classList.add("hidden");
       bottomDock.classList.add("hidden");
+      if (headerCropBtn) headerCropBtn.classList.add("hidden");
       pageCounterEl.textContent = "No pages yet";
       filmstripList.innerHTML = "";
       return;
@@ -2633,14 +3066,19 @@ function initPdfScanner() {
     emptyState.classList.add("hidden");
     studioWorkspace.classList.remove("hidden");
     bottomDock.classList.remove("hidden");
+    if (headerCropBtn) headerCropBtn.classList.toggle("hidden", stageMode !== "preview");
+    if (filtersDrawer && stageMode === "preview") filtersDrawer.classList.remove("hidden");
     const activePage = pages[activeIndex];
-    pageCounterEl.textContent = `Page ${activeIndex + 1} of ${pages.length}`;
-    activeFilterBadge.textContent = filterLabels[activePage.filter] || "Original Colours";
+    const isFull = isCornersFullPage(activePage.corners);
+    const cropStatusLabel = isFull ? "Full page" : (activePage.manualCropped ? "Cropped" : "Auto-cropped");
+    pageCounterEl.textContent = `Page ${activeIndex + 1} of ${pages.length} - ${cropStatusLabel}`;
+    activeFilterBadge.textContent = filterLabels[activePage.filter] || "Bright Document";
     if (cropAutoFullToggle) {
-      const isFull = isCornersFullPage(activePage.corners);
       cropAutoFullToggle.textContent = isFull ? "Crop: Full Page" : "Crop: Auto";
     }
     mainPreviewImg.src = activePage.previewDataUrl;
+    syncCompareOverlayForPage(activePage);
+    renderFilterThumbnailsUI(activePage);
     syncFilterChipsUI(activePage.filter);
     syncAdjustSlidersUI(activePage);
     syncNavArrows();
@@ -2648,18 +3086,97 @@ function initPdfScanner() {
     pages.forEach((p, idx) => {
       const li = document.createElement("li");
       const isSelected = idx === activeIndex;
-      li.className = `relative shrink-0 w-14 h-20 rounded-xl overflow-hidden cursor-pointer border-2 transition-all ${isSelected ? "border-cyan-400 ring-2 ring-cyan-400/40 scale-105" : "border-slate-700 opacity-75 hover:opacity-100"}`;
+      li.draggable = true;
+      li.setAttribute("data-page-idx", String(idx));
+      li.className = `oneora-scan-thumb-item relative shrink-0 w-14 h-20 rounded-xl overflow-hidden cursor-grab active:cursor-grabbing border-2 bg-white shadow-xs transition-all ${isSelected ? "border-[#5B3FD0] ring-2 ring-[#5B3FD0]/35 scale-105" : "border-[#2B2236]/15 dark:border-white/15 opacity-80 hover:opacity-100"}`;
       li.innerHTML = `
-        <img src="${p.thumbDataUrl}" alt="Page ${idx + 1}" class="w-full h-full object-cover bg-white" />
-        <span class="absolute bottom-0.5 right-0.5 bg-slate-950/85 text-white text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums">${idx + 1}</span>
+        <img src="${p.thumbDataUrl}" alt="Page ${idx + 1}" class="w-full h-full object-cover bg-white pointer-events-none select-none" draggable="false" />
+        <span class="absolute bottom-0.5 right-0.5 bg-[#2B2236]/85 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums pointer-events-none">${idx + 1}</span>
       `;
       li.addEventListener("click", () => {
         if (stageMode !== "preview") setStageMode("preview");
         activeIndex = idx;
+        if (typeof window.haptic === "function") window.haptic("light");
         renderStudioUI();
       });
+      // Desktop HTML5 drag-to-reorder
+      li.addEventListener("dragstart", (e) => {
+        dragFromIdx = idx;
+        li.classList.add("opacity-45", "scale-95");
+        try {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(idx));
+        } catch (err) {}
+      });
+      li.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        li.classList.add("ring-2", "ring-[#5B3FD0]");
+      });
+      li.addEventListener("dragleave", () => {
+        if (!isSelected) li.classList.remove("ring-2", "ring-[#5B3FD0]");
+      });
+      li.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const from = dragFromIdx;
+        dragFromIdx = -1;
+        if (from !== -1 && from !== idx) {
+          reorderScanPages(from, idx);
+        }
+      });
+      li.addEventListener("dragend", () => {
+        dragFromIdx = -1;
+        li.classList.remove("opacity-45", "scale-95");
+      });
+      // Touch long-press drag-to-reorder for mobile & Android WebView
+      let touchHoldTimer = null;
+      let touchDragging = false;
+      li.addEventListener("touchstart", () => {
+        touchDragging = false;
+        clearTimeout(touchHoldTimer);
+        touchHoldTimer = setTimeout(() => {
+          touchDragging = true;
+          dragFromIdx = idx;
+          li.classList.add("scale-110", "ring-2", "ring-[#5B3FD0]");
+          if (typeof window.haptic === "function") window.haptic("medium");
+        }, 230);
+      }, { passive: true });
+      li.addEventListener("touchmove", (e) => {
+        if (!touchDragging) {
+          clearTimeout(touchHoldTimer);
+          return;
+        }
+        e.preventDefault();
+        const t = e.touches && e.touches[0];
+        if (!t) return;
+        const targetEl = document.elementFromPoint(t.clientX, t.clientY);
+        const targetLi = targetEl && targetEl.closest ? targetEl.closest("li[data-page-idx]") : null;
+        if (targetLi) {
+          const overIdx = parseInt(targetLi.getAttribute("data-page-idx"), 10);
+          if (!isNaN(overIdx) && dragFromIdx !== -1 && overIdx !== dragFromIdx) {
+            const from = dragFromIdx;
+            dragFromIdx = overIdx;
+            reorderScanPages(from, overIdx);
+          }
+        }
+      }, { passive: false });
+      const endTouchReorder = () => {
+        clearTimeout(touchHoldTimer);
+        touchDragging = false;
+        dragFromIdx = -1;
+        li.classList.remove("scale-110");
+      };
+      li.addEventListener("touchend", endTouchReorder);
+      li.addEventListener("touchcancel", endTouchReorder);
       filmstripList.appendChild(li);
     });
+  }
+  function getEdgeMidpoints(corners) {
+    return [
+      { x: (corners[0].x + corners[1].x) * 0.5, y: (corners[0].y + corners[1].y) * 0.5 },
+      { x: (corners[1].x + corners[2].x) * 0.5, y: (corners[1].y + corners[2].y) * 0.5 },
+      { x: (corners[2].x + corners[3].x) * 0.5, y: (corners[2].y + corners[3].y) * 0.5 },
+      { x: (corners[3].x + corners[0].x) * 0.5, y: (corners[3].y + corners[0].y) * 0.5 }
+    ];
   }
   function drawQuadCropOverlay() {
     const page = pages[activeIndex];
@@ -2678,6 +3195,10 @@ function initPdfScanner() {
     ctx.clearRect(0, 0, cw, ch);
     ctx.drawImage(img, 0, 0, cw, ch);
     const pts = cropDraftCorners.map((c) => ({ x: c.x * cw, y: c.y * ch }));
+    const midsNorm = getEdgeMidpoints(cropDraftCorners);
+    const mids = midsNorm.map((m) => ({ x: m.x * cw, y: m.y * ch }));
+
+    // Dark mask outside document quad
     ctx.save();
     ctx.fillStyle = "rgba(2, 6, 23, 0.56)";
     ctx.beginPath();
@@ -2689,6 +3210,8 @@ function initPdfScanner() {
     ctx.closePath();
     ctx.fill("evenodd");
     ctx.restore();
+
+    // Quad outline
     ctx.save();
     ctx.strokeStyle = "#22d3ee";
     ctx.lineWidth = 3;
@@ -2697,10 +3220,39 @@ function initPdfScanner() {
     for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
     ctx.closePath();
     ctx.stroke();
-    pts.forEach((pt, idx) => {
+
+    // 4 Edge-midpoint handles (indices 4..7, oriented pills along each edge)
+    for (let eIdx = 0; eIdx < 4; eIdx++) {
+      const pA = pts[eIdx];
+      const pB = pts[(eIdx + 1) % 4];
+      const mid = mids[eIdx];
+      const angle = Math.atan2(pB.y - pA.y, pB.x - pA.x);
+      const active = draggingCornerIdx === (4 + eIdx);
+      ctx.save();
+      ctx.translate(mid.x, mid.y);
+      ctx.rotate(angle);
+      const pw = active ? 24 : 20;
+      const ph = active ? 10 : 8;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, idx === draggingCornerIdx ? 15 : 12, 0, Math.PI * 2);
-      ctx.fillStyle = idx === draggingCornerIdx ? "#fde047" : "#22d3ee";
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+      } else {
+        ctx.rect(-pw / 2, -ph / 2, pw, ph);
+      }
+      ctx.fillStyle = active ? "#fde047" : "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#0891b2";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4 Corner handles (indices 0..3)
+    pts.forEach((pt, idx) => {
+      const active = idx === draggingCornerIdx;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, active ? 15 : 12, 0, Math.PI * 2);
+      ctx.fillStyle = active ? "#fde047" : "#22d3ee";
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#0f172a";
@@ -2710,47 +3262,58 @@ function initPdfScanner() {
       ctx.fillStyle = "#0f172a";
       ctx.fill();
     });
-    // Corner magnifier loupe while dragging so thumb never covers exact edge alignment
-    if (draggingCornerIdx >= 0 && pts[draggingCornerIdx]) {
-      const dragPt = pts[draggingCornerIdx];
-      const loupeR = 46;
-      const onLeft = dragPt.x > cw * 0.5;
-      const lx = onLeft ? loupeR + 14 : cw - loupeR - 14;
-      const ly = loupeR + 14;
-      const srcX = cropDraftCorners[draggingCornerIdx].x * img.naturalWidth;
-      const srcY = cropDraftCorners[draggingCornerIdx].y * img.naturalHeight;
-      const sampleHalf = Math.max(24, Math.min(img.naturalWidth, img.naturalHeight) * 0.08);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2);
-      ctx.drawImage(
-        img,
-        srcX - sampleHalf,
-        srcY - sampleHalf,
-        sampleHalf * 2,
-        sampleHalf * 2,
-        lx - loupeR,
-        ly - loupeR,
-        loupeR * 2,
-        loupeR * 2
-      );
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(lx - 14, ly);
-      ctx.lineTo(lx + 14, ly);
-      ctx.moveTo(lx, ly - 14);
-      ctx.lineTo(lx, ly + 14);
-      ctx.stroke();
-      ctx.restore();
-      ctx.beginPath();
-      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 3;
-      ctx.stroke();
+
+    // Precision magnifier loupe during corner OR edge-midpoint drag
+    if (draggingCornerIdx >= 0) {
+      let dragNorm = null;
+      let dragScreen = null;
+      if (draggingCornerIdx < 4 && pts[draggingCornerIdx]) {
+        dragNorm = cropDraftCorners[draggingCornerIdx];
+        dragScreen = pts[draggingCornerIdx];
+      } else if (draggingCornerIdx >= 4 && draggingCornerIdx < 8) {
+        dragNorm = midsNorm[draggingCornerIdx - 4];
+        dragScreen = mids[draggingCornerIdx - 4];
+      }
+      if (dragNorm && dragScreen) {
+        const loupeR = 48;
+        const onLeft = dragScreen.x > cw * 0.5;
+        const lx = onLeft ? loupeR + 14 : cw - loupeR - 14;
+        const ly = loupeR + 14;
+        const srcX = dragNorm.x * img.naturalWidth;
+        const srcY = dragNorm.y * img.naturalHeight;
+        const sampleHalf = Math.max(24, Math.min(img.naturalWidth, img.naturalHeight) * 0.075);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2);
+        ctx.drawImage(
+          img,
+          srcX - sampleHalf,
+          srcY - sampleHalf,
+          sampleHalf * 2,
+          sampleHalf * 2,
+          lx - loupeR,
+          ly - loupeR,
+          loupeR * 2,
+          loupeR * 2
+        );
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lx - 14, ly);
+        ctx.lineTo(lx + 14, ly);
+        ctx.moveTo(lx, ly - 14);
+        ctx.lineTo(lx, ly + 14);
+        ctx.stroke();
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -2765,7 +3328,7 @@ function initPdfScanner() {
     if (stageMode !== "crop" || !cropDraftCorners) return;
     const pos = getCanvasNormPointer(quadCropCanvas, e.clientX, e.clientY);
     let closest = -1;
-    let bestDist = 0.18;
+    let bestDist = 0.14;
     cropDraftCorners.forEach((c, idx) => {
       const dist = Math.hypot(c.x - pos.x, c.y - pos.y);
       if (dist < bestDist) {
@@ -2773,43 +3336,95 @@ function initPdfScanner() {
         closest = idx;
       }
     });
+    if (closest === -1) {
+      const mids = getEdgeMidpoints(cropDraftCorners);
+      let midBest = 0.12;
+      mids.forEach((m, eIdx) => {
+        const dist = Math.hypot(m.x - pos.x, m.y - pos.y);
+        if (dist < midBest) {
+          midBest = dist;
+          closest = 4 + eIdx;
+        }
+      });
+    }
     if (closest !== -1) {
       draggingCornerIdx = closest;
-      quadCropCanvas.setPointerCapture(e.pointerId);
+      dragEdgeStart = {
+        pos: { x: pos.x, y: pos.y },
+        corners: cropDraftCorners.map((c) => ({ x: c.x, y: c.y }))
+      };
+      try { quadCropCanvas.setPointerCapture(e.pointerId); } catch (err) {}
       drawQuadCropOverlay();
     }
   });
   quadCropCanvas.addEventListener("pointermove", (e) => {
     if (draggingCornerIdx === -1 || !cropDraftCorners) return;
     const pos = getCanvasNormPointer(quadCropCanvas, e.clientX, e.clientY);
-    cropDraftCorners[draggingCornerIdx] = pos;
+    if (draggingCornerIdx < 4) {
+      cropDraftCorners[draggingCornerIdx] = pos;
+    } else if (draggingCornerIdx >= 4 && draggingCornerIdx < 8 && dragEdgeStart) {
+      const edgeIdx = draggingCornerIdx - 4;
+      const idxA = edgeIdx;
+      const idxB = (edgeIdx + 1) % 4;
+      const dx = pos.x - dragEdgeStart.pos.x;
+      const dy = pos.y - dragEdgeStart.pos.y;
+      cropDraftCorners[idxA] = {
+        x: Math.max(0, Math.min(1, dragEdgeStart.corners[idxA].x + dx)),
+        y: Math.max(0, Math.min(1, dragEdgeStart.corners[idxA].y + dy))
+      };
+      cropDraftCorners[idxB] = {
+        x: Math.max(0, Math.min(1, dragEdgeStart.corners[idxB].x + dx)),
+        y: Math.max(0, Math.min(1, dragEdgeStart.corners[idxB].y + dy))
+      };
+    }
     drawQuadCropOverlay();
   });
   const endQuadDrag = () => {
     if (draggingCornerIdx !== -1) {
       draggingCornerIdx = -1;
+      dragEdgeStart = null;
       drawQuadCropOverlay();
     }
   };
   quadCropCanvas.addEventListener("pointerup", endQuadDrag);
   quadCropCanvas.addEventListener("pointercancel", endQuadDrag);
-  toolCrop.addEventListener("click", () => {
-    if (activeIndex < 0) return;
-    const page = pages[activeIndex];
+  function openCropEditorForPage(page, customHint) {
+    if (!page) return;
     cropDraftCorners = page.corners.map((c) => ({ x: c.x, y: c.y }));
+    cropInitialCorners = (page.autoCorners && page.autoCorners.length === 4 ? page.autoCorners : page.corners).map((c) => ({ x: c.x, y: c.y }));
+    if (cropHintText) {
+      cropHintText.textContent = customHint || "Drag corners or edge midpoints to snap onto document edges";
+    }
     setStageMode("crop");
     drawQuadCropOverlay();
+  }
+  toolCrop.addEventListener("click", () => {
+    if (activeIndex < 0) return;
+    if (typeof window.haptic === "function") window.haptic("light");
+    openCropEditorForPage(pages[activeIndex]);
   });
+  if (headerCropBtn) {
+    headerCropBtn.addEventListener("click", () => {
+      if (activeIndex < 0) return;
+      if (typeof window.haptic === "function") window.haptic("light");
+      openCropEditorForPage(pages[activeIndex]);
+    });
+  }
   quadAutoBtn.addEventListener("click", async () => {
     const page = pages[activeIndex];
     if (!page) return;
     utils.showLoader("Detecting Document Edges...", "text-cyan-400");
     try {
       const det = await cvUtils.detectDocumentCornersAsync(page.originalImg);
-      cropDraftCorners = det.corners;
+      cropDraftCorners = det.corners.map((c) => ({ x: c.x, y: c.y }));
       page.autoCorners = det.corners.map((c) => ({ x: c.x, y: c.y }));
+      cropInitialCorners = det.corners.map((c) => ({ x: c.x, y: c.y }));
       drawQuadCropOverlay();
-      utils.showToast("Edges Detected", "Drag any corner to fine-tune, then tap Apply Crop.", "info");
+      if (det.partialPage) {
+        utils.showToast("Partial Page", "Keep all 4 corners of the page inside the frame", "warning");
+      } else {
+        utils.showToast("Edges Detected", "Drag corners or edge midpoints to fine-tune, then tap Apply Crop.", "info");
+      }
     } finally {
       utils.hideLoader();
     }
@@ -2823,6 +3438,42 @@ function initPdfScanner() {
     ];
     drawQuadCropOverlay();
   });
+  if (quadResetBtn) {
+    quadResetBtn.addEventListener("click", () => {
+      const page = pages[activeIndex];
+      const base = (cropInitialCorners && cropInitialCorners.length === 4)
+        ? cropInitialCorners
+        : (page && page.autoCorners && page.autoCorners.length === 4 ? page.autoCorners : cvUtils.defaultCorners());
+      cropDraftCorners = base.map((c) => ({ x: c.x, y: c.y }));
+      drawQuadCropOverlay();
+      utils.showToast("Reset", "Restored initial detected corners.", "info");
+    });
+  }
+  if (quadApplyAllBtn) {
+    quadApplyAllBtn.addEventListener("click", async () => {
+      if (!cropDraftCorners || pages.length === 0) return;
+      const ordered = cvUtils.orderPoints(cropDraftCorners);
+      const isFull = isCornersFullPage(ordered);
+      utils.showLoader(`Applying crop to ${pages.length} pages...`, "text-cyan-400");
+      await new Promise((r) => setTimeout(r, 15));
+      try {
+        for (const p of pages) {
+          p.corners = ordered.map((c) => ({ x: c.x, y: c.y }));
+          p.isFullPage = isFull;
+          p.warpedCanvas = null;
+          p.cleanupStrokes = [];
+          await refreshPagePreview(p);
+        }
+        cropDraftCorners = null;
+        setStageMode("preview");
+        renderStudioUI();
+        renderLiveMultiPageStrip();
+        utils.showToast("Applied to All Pages", `Updated crop across all ${pages.length} pages.`);
+      } finally {
+        utils.hideLoader();
+      }
+    });
+  }
   quadCancelBtn.addEventListener("click", () => {
     cropDraftCorners = null;
     setStageMode("preview");
@@ -2835,12 +3486,14 @@ function initPdfScanner() {
     try {
       page.corners = cvUtils.orderPoints(cropDraftCorners);
       page.isFullPage = isCornersFullPage(page.corners);
+      page.manualCropped = !page.isFullPage;
       page.warpedCanvas = null;
       page.cleanupStrokes = [];
       await refreshPagePreview(page);
       cropDraftCorners = null;
       setStageMode("preview");
       renderStudioUI();
+      renderLiveMultiPageStrip();
       utils.showToast("Cropped", page.isFullPage ? "Using full page." : "Document edges cropped cleanly!");
     } finally {
       utils.hideLoader();
@@ -2951,9 +3604,11 @@ function initPdfScanner() {
   toolFilters.addEventListener("click", () => {
     if (activeIndex < 0) return;
     if (stageMode !== "preview") setStageMode("preview");
-    const wasHidden = filtersDrawer.classList.contains("hidden");
+    if (!filtersDrawer) return;
     closeDrawers();
-    if (wasHidden) filtersDrawer.classList.remove("hidden");
+    filtersDrawer.classList.remove("hidden");
+    if (typeof window.haptic === "function") window.haptic("select");
+    try { filtersDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
   });
   filterChips.forEach((chip) => {
     chip.addEventListener("click", async () => {
@@ -2961,6 +3616,7 @@ function initPdfScanner() {
       if (!page) return;
       const modeKey = chip.getAttribute("data-filter");
       page.filter = modeKey;
+      if (typeof window.haptic === "function") window.haptic("select");
       utils.showLoader(`Applying ${filterLabels[modeKey] || "Filter"}...`, "text-cyan-400");
       await new Promise((r) => setTimeout(r, 15));
       try {
@@ -2974,6 +3630,7 @@ function initPdfScanner() {
   applyFilterAllBtn.addEventListener("click", async () => {
     if (activeIndex < 0 || pages.length === 0) return;
     const targetFilter = pages[activeIndex].filter;
+    if (typeof window.haptic === "function") window.haptic("medium");
     utils.showLoader("Applying filter to all pages...", "text-cyan-400");
     await new Promise((r) => setTimeout(r, 20));
     try {
@@ -2987,13 +3644,35 @@ function initPdfScanner() {
       utils.hideLoader();
     }
   });
+  function openAdjustSheet() {
+    if (!adjustDrawer) return;
+    if (window.OneoraSheets && typeof window.OneoraSheets.open === "function") {
+      window.OneoraSheets.open(adjustDrawer);
+    } else {
+      adjustDrawer.classList.remove("hidden");
+      adjustDrawer.classList.add("flex");
+      if (typeof window.haptic === "function") window.haptic("medium");
+    }
+  }
+  function closeAdjustSheet() {
+    if (!adjustDrawer) return;
+    if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
+      window.OneoraSheets.close(adjustDrawer);
+    } else {
+      adjustDrawer.classList.add("hidden");
+      adjustDrawer.classList.remove("flex");
+    }
+  }
   toolAdjust.addEventListener("click", () => {
     if (activeIndex < 0) return;
     if (stageMode !== "preview") setStageMode("preview");
-    const wasHidden = adjustDrawer.classList.contains("hidden");
+    const wasHidden = adjustDrawer && adjustDrawer.classList.contains("hidden");
     closeDrawers();
-    if (wasHidden) adjustDrawer.classList.remove("hidden");
+    if (wasHidden) openAdjustSheet();
   });
+  if (adjustBackdrop) adjustBackdrop.addEventListener("click", closeAdjustSheet);
+  if (adjustCloseBtn) adjustCloseBtn.addEventListener("click", closeAdjustSheet);
+  if (adjustDoneBtn) adjustDoneBtn.addEventListener("click", closeAdjustSheet);
   let adjustDebounce = null;
   function handleAdjustSliderChange() {
     const page = pages[activeIndex];
@@ -3106,14 +3785,47 @@ function initPdfScanner() {
     retakeTargetIndex = activeIndex;
     openLiveCamera();
   });
+  function hideUndoDeleteBar() {
+    clearTimeout(undoDeleteTimer);
+    undoDeleteTimer = null;
+    lastDeletedScanPage = null;
+    if (undoDeleteBar) undoDeleteBar.classList.add("hidden");
+  }
   toolDeletePage.addEventListener("click", () => {
-    if (activeIndex < 0) return;
-    pages.splice(activeIndex, 1);
+    if (activeIndex < 0 || !pages[activeIndex]) return;
+    const removedIdx = activeIndex;
+    const removedPage = pages.splice(removedIdx, 1)[0];
+    cachedExportResult = null;
     if (activeIndex >= pages.length) activeIndex = pages.length - 1;
+    lastDeletedScanPage = { page: removedPage, index: removedIdx };
+    if (undoDeleteText) {
+      undoDeleteText.textContent = `Page ${removedIdx + 1} removed from scan`;
+    }
+    if (undoDeleteBar) {
+      undoDeleteBar.classList.remove("hidden");
+    }
+    clearTimeout(undoDeleteTimer);
+    undoDeleteTimer = setTimeout(() => {
+      hideUndoDeleteBar();
+    }, 7000);
+    if (typeof window.haptic === "function") window.haptic("light");
     renderStudioUI();
     renderLiveMultiPageStrip();
-    utils.showToast("Removed", "Page deleted from scan.", "info");
   });
+  if (undoDeleteBtn) {
+    undoDeleteBtn.addEventListener("click", () => {
+      if (!lastDeletedScanPage || !lastDeletedScanPage.page) return;
+      const restoreIdx = Math.max(0, Math.min(pages.length, lastDeletedScanPage.index));
+      pages.splice(restoreIdx, 0, lastDeletedScanPage.page);
+      activeIndex = restoreIdx;
+      cachedExportResult = null;
+      hideUndoDeleteBar();
+      if (typeof window.haptic === "function") window.haptic("success");
+      renderStudioUI();
+      renderLiveMultiPageStrip();
+      utils.showToast("Restored", `Page ${restoreIdx + 1} restored cleanly.`);
+    });
+  }
 
   function isLiveCamOpen() {
     return Boolean(liveCamModal && !liveCamModal.classList.contains("hidden"));
@@ -3168,7 +3880,7 @@ function initPdfScanner() {
       liveSmoothQuad = null;
       updateLiveModeUI();
       saveScanPrefs();
-      if (window.OneoraNative) window.OneoraNative.vibrate(8);
+      if (typeof window.haptic === "function") window.haptic("select");
     });
   });
   document.addEventListener("oneora:langchange", () => {
@@ -3177,9 +3889,38 @@ function initPdfScanner() {
   });
   updateLiveModeUI();
 
-  function renderLiveMultiPageStrip() {
+  function renderLiveMultiPageStrip(opts) {
+    const count = pages.length;
+    const bumped = Boolean((opts && opts.bump) || count > prevLivePageCount);
+    prevLivePageCount = count;
+    if (liveThumbStackBtn && liveThumbBadge) {
+      if (count > 0) {
+        const lastP = pages[count - 1];
+        liveThumbStackBtn.classList.remove("hidden");
+        if (liveCamFallbackBtn) liveCamFallbackBtn.classList.add("hidden");
+        if (liveThumbStackImg && lastP && lastP.thumbDataUrl) {
+          liveThumbStackImg.src = lastP.thumbDataUrl;
+        }
+        liveThumbBadge.textContent = String(count);
+        if (bumped) {
+          liveThumbBadge.classList.remove("is-badge-bumping");
+          liveThumbStackBtn.classList.remove("is-badge-bumping");
+          void liveThumbBadge.offsetWidth;
+          liveThumbBadge.classList.add("is-badge-bumping");
+          liveThumbStackBtn.classList.add("is-badge-bumping");
+          setTimeout(() => {
+            if (liveThumbBadge) liveThumbBadge.classList.remove("is-badge-bumping");
+            if (liveThumbStackBtn) liveThumbStackBtn.classList.remove("is-badge-bumping");
+          }, 420);
+        }
+      } else {
+        liveThumbStackBtn.classList.add("hidden");
+        if (liveCamFallbackBtn) liveCamFallbackBtn.classList.remove("hidden");
+        liveThumbBadge.textContent = "0";
+      }
+    }
     if (!liveMultiPageBar || !liveThumbStrip || !livePageCountEl) return;
-    if (pages.length === 0) {
+    if (count === 0) {
       liveMultiPageBar.classList.add("hidden");
       liveThumbStrip.innerHTML = "";
       return;
@@ -3187,29 +3928,35 @@ function initPdfScanner() {
     liveMultiPageBar.classList.remove("hidden");
     const isBn = getScanLang() === "bn";
     livePageCountEl.textContent = isBn
-      ? `${pages.length} পাতা`
-      : `${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
+      ? `${count} পাতা`
+      : `${count} ${count === 1 ? "page" : "pages"}`;
     liveThumbStrip.innerHTML = "";
     pages.forEach((p, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "relative shrink-0 w-11 h-14 rounded-lg overflow-hidden border-2 border-white/60 hover:border-[#CBBBFF] transition active:scale-95 bg-white";
+      btn.className = "relative shrink-0 w-11 h-14 rounded-xl overflow-hidden border-2 border-white/65 hover:border-[#CBBBFF] transition active:scale-95 bg-white shadow-sm";
       btn.setAttribute("aria-label", `Crop or review page ${idx + 1}`);
       btn.innerHTML = `
         <img src="${p.thumbDataUrl}" alt="Page ${idx + 1}" class="w-full h-full object-cover" />
-        <span class="absolute bottom-0 right-0 bg-black/80 text-white text-[10px] font-extrabold px-1 leading-tight tabular-nums">${idx + 1}</span>
+        <span class="absolute bottom-0 right-0 bg-[#2B2236]/85 text-white text-[10px] font-extrabold px-1 leading-tight tabular-nums">${idx + 1}</span>
       `;
       btn.addEventListener("click", () => {
         activeIndex = idx;
         stopLiveCamera(false);
         renderStudioUI();
-        cropDraftCorners = pages[idx].corners.map((c) => ({ x: c.x, y: c.y }));
-        setStageMode("crop");
-        drawQuadCropOverlay();
+        openCropEditorForPage(pages[idx]);
       });
       liveThumbStrip.appendChild(btn);
     });
     liveThumbStrip.scrollLeft = liveThumbStrip.scrollWidth;
+  }
+  if (liveThumbStackBtn) {
+    liveThumbStackBtn.addEventListener("click", () => {
+      if (pages.length === 0) return;
+      if (typeof window.haptic === "function") window.haptic("medium");
+      stopLiveCamera(false);
+      renderStudioUI();
+    });
   }
 
   function updateFlashButtonUI(on) {
@@ -3259,81 +4006,196 @@ function initPdfScanner() {
     return false;
   }
 
-  function detectLiveVideoQuad() {
-    if (!liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) return null;
+  function getLiveVideoTrack() {
+    if (!liveStream || typeof liveStream.getVideoTracks !== "function") return null;
+    const tracks = liveStream.getVideoTracks();
+    return tracks && tracks.length ? tracks[0] : null;
+  }
+
+  async function applyContinuousAFAndExposure() {
+    const track = getLiveVideoTrack();
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+      const adv = {};
+      if (caps && Array.isArray(caps.focusMode) && caps.focusMode.indexOf("continuous") !== -1) {
+        adv.focusMode = "continuous";
+      }
+      if (caps && Array.isArray(caps.exposureMode) && caps.exposureMode.indexOf("continuous") !== -1) {
+        adv.exposureMode = "continuous";
+      }
+      if (caps && Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.indexOf("continuous") !== -1) {
+        adv.whiteBalanceMode = "continuous";
+      }
+      if (Object.keys(adv).length > 0) {
+        await track.applyConstraints({ advanced: [adv] });
+      }
+    } catch (e) {}
+  }
+
+  async function setLiveExposureLock(shouldLock) {
+    if (liveExposureLocked === Boolean(shouldLock)) return;
+    liveExposureLocked = Boolean(shouldLock);
+    const track = getLiveVideoTrack();
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+      if (!caps || !Array.isArray(caps.exposureMode)) return;
+      const targetMode = shouldLock ? "manual" : "continuous";
+      if (caps.exposureMode.indexOf(targetMode) !== -1) {
+        await track.applyConstraints({ advanced: [{ exposureMode: targetMode }] });
+      }
+    } catch (e) {}
+  }
+
+  async function handleTapToFocus(clientX, clientY) {
+    if (!liveViewport || !liveCamVideo || !liveStream) return;
+    const rect = liveViewport.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const rx = clientX - rect.left;
+    const ry = clientY - rect.top;
+    const nx = Math.max(0.05, Math.min(0.95, rx / rect.width));
+    const ny = Math.max(0.05, Math.min(0.95, ry / rect.height));
+    if (liveFocusRing) {
+      liveFocusRing.style.left = Math.round(rx) + "px";
+      liveFocusRing.style.top = Math.round(ry) + "px";
+      liveFocusRing.classList.remove("hidden");
+      liveFocusRing.style.transform = "scale(1.25)";
+      setTimeout(() => {
+        if (liveFocusRing) liveFocusRing.style.transform = "scale(0.92)";
+      }, 30);
+      clearTimeout(liveFocusTimer);
+      liveFocusTimer = setTimeout(() => {
+        if (liveFocusRing) liveFocusRing.classList.add("hidden");
+      }, 950);
+    }
+    const track = getLiveVideoTrack();
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+      const adv = {};
+      if (caps && caps.pointsOfInterest) {
+        adv.pointsOfInterest = [{ x: nx, y: ny }];
+      }
+      if (caps && Array.isArray(caps.focusMode)) {
+        if (caps.focusMode.indexOf("single-shot") !== -1) adv.focusMode = "single-shot";
+        else if (caps.focusMode.indexOf("continuous") !== -1) adv.focusMode = "continuous";
+      }
+      if (Object.keys(adv).length > 0) {
+        await track.applyConstraints({ advanced: [adv] });
+        if (adv.focusMode === "single-shot") {
+          setTimeout(() => {
+            if (isLiveCamOpen() && liveStream) applyContinuousAFAndExposure();
+          }, 1800);
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (liveCamVideo) {
+    liveCamVideo.addEventListener("click", (e) => {
+      handleTapToFocus(e.clientX, e.clientY);
+    });
+  }
+
+  function resetLiveLockState() {
+    liveCornerHistory = [];
+    liveStableSince = 0;
+    liveAutoHoldSince = 0;
+    if (liveLocked) {
+      liveLocked = false;
+      setLiveExposureLock(false);
+    }
+    liveLastPartial = false;
+    livePartialHint = "";
+    if (!liveCaptureBusy) setShutterProgress(0, false);
+    if (liveHintPill) {
+      liveHintPill.classList.remove("is-locked", "is-partial");
+    }
+  }
+
+  function pushSmoothedLiveCorners(corners, nowTs) {
+    liveCornerHistory.push(corners.map((c) => ({ x: c.x, y: c.y })));
+    // Rolling 6-frame window (5-8 frames)
+    if (liveCornerHistory.length > 6) liveCornerHistory.shift();
+    const n = liveCornerHistory.length;
+    const avg = [0, 1, 2, 3].map((i) => {
+      let sx = 0;
+      let sy = 0;
+      for (let k = 0; k < n; k++) {
+        sx += liveCornerHistory[k][i].x;
+        sy += liveCornerHistory[k][i].y;
+      }
+      return { x: sx / n, y: sy / n };
+    });
+    // Measure max corner movement between latest frame and rolling average
+    let maxDrift = 0;
+    for (let i = 0; i < 4; i++) {
+      const d = Math.hypot(corners[i].x - avg[i].x, corners[i].y - avg[i].y);
+      if (d > maxDrift) maxDrift = d;
+    }
+    if (n >= 4 && maxDrift < 0.024) {
+      if (!liveStableSince) liveStableSince = nowTs;
+      if (nowTs - liveStableSince >= 800) {
+        if (!liveLocked) {
+          liveLocked = true;
+          if (typeof window.haptic === "function") window.haptic("medium");
+          setLiveExposureLock(true);
+        }
+      }
+    } else {
+      liveStableSince = 0;
+      if (liveLocked) {
+        liveLocked = false;
+        setLiveExposureLock(false);
+      }
+    }
+    return avg;
+  }
+
+  function requestLiveWorkerDetect(nowTs) {
+    if (liveDetectInFlight || !liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) return;
+    liveDetectInFlight = true;
     if (!liveScratchCanvas) liveScratchCanvas = document.createElement("canvas");
     const vw = liveCamVideo.videoWidth;
     const vh = liveCamVideo.videoHeight;
-    const scale = Math.min(1, 160 / Math.max(vw, vh));
-    const sw = Math.max(40, Math.round(vw * scale));
-    const sh = Math.max(40, Math.round(vh * scale));
+    const scale = Math.min(1, 420 / Math.max(vw, vh));
+    const sw = Math.max(64, Math.round(vw * scale));
+    const sh = Math.max(64, Math.round(vh * scale));
     if (liveScratchCanvas.width !== sw || liveScratchCanvas.height !== sh) {
       liveScratchCanvas.width = sw;
       liveScratchCanvas.height = sh;
     }
     const sctx = liveScratchCanvas.getContext("2d", { willReadFrequently: true });
-    if (!sctx) return null;
+    if (!sctx) {
+      liveDetectInFlight = false;
+      return;
+    }
     sctx.drawImage(liveCamVideo, 0, 0, sw, sh);
-    const data = sctx.getImageData(0, 0, sw, sh).data;
-    const lum = new Float32Array(sw * sh);
-    let bgSum = 0;
-    let bgCount = 0;
-    for (let y = 0; y < sh; y++) {
-      for (let x = 0; x < sw; x++) {
-        const i = (y * sw + x) * 4;
-        const l = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
-        lum[y * sw + x] = l;
-        if (x < sw * 0.06 || x > sw * 0.94 || y < sh * 0.06 || y > sh * 0.94) {
-          bgSum += l;
-          bgCount++;
-        }
-      }
+    let imgData;
+    try {
+      imgData = sctx.getImageData(0, 0, sw, sh);
+    } catch (e) {
+      liveDetectInFlight = false;
+      return;
     }
-    const bgMean = bgCount ? bgSum / bgCount : 110;
-    let cSum = 0;
-    let cCount = 0;
-    for (let y = Math.floor(sh * 0.25); y < Math.floor(sh * 0.75); y++) {
-      for (let x = Math.floor(sw * 0.25); x < Math.floor(sw * 0.75); x++) {
-        cSum += lum[y * sw + x];
-        cCount++;
+    const buf = imgData.data.buffer;
+    scanWorkerBridge.call("detectEdges", { rgba: buf, width: sw, height: sh }, [buf], 4000).then((res) => {
+      if (!isLiveCamOpen()) return;
+      if (res && res.detected && !res.lowConfidence && Array.isArray(res.corners) && res.corners.length === 4) {
+        liveLastPartial = Boolean(res.partialPage);
+        livePartialHint = res.hint || "";
+        liveDetectedQuad = pushSmoothedLiveCorners(res.corners, nowTs);
+      } else {
+        liveDetectedQuad = null;
+        resetLiveLockState();
       }
-    }
-    const cMean = cCount ? cSum / cCount : 180;
-    const diff = cMean - bgMean;
-    if (diff < 18) return null;
-    const thresh = bgMean + diff * 0.44;
-    const rowScore = new Float32Array(sh);
-    const colScore = new Float32Array(sw);
-    for (let y = 0; y < sh; y++) {
-      let hits = 0;
-      for (let x = 0; x < sw; x++) {
-        if (lum[y * sw + x] >= thresh) hits++;
-      }
-      rowScore[y] = hits / sw;
-    }
-    for (let x = 0; x < sw; x++) {
-      let hits = 0;
-      for (let y = 0; y < sh; y++) {
-        if (lum[y * sw + x] >= thresh) hits++;
-      }
-      colScore[x] = hits / sh;
-    }
-    let top = 0;
-    let bottom = sh - 1;
-    let left = 0;
-    let right = sw - 1;
-    while (top < sh * 0.42 && rowScore[top] < 0.26) top++;
-    while (bottom > sh * 0.58 && rowScore[bottom] < 0.26) bottom--;
-    while (left < sw * 0.42 && colScore[left] < 0.26) left++;
-    while (right > sw * 0.58 && colScore[right] < 0.26) right--;
-    const areaRatio = (right - left) * (bottom - top) / (sw * sh);
-    if (areaRatio < 0.16 || areaRatio > 0.94) return null;
-    return [
-      { x: left / sw, y: top / sh },
-      { x: right / sw, y: top / sh },
-      { x: right / sw, y: bottom / sh },
-      { x: left / sw, y: bottom / sh }
-    ];
+    }).catch(() => {
+      liveDetectedQuad = null;
+      resetLiveLockState();
+    }).finally(() => {
+      liveDetectInFlight = false;
+    });
   }
 
   function mapVideoNormToScreen(pt, cw, ch, vw, vh) {
@@ -3391,13 +4253,48 @@ function initPdfScanner() {
     const isBn = getScanLang() === "bn";
 
     if (mode === "document" && liveStream && liveCamVideo && liveCamVideo.videoWidth > 0) {
-      if (ts - liveLastDetectAt > (reduced ? 500 : 240)) {
+      if (ts - liveLastDetectAt > (reduced ? 420 : 180)) {
         liveLastDetectAt = ts;
-        liveDetectedQuad = detectLiveVideoQuad();
-        if (liveEdgeHint) {
-          liveEdgeHint.textContent = liveDetectedQuad
-            ? (isBn ? "ডকুমেন্ট পাওয়া গেছে · স্থির রাখুন" : "Document detected · Ready to capture")
-            : (isBn ? "ডকুমেন্টটি ফ্রেমের ভেতর রাখুন" : "Align document inside frame");
+        requestLiveWorkerDetect(ts);
+      }
+      if (liveHintPill) {
+        liveHintPill.classList.toggle("is-partial", Boolean(liveLastPartial));
+        liveHintPill.classList.toggle("is-locked", Boolean(liveLocked && !liveLastPartial));
+      }
+      if (liveEdgeHint) {
+        if (liveCaptureBusy) {
+          liveEdgeHint.textContent = isBn ? "ক্যাপচার হচ্ছে…" : "Capturing sharpest still…";
+        } else if (liveLastPartial) {
+          liveEdgeHint.textContent = "Keep all 4 corners of the page inside the frame";
+        } else if (liveLocked || liveDetectedQuad) {
+          liveEdgeHint.textContent = isBn ? "ডকুমেন্ট পাওয়া গেছে - স্থির রাখুন" : "Document found - Hold steady";
+        } else {
+          liveEdgeHint.textContent = isBn ? "ডকুমেন্টটি ফ্রেমের ভেতর রাখুন" : "Align document inside frame";
+        }
+      }
+      // Drive shutter progress ring & Auto-Capture on steady green lock
+      if (!liveCaptureBusy) {
+        if (scanSettings.autoCapture !== false && liveLocked && !liveLastPartial) {
+          const nowMs = Date.now();
+          if (nowMs - lastAutoCaptureAt > 1800) {
+            if (!liveAutoHoldSince) liveAutoHoldSince = nowMs;
+            const holdRatio = Math.min(1, (nowMs - liveAutoHoldSince) / 750);
+            setShutterProgress(holdRatio, true);
+            if (holdRatio >= 1) {
+              lastAutoCaptureAt = nowMs;
+              liveAutoHoldSince = 0;
+              if (liveCamCaptureBtn) liveCamCaptureBtn.click();
+            }
+          } else {
+            setShutterProgress(0.15, true);
+          }
+        } else if (liveStableSince > 0 && !liveLastPartial) {
+          const lockProgress = Math.min(0.65, ((ts - liveStableSince) / 800) * 0.65);
+          liveAutoHoldSince = 0;
+          setShutterProgress(lockProgress, false);
+        } else {
+          liveAutoHoldSince = 0;
+          setShutterProgress(0, false);
         }
       }
       if (liveDetectedQuad) {
@@ -3408,14 +4305,16 @@ function initPdfScanner() {
           liveSmoothQuad = mapped;
         } else {
           liveSmoothQuad = liveSmoothQuad.map((prev, i) => ({
-            x: prev.x + (mapped[i].x - prev.x) * 0.28,
-            y: prev.y + (mapped[i].y - prev.y) * 0.28
+            x: prev.x + (mapped[i].x - prev.x) * 0.32,
+            y: prev.y + (mapped[i].y - prev.y) * 0.32
           }));
         }
+        const strokeCol = liveLastPartial ? "#FBBF24" : (liveLocked ? "#10B981" : "#38BDF8");
+        const fillCol = liveLastPartial ? "rgba(251, 191, 36, 0.14)" : (liveLocked ? "rgba(16, 185, 129, 0.20)" : "rgba(56, 189, 248, 0.14)");
         ctx.save();
-        ctx.fillStyle = "rgba(91, 63, 208, 0.16)";
-        ctx.strokeStyle = "#34D399";
-        ctx.lineWidth = 3;
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = liveLocked ? 3.5 : 2.8;
         ctx.beginPath();
         ctx.moveTo(liveSmoothQuad[0].x, liveSmoothQuad[0].y);
         for (let i = 1; i < 4; i++) ctx.lineTo(liveSmoothQuad[i].x, liveSmoothQuad[i].y);
@@ -3424,8 +4323,8 @@ function initPdfScanner() {
         ctx.stroke();
         liveSmoothQuad.forEach((pt) => {
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-          ctx.fillStyle = "#34D399";
+          ctx.arc(pt.x, pt.y, liveLocked ? 6.5 : 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = strokeCol;
           ctx.fill();
           ctx.strokeStyle = "#064E3B";
           ctx.lineWidth = 2;
@@ -3509,6 +4408,7 @@ function initPdfScanner() {
     }
     liveDetectedQuad = null;
     liveSmoothQuad = null;
+    resetLiveLockState();
   }
 
   function showLiveCameraFallback(title, msg) {
@@ -3547,6 +4447,7 @@ function initPdfScanner() {
   }
 
   async function openLiveCamera() {
+    ensureScannerOpenCV();
     if (!liveCamModal || !liveCamVideo) {
       cameraInput.click();
       return;
@@ -3580,8 +4481,8 @@ function initPdfScanner() {
       const res = await caps.requestCamera({
         video: {
           facingMode: { ideal: "environment" },
-          width: { ideal: 2560 },
-          height: { ideal: 1920 }
+          width: { ideal: 3840 },
+          height: { ideal: 2160 }
         },
         audio: false
       });
@@ -3613,6 +4514,7 @@ function initPdfScanner() {
       } catch (playErr) {
         console.warn("Live camera play warning:", playErr);
       }
+      applyContinuousAFAndExposure();
       startLiveEdgeLoop();
     } catch (err) {
       console.warn("Live camera failed:", err);
@@ -3633,6 +4535,7 @@ function initPdfScanner() {
   document.addEventListener("oneora:sectionchange", (ev) => {
     const detail = (ev && ev.detail) || {};
     if (detail.sectionId === "pdfScanner") {
+      ensureScannerOpenCV();
       if (detail.fromCat === "pdf") {
         liveOriginSection = "pastelCategoryScreen";
       } else if (liveOriginSection === "pdfScanner") {
@@ -3705,67 +4608,152 @@ function initPdfScanner() {
       cameraInput.click();
     });
   }
-  if (liveCamCaptureBtn && liveCamVideo) {
-    liveCamCaptureBtn.addEventListener("click", () => {
-      if (liveCaptureBusy) return;
-      if (!liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
-        utils.showToast("Camera Starting", "Wait a second for the camera preview, or tap Native / Gallery.", "info");
+
+  function captureVideoFrameAsBlob() {
+    return new Promise((resolve) => {
+      if (!liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
+        resolve(null);
         return;
-      }
-      liveCaptureBusy = true;
-      if (window.OneoraNative) window.OneoraNative.vibrate(18);
-      if (shutterFlashEl && !isReducedMotion()) {
-        shutterFlashEl.style.opacity = "0.75";
-        setTimeout(() => {
-          shutterFlashEl.style.opacity = "0";
-        }, 120);
       }
       const capCanvas = document.createElement("canvas");
       capCanvas.width = liveCamVideo.videoWidth;
       capCanvas.height = liveCamVideo.videoHeight;
       const cctx = capCanvas.getContext("2d");
       cctx.drawImage(liveCamVideo, 0, 0, capCanvas.width, capCanvas.height);
-      const wasRetake = retakeTargetIndex !== null;
-      if (wasRetake) stopLiveCamera(false);
-
-      const deliverBlob = async (blob) => {
-        try {
-          if (!blob) return;
-          let f;
-          try {
-            f = new File([blob], "scan_" + Date.now() + ".jpg", { type: "image/jpeg" });
-          } catch (e) {
-            blob.name = "scan_" + Date.now() + ".jpg";
-            f = blob;
-          }
-          await handleIncomingScanFiles([f], true, { keepLiveOpen: !wasRetake });
-        } finally {
-          liveCaptureBusy = false;
-        }
-      };
       if (typeof capCanvas.toBlob === "function") {
-        capCanvas.toBlob(async (blob) => {
+        capCanvas.toBlob((blob) => {
           if (blob) {
-            await deliverBlob(blob);
+            resolve(blob);
           } else {
             try {
-              const dataUrl = capCanvas.toDataURL("image/jpeg", 0.94);
-              const resp = await fetch(dataUrl);
-              await deliverBlob(await resp.blob());
+              const dataUrl = capCanvas.toDataURL("image/jpeg", 0.95);
+              fetch(dataUrl).then((r) => r.blob()).then(resolve).catch(() => resolve(null));
             } catch (e) {
-              liveCaptureBusy = false;
-              utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+              resolve(null);
             }
           }
         }, "image/jpeg", 0.95);
       } else {
         try {
-          const dataUrl = capCanvas.toDataURL("image/jpeg", 0.94);
-          fetch(dataUrl).then((r) => r.blob()).then(deliverBlob).catch(() => { liveCaptureBusy = false; });
+          const dataUrl = capCanvas.toDataURL("image/jpeg", 0.95);
+          fetch(dataUrl).then((r) => r.blob()).then(resolve).catch(() => resolve(null));
         } catch (e) {
-          liveCaptureBusy = false;
-          utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+          resolve(null);
         }
+      }
+    });
+  }
+
+  // Capture a burst of 3 high-resolution stills 120ms apart via ImageCapture.takePhoto (max size)
+  // and select the sharpest using Variance of Laplacian; reject severe blur with "Hold steady".
+  async function captureSharpestStillBurst() {
+    const track = getLiveVideoTrack();
+    let imageCapture = null;
+    let photoOpts = null;
+    if (track && typeof window.ImageCapture === "function") {
+      try {
+        imageCapture = new window.ImageCapture(track);
+        if (typeof imageCapture.getPhotoCapabilities === "function") {
+          const pCaps = await imageCapture.getPhotoCapabilities();
+          photoOpts = {};
+          if (pCaps && pCaps.imageWidth && pCaps.imageWidth.max) {
+            photoOpts.imageWidth = Math.min(4096, pCaps.imageWidth.max);
+          }
+          if (pCaps && pCaps.imageHeight && pCaps.imageHeight.max) {
+            photoOpts.imageHeight = Math.min(4096, pCaps.imageHeight.max);
+          }
+        }
+      } catch (e) {
+        imageCapture = null;
+      }
+    }
+
+    const candidates = [];
+    for (let shot = 0; shot < 3; shot++) {
+      if (shot > 0) {
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      let blob = null;
+      if (imageCapture && typeof imageCapture.takePhoto === "function") {
+        try {
+          blob = photoOpts && Object.keys(photoOpts).length > 0
+            ? await imageCapture.takePhoto(photoOpts)
+            : await imageCapture.takePhoto();
+        } catch (takeErr) {
+          imageCapture = null;
+          blob = await captureVideoFrameAsBlob();
+        }
+      } else {
+        blob = await captureVideoFrameAsBlob();
+      }
+      if (blob) {
+        try {
+          const img = await loadImageFromFile(blob);
+          const sharp = await cvUtils.measureSharpnessAsync(img);
+          candidates.push({ blob: blob, variance: sharp.variance, isBlurry: sharp.isBlurry });
+        } catch (err) {
+          candidates.push({ blob: blob, variance: 50, isBlurry: false });
+        }
+      }
+    }
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.variance - a.variance);
+    return candidates[0];
+  }
+
+  if (liveCamCaptureBtn && liveCamVideo) {
+    liveCamCaptureBtn.addEventListener("click", async () => {
+      if (liveCaptureBusy) return;
+      if (!liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
+        utils.showToast("Camera Starting", "Wait a second for the camera preview, or tap Native / Gallery.", "info");
+        return;
+      }
+      liveCaptureBusy = true;
+      setShutterProgress(0.88, true);
+      if (liveEdgeHint) liveEdgeHint.textContent = "Capturing sharpest still…";
+      if (typeof window.haptic === "function") window.haptic("medium");
+      if (shutterFlashEl && !isReducedMotion()) {
+        shutterFlashEl.style.opacity = "0.92";
+        setTimeout(() => {
+          shutterFlashEl.style.opacity = "0";
+        }, 160);
+      }
+
+      try {
+        const best = await captureSharpestStillBurst();
+        if (!best || !best.blob) {
+          utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+          return;
+        }
+        const now = Date.now();
+        // Reject severe motion blur with "Hold steady" (allow second deliberate tap within 4.5s)
+        if (best.isBlurry && (now - lastBlurRejectAt > 4500)) {
+          lastBlurRejectAt = now;
+          if (liveEdgeHint) liveEdgeHint.textContent = "Hold steady — image was blurry";
+          if (typeof window.haptic === "function") window.haptic("error");
+          utils.showToast("Hold steady", "Photo looked slightly blurry. Hold steady and tap again.", "warning");
+          return;
+        }
+        lastBlurRejectAt = 0;
+        lastAutoCaptureAt = Date.now();
+
+        const wasRetake = retakeTargetIndex !== null;
+        if (wasRetake) stopLiveCamera(false);
+
+        let f;
+        try {
+          f = new File([best.blob], "scan_" + Date.now() + ".jpg", { type: best.blob.type || "image/jpeg" });
+        } catch (e) {
+          best.blob.name = "scan_" + Date.now() + ".jpg";
+          f = best.blob;
+        }
+        await handleIncomingScanFiles([f], true, { keepLiveOpen: !wasRetake });
+      } catch (err) {
+        console.error("Burst capture error:", err);
+        utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+      } finally {
+        liveCaptureBusy = false;
+        setShutterProgress(0, false);
       }
     });
   }
@@ -3797,6 +4785,7 @@ function initPdfScanner() {
     return false;
   }
   async function handleIncomingScanFiles(fileList, fromCamera, opts) {
+    ensureScannerOpenCV();
     const options = opts || {};
     const keepLiveOpen = Boolean(options.keepLiveOpen) && isLiveCamOpen();
     const rawFiles = Array.from(fileList || []);
@@ -3807,13 +4796,17 @@ function initPdfScanner() {
       return;
     }
     if (!keepLiveOpen) {
-      utils.showLoader(`Detecting Document Edges (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})...`, "text-cyan-400");
+      utils.showLoader(`Detecting & Cropping (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})...`, "text-cyan-400");
       await new Promise((r) => setTimeout(r, 20));
     }
     let importedCount = 0;
+    let lowConfidencePage = null;
+    let partialPageDetected = false;
     try {
-      const defaultMode = scanSettings.scanMode === "photo" ? "original" : (scanSettings.autoMagic || "original");
-      const shouldAutoCrop = scanSettings.autoCrop !== false && scanSettings.scanMode !== "photo";
+      const activeMode = scanSettings.scanMode || "document";
+      // Default preview shows CROPPED + Bright Document enhanced result (Photo mode keeps original)
+      const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
+      const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
       for (const file of filesArr) {
         let originalBytes = new Uint8Array(0);
         try {
@@ -3831,10 +4824,17 @@ function initPdfScanner() {
           { x: 1, y: 1 },
           { x: 0, y: 1 }
         ];
+        let detConfidence = 1;
+        let detLowConfidence = false;
+        let detPartial = false;
         if (shouldAutoCrop) {
-          const det = await cvUtils.detectDocumentCornersAsync(img);
+          const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 720 });
           if (det && Array.isArray(det.corners) && det.corners.length === 4) {
             corners = det.corners;
+            detConfidence = typeof det.confidence === "number" ? det.confidence : 0.7;
+            detLowConfidence = Boolean(det.lowConfidence);
+            detPartial = Boolean(det.partialPage);
+            if (detPartial) partialPageDetected = true;
           }
         }
         const guessedMime = (file.type && file.type.indexOf("image/") === 0) ? file.type : "image/jpeg";
@@ -3845,7 +4845,12 @@ function initPdfScanner() {
           originalMime: guessedMime,
           corners,
           autoCorners: corners.map((c) => ({ x: c.x, y: c.y })),
+          confidence: detConfidence,
+          lowConfidence: detLowConfidence,
+          partialPage: detPartial,
+          scanMode: activeMode,
           isFullPage: isCornersFullPage(corners),
+          pendingAutoRotate: activeMode !== "photo",
           warpedCanvas: null,
           cleanupStrokes: [],
           filter: defaultMode,
@@ -3865,18 +4870,38 @@ function initPdfScanner() {
           pages.push(newPage);
           activeIndex = pages.length - 1;
         }
+        if (detLowConfidence && shouldAutoCrop) {
+          lowConfidencePage = newPage;
+        }
         importedCount += 1;
       }
       if (importedCount > 0) {
-        setStageMode("preview");
         renderStudioUI();
         renderLiveMultiPageStrip();
-        if (keepLiveOpen) {
-          utils.showToast("Page Added", `Page ${pages.length} captured (${filterLabels[defaultMode] || "Original"}). Tap Done when finished.`);
-        } else {
+        // Low confidence: automatically open the crop editor with best-guess corners
+        if (lowConfidencePage && filesArr.length === 1) {
           if (isLiveCamOpen()) stopLiveCamera(false);
-          const modeLabel = filterLabels[defaultMode] || "Original";
-          utils.showToast("Scan Ready", `${importedCount} page${importedCount > 1 ? "s" : ""} ready in ${modeLabel} colour.`);
+          activeIndex = pages.indexOf(lowConfidencePage);
+          if (activeIndex < 0) activeIndex = pages.length - 1;
+          renderStudioUI();
+          openCropEditorForPage(
+            pages[activeIndex],
+            partialPageDetected
+              ? "Keep all 4 corners of the page inside the frame — adjust handles & tap Apply Crop"
+              : "Edges uncertain — fine-tune corners or edge midpoints & tap Apply Crop"
+          );
+          utils.showToast("Check Document Edges", "Drag corners or edge midpoints to refine crop, then tap Apply Crop.", "info");
+        } else {
+          setStageMode("preview");
+          if (partialPageDetected) {
+            utils.showToast("Partial Page", "Keep all 4 corners of the page inside the frame", "warning");
+          } else if (keepLiveOpen) {
+            utils.showToast("Page Added", `Page ${pages.length} cropped & enhanced (${filterLabels[defaultMode] || "Bright Document"}). Tap Done when finished.`);
+          } else {
+            if (isLiveCamOpen()) stopLiveCamera(false);
+            const modeLabel = filterLabels[defaultMode] || "Bright Document";
+            utils.showToast("Scan Ready", `${importedCount} page${importedCount > 1 ? "s" : ""} auto-cropped in ${modeLabel} mode.`);
+          }
         }
       }
     } catch (err) {
@@ -3938,22 +4963,98 @@ function initPdfScanner() {
       }
     } catch (e) {}
   }
-  savePdfBtn.addEventListener("click", async () => {
-    if (pages.length === 0) return;
-    if (stageMode !== "preview") setStageMode("preview");
-    closeDrawers();
-    utils.showLoader("Compiling HD PDF...", "text-cyan-400");
-    await new Promise((r) => setTimeout(r, 20));
+  function canvasToBytesAsync(canvas, mime, quality) {
+    return new Promise((resolve, reject) => {
+      const fallbackDataUrl = () => {
+        try {
+          const dataUrl = mime === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", quality);
+          const b64 = dataUrl.split(",")[1] || "";
+          const bin = atob(b64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(arr);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      if (typeof canvas.toBlob === "function") {
+        try {
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              fallbackDataUrl();
+              return;
+            }
+            if (typeof blob.arrayBuffer === "function") {
+              blob.arrayBuffer().then((ab) => resolve(new Uint8Array(ab)), fallbackDataUrl);
+            } else {
+              const reader = new FileReader();
+              reader.onload = () => resolve(new Uint8Array(reader.result));
+              reader.onerror = fallbackDataUrl;
+              reader.readAsArrayBuffer(blob);
+            }
+          }, mime, mime === "image/png" ? void 0 : quality);
+          return;
+        } catch (e) {}
+      }
+      fallbackDataUrl();
+    });
+  }
+  function computeExportSignature() {
+    const titleStr = (docTitleInput && docTitleInput.value.trim()) || "ONEORA Scan";
+    const pageSig = pages.map((p) => [p.id, p.filter, p.brightness, p.contrast, p.sharpness, p.rotationSteps, p.isFullPage ? 1 : 0].join(":")).join("|");
+    return [titleStr, scanSettings.pageSize, scanSettings.qualityMode, scanSettings.exportFormat, scanSettings.searchablePdf ? 1 : 0, pageSig].join("::");
+  }
+  async function compileScannerPdfDocument(silentLoader) {
+    const sig = computeExportSignature();
+    if (cachedExportResult && cachedExportResult.sig === sig && cachedExportResult.blob) {
+      return cachedExportResult;
+    }
+    const wantSearchable = Boolean(scanSettings.searchablePdf);
+    const exportFormat = scanSettings.exportFormat === "png" ? "png" : "jpeg";
+    if (!silentLoader) {
+      utils.showLoader(wantSearchable ? "Compiling Searchable HD PDF (Offline OCR)..." : "Compiling HD PDF...", "text-cyan-400");
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    let ocrWorker = null;
+    let ocrFont = null;
+    let ocrEmbeddedWords = 0;
+    let ocrFailed = false;
     try {
       if (window.OneoraLoader) await window.OneoraLoader.load("pdflib");
       const pdfDoc = await window.PDFLib.PDFDocument.create();
       const qMode = scanSettings.qualityMode || "high";
       const exportQuality = Math.max(0.92, qMode === "original" ? 0.96 : qMode === "high" ? 0.95 : 0.92);
       const exportMaxDim = qMode === "original" ? 4096 : qMode === "high" ? 3200 : 2400;
-      for (const pageObj of pages) {
+      if (wantSearchable) {
+        try {
+          if (window.OneoraLoader) await window.OneoraLoader.load("tesseract");
+          const ocrCfg = window.OneoraConfig && window.OneoraConfig.OCR;
+          const paths = ocrCfg && typeof ocrCfg.resolvePaths === "function" ? ocrCfg.resolvePaths() : {
+            workerPath: new URL("./vendor/tesseract-worker.min.js", window.location.href).href,
+            corePath: new URL("./vendor/tesseract-core", window.location.href).href,
+            langPath: new URL("./vendor/tessdata", window.location.href).href
+          };
+          ocrWorker = await window.Tesseract.createWorker("eng", 1, {
+            workerPath: paths.workerPath,
+            corePath: paths.corePath,
+            langPath: paths.langPath,
+            workerBlobURL: false,
+            gzip: true,
+            cacheMethod: "write"
+          });
+          ocrFont = await pdfDoc.embedFont(window.PDFLib.StandardFonts.Helvetica);
+        } catch (ocrInitErr) {
+          console.warn("Searchable PDF OCR init failed, continuing with image PDF:", ocrInitErr);
+          ocrWorker = null;
+          ocrFailed = true;
+        }
+      }
+      for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+        const pageObj = pages[pIdx];
         const isUnmodified = isCornersFullPage(pageObj.corners) && pageObj.filter === "original" && pageObj.brightness === 0 && pageObj.contrast === 0 && pageObj.sharpness === 0 && pageObj.rotationSteps === 0 && (!pageObj.cleanupStrokes || pageObj.cleanupStrokes.length === 0);
         let img = null;
-        if (isUnmodified && pageObj.originalBytes && pageObj.originalBytes.length > 0) {
+        let renderedCanvas = null;
+        if (isUnmodified && pageObj.originalBytes && pageObj.originalBytes.length > 0 && exportFormat === "jpeg") {
           const mime = (pageObj.originalMime || "").toLowerCase();
           try {
             if (mime === "image/jpeg" || mime === "image/jpg") {
@@ -3966,9 +5067,14 @@ function initPdfScanner() {
           }
         }
         if (!img) {
-          const fullCanvas = await renderPageCanvasAsync(pageObj, exportMaxDim);
-          const jpegDataUrl = fullCanvas.toDataURL("image/jpeg", exportQuality);
-          img = await pdfDoc.embedJpg(jpegDataUrl);
+          renderedCanvas = await renderPageCanvasAsync(pageObj, exportMaxDim);
+          if (exportFormat === "png") {
+            const pngBytes = await canvasToBytesAsync(renderedCanvas, "image/png", 1);
+            img = await pdfDoc.embedPng(pngBytes);
+          } else {
+            const jpgBytes = await canvasToBytesAsync(renderedCanvas, "image/jpeg", exportQuality);
+            img = await pdfDoc.embedJpg(jpgBytes);
+          }
         }
         let dims = [img.width, img.height];
         if (scanSettings.pageSize === "a4") dims = [595.28, 841.89];
@@ -3999,20 +5105,466 @@ function initPdfScanner() {
         const x = (dims[0] - drawW) / 2;
         const y = (dims[1] - drawH) / 2;
         pdfPage.drawImage(img, { x, y, width: drawW, height: drawH });
+        if (ocrWorker && ocrFont) {
+          try {
+            if (!silentLoader) utils.showLoader(`Offline OCR searchable layer: Page ${pIdx + 1} of ${pages.length}...`, "text-cyan-400");
+            const ocrCanvas = renderedCanvas || await renderPageCanvasAsync(pageObj, 1800);
+            const ocrRes = await ocrWorker.recognize(ocrCanvas);
+            const words = ocrRes && ocrRes.data && Array.isArray(ocrRes.data.words) ? ocrRes.data.words : [];
+            const scaleX = drawW / Math.max(1, ocrCanvas.width);
+            const scaleY = drawH / Math.max(1, ocrCanvas.height);
+            for (let wIdx = 0; wIdx < words.length; wIdx++) {
+              const word = words[wIdx];
+              if (!word || !word.bbox || !word.text) continue;
+              const cleanText = String(word.text).replace(/[^\x20-\x7E\xA0-\xFF]/g, "").trim();
+              if (!cleanText) continue;
+              const boxW = Math.max(2, (word.bbox.x1 - word.bbox.x0) * scaleX);
+              const boxH = Math.max(4, (word.bbox.y1 - word.bbox.y0) * scaleY);
+              const pdfX = x + word.bbox.x0 * scaleX;
+              const pdfY = y + (ocrCanvas.height - word.bbox.y1) * scaleY;
+              const fontSize = Math.max(4, Math.min(48, boxH * 0.88));
+              try {
+                pdfPage.drawText(cleanText, {
+                  x: pdfX,
+                  y: pdfY,
+                  size: fontSize,
+                  font: ocrFont,
+                  color: window.PDFLib.rgb(0, 0, 0),
+                  opacity: 0,
+                  maxWidth: boxW * 1.4
+                });
+                ocrEmbeddedWords++;
+              } catch (drawErr) {}
+            }
+          } catch (pageOcrErr) {
+            console.warn("Page OCR skipped:", pageOcrErr);
+          }
+        }
       }
-      const titleStr = docTitleInput && docTitleInput.value.trim() || "ONEORA Scan";
+      const titleStr = (docTitleInput && docTitleInput.value.trim()) || "ONEORA Scan";
       const safeFileBase = titleStr.replace(/[^a-zA-Z0-9 _-]+/g, "").trim().replace(/\s+/g, "_") || "ONEORA_Scan";
-      const res = await utils.savePdfWithMetadata(pdfDoc, `${safeFileBase}.pdf`, titleStr);
+      const bytes = await pdfDoc.save();
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const formatTag = exportFormat === "png" ? "PNG lossless" : `JPEG ${Math.round(exportQuality * 100)}%`;
+      const ocrTag = wantSearchable ? (ocrEmbeddedWords > 0 ? ` · Searchable (${ocrEmbeddedWords} words)` : ocrFailed ? " · OCR skipped" : " · Searchable") : "";
+      cachedExportResult = {
+        sig,
+        pdfDoc,
+        bytes,
+        blob,
+        filename: `${safeFileBase}.pdf`,
+        titleStr,
+        formatTag,
+        ocrTag
+      };
+      return cachedExportResult;
+    } finally {
+      if (ocrWorker) {
+        try { await ocrWorker.terminate(); } catch (e) {}
+      }
+      if (!silentLoader) utils.hideLoader();
+    }
+  }
+  let savePdfMorphBusy = false;
+  savePdfBtn.addEventListener("click", async () => {
+    if (pages.length === 0 || savePdfMorphBusy) return;
+    if (stageMode !== "preview") setStageMode("preview");
+    closeDrawers();
+    savePdfMorphBusy = true;
+    savePdfBtn.setAttribute("data-morph-state", "loading");
+    savePdfBtn.disabled = true;
+    if (typeof window.haptic === "function") window.haptic("medium");
+    try {
+      const compiled = await compileScannerPdfDocument(true);
+      const res = await utils.savePdfWithMetadata(compiled.pdfDoc, compiled.filename, compiled.titleStr);
       if (res && res.saved) {
-        utils.showToast("PDF Saved!", `"${res.filename}" (${pages.length} page${pages.length > 1 ? "s" : ""}) ready!`);
+        savePdfBtn.setAttribute("data-morph-state", "success");
+        if (typeof window.haptic === "function") window.haptic("success");
+        utils.showToast("PDF Saved!", `"${res.filename}" (${pages.length} page${pages.length > 1 ? "s" : ""}, ${compiled.formatTag}${compiled.ocrTag}) ready!`);
+        setTimeout(() => {
+          savePdfBtn.setAttribute("data-morph-state", "idle");
+          savePdfBtn.disabled = false;
+          savePdfMorphBusy = false;
+        }, 1350);
+      } else {
+        savePdfBtn.setAttribute("data-morph-state", "idle");
+        savePdfBtn.disabled = false;
+        savePdfMorphBusy = false;
       }
     } catch (err) {
       console.error("Scanner export failed:", err);
+      savePdfBtn.setAttribute("data-morph-state", "error");
+      if (typeof window.haptic === "function") window.haptic("error");
       utils.showToast("Error", "Failed to generate PDF.", "error");
-    } finally {
-      utils.hideLoader();
+      setTimeout(() => {
+        savePdfBtn.setAttribute("data-morph-state", "idle");
+        savePdfBtn.disabled = false;
+        savePdfMorphBusy = false;
+      }, 900);
     }
   });
+  if (sharePdfBtn) {
+    sharePdfBtn.addEventListener("click", async () => {
+      if (pages.length === 0) return;
+      if (stageMode !== "preview") setStageMode("preview");
+      closeDrawers();
+      if (typeof window.haptic === "function") window.haptic("light");
+      try {
+        const compiled = await compileScannerPdfDocument(false);
+        const shareFile = new File([compiled.blob], compiled.filename, { type: "application/pdf" });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [shareFile] }))) {
+          await navigator.share({
+            title: compiled.titleStr,
+            text: `Scanned PDF (${pages.length} page${pages.length > 1 ? "s" : ""})`,
+            files: [shareFile]
+          });
+          if (typeof window.haptic === "function") window.haptic("success");
+        } else {
+          utils.downloadBlob(compiled.blob, compiled.filename);
+          utils.showToast("Ready to Share", `"${compiled.filename}" downloaded — share it from your files.`, "info");
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        console.warn("Share PDF warning:", err);
+        utils.showToast("Share Unavailable", "Saved locally instead so you can share directly.", "info");
+      }
+    });
+  }
+  if (saveToVaultBtn) {
+    saveToVaultBtn.addEventListener("click", async () => {
+      if (pages.length === 0) return;
+      if (stageMode !== "preview") setStageMode("preview");
+      closeDrawers();
+      if (typeof window.haptic === "function") window.haptic("medium");
+      try {
+        const compiled = await compileScannerPdfDocument(false);
+        if (typeof window.saveBlobToPdfBondhuVault === "function") {
+          await window.saveBlobToPdfBondhuVault(compiled.blob, compiled.filename, "application/pdf", "Personal");
+          if (typeof window.haptic === "function") window.haptic("success");
+          utils.showToast("Saved to Vault", `"${compiled.filename}" encrypted and stored in your Vault.`);
+        } else {
+          utils.downloadBlob(compiled.blob, compiled.filename);
+          utils.showToast("Saved Locally", `"${compiled.filename}" downloaded to device.`, "info");
+        }
+      } catch (err) {
+        console.error("Save scan to Vault failed:", err);
+        if (typeof window.haptic === "function") window.haptic("error");
+        utils.showToast("Vault Error", "Could not save scan to Vault.", "error");
+      }
+    });
+  }
+  function initScannerPipelineDebugLab() {
+    const modal = document.getElementById("scanPipelineDebugModal");
+    const backdrop = document.getElementById("scanDebugLabBackdrop");
+    const closeBtn = document.getElementById("scanDebugLabCloseBtn");
+    const modeSelect = document.getElementById("scanDebugModeSelect");
+    const runAllBtn = document.getElementById("scanDebugRunAllBtn");
+    const statusText = document.getElementById("scanDebugStatusText");
+    const resultsGrid = document.getElementById("scanDebugResultsGrid");
+    const diagLabBtn = document.getElementById("oneoraDiagOpenScanDebugBtn");
+    if (!modal || !resultsGrid) return;
+    let isRunning = false;
+    function drawDocumentTextBlock(ctx, x, y, w, h, inkColor, includeColorElements) {
+      ctx.fillStyle = inkColor;
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText("ONEORA OFFICIAL DOCUMENT", x + 28, y + 48);
+      ctx.fillRect(x + 28, y + 60, w - 56, 2);
+      ctx.font = "15px sans-serif";
+      const lines = [
+        "Invoice No: ONR-2026-4819    Date: 13 Dec 2026",
+        "Subject: Flat-field illumination & clarity verification",
+        "1. Paper background becomes clean bright white.",
+        "2. Shadows and uneven indoor lighting vanish smoothly.",
+        "3. Fine text strokes stay dark, sharp & easy to read.",
+        "4. Coloured signatures, stamps & pen notes stay vivid.",
+        "Total Payable: INR 14,850.00   Status: VERIFIED",
+        "Authorized Signatory & Stamp Below:"
+      ];
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], x + 28, y + 102 + i * 36);
+      }
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 28, y + 408, w - 56, 92);
+      ctx.font = "13px sans-serif";
+      ctx.fillText("Itemized Summary | Qty: 4 | Rate: 3,712.50 | GST: Included", x + 40, y + 440);
+      ctx.fillText("Remarks: Keep all coloured ink and handwritten marks intact.", x + 40, y + 474);
+      if (includeColorElements) {
+        // Vivid green handwritten signature
+        ctx.save();
+        ctx.strokeStyle = "#0e9f49";
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(x + 48, y + 575);
+        ctx.bezierCurveTo(x + 85, y + 520, x + 115, y + 610, x + 160, y + 555);
+        ctx.bezierCurveTo(x + 195, y + 525, x + 215, y + 595, x + 265, y + 550);
+        ctx.bezierCurveTo(x + 295, y + 530, x + 315, y + 575, x + 355, y + 558);
+        ctx.stroke();
+        ctx.fillStyle = "#16803c";
+        ctx.font = "bold 14px sans-serif";
+        ctx.fillText("Verified (Green Signature)", x + 48, y + 606);
+        // Blue pen annotation
+        ctx.fillStyle = "#1d4ed8";
+        ctx.font = "italic 16px sans-serif";
+        ctx.fillText("Note: Approved — keep original copy", x + 48, y + 644);
+        // Red circular rubber stamp
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(x + w - 96, y + 585, 44, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#dc2626";
+        ctx.font = "bold 13px sans-serif";
+        ctx.fillText("PAID", x + w - 113, y + 589);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = inkColor;
+        ctx.font = "14px sans-serif";
+        ctx.fillText("Signature: _______________________", x + 36, y + 580);
+      }
+    }
+    function buildSamplePhotoCanvas(sampleId) {
+      const W = 600;
+      const H = 800;
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      if (sampleId === "dim") {
+        // Dim indoor desk + underexposed dark paper
+        ctx.fillStyle = "#2b2520";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#8a877d";
+        ctx.fillRect(58, 62, W - 116, H - 124);
+        drawDocumentTextBlock(ctx, 58, 62, W - 116, H - 124, "#242424", false);
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.45, 60, W * 0.5, H * 0.5, 480);
+        vig.addColorStop(0, "rgba(0,0,0,0.08)");
+        vig.addColorStop(1, "rgba(0,0,0,0.44)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      } else if (sampleId === "shadow") {
+        // Dark table + bright page + harsh diagonal shadow band
+        ctx.fillStyle = "#362b22";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#f2eee4";
+        ctx.fillRect(54, 58, W - 108, H - 116);
+        drawDocumentTextBlock(ctx, 54, 58, W - 108, H - 116, "#1f2430", false);
+        const sh = ctx.createLinearGradient(0, 0, W, H * 0.85);
+        sh.addColorStop(0, "rgba(18, 22, 34, 0.62)");
+        sh.addColorStop(0.45, "rgba(18, 22, 34, 0.54)");
+        sh.addColorStop(0.58, "rgba(18, 22, 34, 0.04)");
+        sh.addColorStop(1, "rgba(18, 22, 34, 0.0)");
+        ctx.fillStyle = sh;
+        ctx.fillRect(0, 0, W, H);
+      } else if (sampleId === "tilted") {
+        // Wooden desk + tilted perspective sheet
+        ctx.fillStyle = "#4b3524";
+        ctx.fillRect(0, 0, W, H);
+        for (let gy = 0; gy < H; gy += 18) {
+          ctx.fillStyle = gy % 36 === 0 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.06)";
+          ctx.fillRect(0, gy, W, 8);
+        }
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.rotate(-0.18);
+        ctx.transform(1, 0.04, -0.06, 0.96, 0, 0);
+        const pw = 430;
+        const ph = 600;
+        ctx.fillStyle = "#ece9df";
+        ctx.shadowColor = "rgba(0,0,0,0.45)";
+        ctx.shadowBlur = 18;
+        ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.shadowBlur = 0;
+        drawDocumentTextBlock(ctx, -pw / 2, -ph / 2, pw, ph, "#1f232b", false);
+        ctx.restore();
+      } else if (sampleId === "color_ink") {
+        // Warm lamp lighting + black text + green signature + blue note + red stamp
+        ctx.fillStyle = "#2f3340";
+        ctx.fillRect(0, 0, W, H);
+        const pageGrad = ctx.createLinearGradient(54, 58, W - 54, H - 58);
+        pageGrad.addColorStop(0, "#ede4ce");
+        pageGrad.addColorStop(1, "#d5cbb3");
+        ctx.fillStyle = pageGrad;
+        ctx.fillRect(54, 58, W - 108, H - 116);
+        drawDocumentTextBlock(ctx, 54, 58, W - 108, H - 116, "#1f232b", true);
+      } else {
+        // White/ivory woven cloth background around bright cool-white page
+        ctx.fillStyle = "#e7e0d2";
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = "rgba(182, 168, 146, 0.35)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 10) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y < H; y += 10) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(95, 86, 72, 0.16)";
+        ctx.fillRect(72, 74, W - 134, H - 138);
+        ctx.fillStyle = "#f4f7fc";
+        ctx.fillRect(66, 68, W - 132, H - 136);
+        ctx.strokeStyle = "rgba(140, 148, 166, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(66, 68, W - 132, H - 136);
+        drawDocumentTextBlock(ctx, 66, 68, W - 132, H - 136, "#18202c", true);
+      }
+      return c;
+    }
+    function analyzeEnhancedCanvas(canvas, checkGreen) {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let brightCount = 0;
+      let total = canvas.width * canvas.height;
+      let greenHits = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum >= 242) brightCount++;
+        if (checkGreen && g > r + 28 && g > b + 20 && g > 70) greenHits++;
+      }
+      return {
+        whitePct: Math.round(brightCount / Math.max(1, total) * 100),
+        greenKept: checkGreen ? greenHits >= 60 : null
+      };
+    }
+    function renderBeforeWithQuad(srcCanvas, corners) {
+      const out = document.createElement("canvas");
+      out.width = srcCanvas.width;
+      out.height = srcCanvas.height;
+      const ctx = out.getContext("2d");
+      ctx.drawImage(srcCanvas, 0, 0);
+      if (corners && corners.length === 4) {
+        ctx.save();
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(corners[0].x * out.width, corners[0].y * out.height);
+        for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x * out.width, corners[i].y * out.height);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = "#10b981";
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(corners[i].x * out.width, corners[i].y * out.height, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      return out.toDataURL("image/jpeg", 0.85);
+    }
+    async function runAllDebugSamples() {
+      if (isRunning) return;
+      isRunning = true;
+      const selectedMode = (modeSelect && modeSelect.value) || "magic";
+      const samples = [
+        { id: "dim", title: "1. Dim Indoor Lighting", desc: "Underexposed paper & dark room vignette", checkGreen: false },
+        { id: "shadow", title: "2. Heavy Diagonal Shadow", desc: "Strong shadow across half the page", checkGreen: false },
+        { id: "tilted", title: "3. Tilted Perspective", desc: "Angled page on dark wooden desk", checkGreen: false },
+        { id: "color_ink", title: "4. Coloured Ink & Green Signature", desc: "Green signature + blue note + red stamp", checkGreen: true },
+        { id: "white_cloth", title: "5. White Cloth Around Page", desc: "Low luminance contrast against cloth", checkGreen: true }
+      ];
+      if (runAllBtn) {
+        runAllBtn.disabled = true;
+        runAllBtn.textContent = "Running…";
+      }
+      if (statusText) statusText.textContent = `Running Stage 2 + Stage 3 pipeline (${filterLabels[selectedMode] || selectedMode}) on 5 sample photos…`;
+      resultsGrid.innerHTML = "";
+      try {
+        for (let sIdx = 0; sIdx < samples.length; sIdx++) {
+          const s = samples[sIdx];
+          const srcCanvas = buildSamplePhotoCanvas(s.id);
+          const t0 = performance.now();
+          const det = await cvUtils.detectDocumentCornersAsync(srcCanvas, { maxDim: 720 });
+          const tDetect = Math.round(performance.now() - t0);
+          const t1 = performance.now();
+          const outCanvas = await cvUtils.warpAndEnhanceAsync(srcCanvas, det.corners, {
+            maxDim: 960,
+            filter: selectedMode,
+            brightness: 0,
+            contrast: 0,
+            sharpness: 0,
+            isFullPage: Boolean(det.isFullPage),
+            scanMode: "document",
+            trimEdge: true,
+            autoRotate: false
+          });
+          const tEnhance = Math.round(performance.now() - t1);
+          const stats = analyzeEnhancedCanvas(outCanvas, s.checkGreen);
+          const beforeUrl = renderBeforeWithQuad(srcCanvas, det.corners);
+          const afterUrl = outCanvas.toDataURL("image/jpeg", 0.92);
+          const confPct = Math.round((det.confidence || 0) * 100);
+          const greenBadge = stats.greenKept === null ? "" : stats.greenKept
+            ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">Green Signature Kept</span>'
+            : '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Chroma Low (' + (filterLabels[selectedMode] || selectedMode) + ')</span>';
+          const card = document.createElement("div");
+          card.className = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 space-y-2.5";
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="text-xs font-extrabold text-slate-900 dark:text-white">${s.title}</h4>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">${s.desc}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${confPct >= 55 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}">Conf ${confPct}%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Before (+ Detected Quad)</div>
+                <img src="${beforeUrl}" alt="Before ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-slate-900 border border-slate-300 dark:border-slate-700" />
+              </div>
+              <div class="space-y-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">After (${filterLabels[selectedMode] || selectedMode})</div>
+                <img src="${afterUrl}" alt="After ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-white border border-indigo-200 dark:border-indigo-700" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Detect ${tDetect}ms</span>
+              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Enhance ${tEnhance}ms</span>
+              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Paper White ${stats.whitePct}%</span>
+              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${det.strategy || "auto"} · ${det.engine || "purejs"}</span>
+              ${greenBadge}
+            </div>
+          `;
+          resultsGrid.appendChild(card);
+        }
+        if (statusText) statusText.textContent = `Completed all 5 samples in ${filterLabels[selectedMode] || selectedMode} mode.`;
+      } catch (err) {
+        console.error("Debug lab failed:", err);
+        if (statusText) statusText.textContent = "Pipeline test encountered an error. Please retry.";
+      } finally {
+        isRunning = false;
+        if (runAllBtn) {
+          runAllBtn.disabled = false;
+          runAllBtn.textContent = "Run All 5 Samples";
+        }
+      }
+    }
+    function openDebugLab() {
+      closeScanOptionsSheet();
+      const diagModal = document.getElementById("oneoraDiagnosticsModal");
+      if (diagModal) {
+        diagModal.classList.add("hidden");
+        diagModal.classList.remove("flex");
+      }
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      if (resultsGrid.children.length === 0) {
+        runAllDebugSamples();
+      }
+    }
+    function closeDebugLab() {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+    if (openDebugLabBtn) openDebugLabBtn.addEventListener("click", openDebugLab);
+    if (diagLabBtn) diagLabBtn.addEventListener("click", openDebugLab);
+    if (backdrop) backdrop.addEventListener("click", closeDebugLab);
+    if (closeBtn) closeBtn.addEventListener("click", closeDebugLab);
+    if (runAllBtn) runAllBtn.addEventListener("click", runAllDebugSamples);
+    if (modeSelect) modeSelect.addEventListener("change", runAllDebugSamples);
+  }
+  initScannerPipelineDebugLab();
 }
 function initOcrScanner() {
   const input = document.getElementById("ocrInput");
@@ -4872,7 +6424,7 @@ function initTheme() {
       toggleBtn.setAttribute("aria-label", isDark ? "Switch to Light Mode" : "Switch to Dark Mode");
     }
     if (metaTheme) {
-      metaTheme.setAttribute("content", isDark ? "#17131F" : "#FFF7EE");
+      metaTheme.setAttribute("content", isDark ? "#110D1B" : "#FFF7EE");
     }
     if (persist) {
       try {
@@ -4885,7 +6437,10 @@ function initTheme() {
   applyTheme(document.documentElement.classList.contains("dark"), false);
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
-      if (typeof window.oneoraHaptic === "function") window.oneoraHaptic(12);
+      if (typeof window.haptic === "function") window.haptic("select");
+      if (window.OneoraMotion && typeof window.OneoraMotion.triggerThemeTransition === "function") {
+        window.OneoraMotion.triggerThemeTransition();
+      }
       const nextDark = !document.documentElement.classList.contains("dark");
       applyTheme(nextDark, true);
       const nextMode = nextDark ? "dark" : "light";

@@ -147,6 +147,13 @@
     return "";
   }
 
+  function isAiConfigured() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.isAiConfigured === "function") {
+      return global.OneoraConfig.isAiConfigured();
+    }
+    return Boolean(getAiProxyUrl());
+  }
+
   function checkClientRateLimit() {
     var now = Date.now();
     state.aiTimestamps = state.aiTimestamps.filter(function(ts) {
@@ -682,15 +689,14 @@
     state.aiError = "";
     state.aiOfflineUsed = false;
 
-    var aiEndpoint = getAiProxyUrl();
-    if (!aiEndpoint) {
-      state.aiError = "AI cloud proxy is not configured yet (AI_PROXY_URL is empty in oneora-config.js). Tap \"Use Offline Starter Templates\" below to generate captions & hashtags offline right away!";
+    if (!isAiConfigured()) {
+      state.aiError = "AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js, or tap \"Use Offline Starter Templates\" below right away!";
       render(root);
       return;
     }
 
     if (!navigator.onLine) {
-      state.aiError = "You are offline. AI Caption Generator needs internet — tap \"Use Offline Starter Templates\" below to keep working offline.";
+      state.aiError = "Needs internet. You are offline — tap \"Use Offline Starter Templates\" below to keep working offline.";
       render(root);
       return;
     }
@@ -712,21 +718,29 @@
       "Format cleanly with short numbered options (3 captions, 2 concise bios if requested, and 10 relevant hashtags). Keep it natural, engaging, and copy-paste ready.";
 
     try {
-      var resp = await fetch(aiEndpoint, {
+      var apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      if (typeof apiFetcher !== "function") {
+        throw new Error("ONEORA API client is unavailable.");
+      }
+      var targetPath = getAiProxyUrl() || "/api/ai/chat";
+      var res = await apiFetcher(targetPath, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: prompt,
           language: state.aiLang === "banglish" ? "en" : state.aiLang,
-          template: "social_caption_bio"
+          template: "social_caption_bio",
+          docContext: "",
+          docName: "",
+          imageBase64: "",
+          imageMimeType: "",
+          history: []
         })
       });
-      var data = await resp.json().catch(function() { return {}; });
-      if (!resp.ok) {
-        throw new Error(data.error || "AI service returned status " + resp.status);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || "Could not reach AI service.");
       }
-      state.aiOutput = String(data.reply || "").trim();
-      if (!state.aiOutput) throw new Error("Empty response from AI proxy.");
+      state.aiOutput = String((res.data && res.data.reply) || "").trim();
+      if (!state.aiOutput) throw new Error("Empty response from AI server.");
       haptic(10);
     } catch (err) {
       state.aiError = (err && err.message ? err.message : "Could not reach AI service.") + " You can still use Offline Starter Templates below.";
@@ -737,8 +751,8 @@
   }
 
   function renderAiSocialPanel(store) {
-    var online = navigator.onLine;
-    var aiConfigured = Boolean(getAiProxyUrl());
+    var online = navigator.onLine !== false;
+    var aiConfigured = isAiConfigured();
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
@@ -752,16 +766,16 @@
                     : online
                       ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]"
                       : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]") +
-                  '">' + (!aiConfigured ? "AI proxy not configured" : ("Needs internet · " + (online ? "Online" : "Offline"))) + "</span>" +
+                  '">' + (!aiConfigured ? "AI is not set up yet" : (online ? "Online · Ready" : "Needs internet")) + "</span>" +
               "</div>" +
               '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF] mt-0.5">AI Caption, Bio &amp; Hashtag Generator</h3>' +
             "</div>" +
           "</div>" +
 
           (!aiConfigured
-            ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]">AI cloud proxy is not configured in this build (<code>AI_PROXY_URL</code> is empty). Use <strong>Offline Starter Templates</strong> below right away!</div>'
+            ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]">AI is not set up yet (set <code>ONEORA_API_BASE</code> in <code>oneora-config.js</code>). Use <strong>Offline Starter Templates</strong> below right away!</div>'
             : (!online
-                ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">You are currently offline. Live AI generation needs internet, or use <strong>Offline Starter Templates</strong> below right away.</div>'
+                ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">Needs internet. Live AI generation requires a connection, or use <strong>Offline Starter Templates</strong> below right away.</div>'
                 : "")) +
 
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +

@@ -1,798 +1,2249 @@
-/* ==========================================================================
-   ONEORA — Studio-Grade Offline Document Scanner Web Worker (Pure ES2017)
-   - Document edge detection (background chroma + Sobel + largest convex quad)
-   - Ignores table/background, computes auto-straighten angle
-   - Exact inverse homography perspective warp at >= 2400px off the main thread
-   - Per-channel RGB local illumination normalization (Flatbed White Paper +
-     True Vivid Ink / Stamp Colours + Crisp Dark Text + Unsharp Clarity)
-   - Modes: Magic Colour (default), Vibrant Colour, Original, Grayscale, B&W
-   ========================================================================== */
+/* ONEORA Pro Document Scanner Web Worker (Stage 2)
+ * Strict ES2017 — Android WebView & Offline PWA compatible.
+ *
+ * Features:
+ * 1. Lazy-loads local ./vendor/opencv.js with byte-level progress events & pure-JS fallback.
+ * 2. Sharpness scoring via Variance of Laplacian (burst best-frame selection & blur rejection).
+ * 3. Multi-strategy edge detection (~720px input):
+ *    - Strategy A: Adaptive Canny + dilate/close + contours + convex hull + approxPolyDP
+ *    - Strategy B: Colour-gradient (Lab / per-channel RGB) + Hough lines + 4-line intersection
+ *    - Strategy C: Low-saturation/high-value paper mask + centre-seeded GrabCut + quad fit
+ *    - Partial-page line extension to frame border
+ *    - Unified 5-factor candidate scoring (edge support, area, convexity, 90deg angles, contrast)
+ * 4. Full-res bicubic perspective warp (OpenCV INTER_CUBIC + pure-JS 4x4 Catmull-Rom bicubic),
+ *    ~1% edge-shadow trim, A4 output sizing in Document mode, and upright text auto-rotation.
+ */
 'use strict';
 
+var cvInstance = null;
+var cvInitPromise = null;
+var cvLoadFailed = false;
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function hypot2(dx, dy) {
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function emitWorkerEvent(eventName, data) {
+  try {
+    self.postMessage({ event: eventName, data: data || {} });
+  } catch (e) {}
+}
+
+/* ============================================================================
+ * 1. LAZY OPENCV.JS LOADER (LOCAL ./vendor/opencv.js WITH PROGRESS + FALLBACK)
+ * ========================================================================== */
+function initOpenCV() {
+  if (cvInstance) {
+    return Promise.resolve({ ready: true, engine: 'opencv' });
+  }
+  if (cvLoadFailed) {
+    return Promise.resolve({ ready: false, engine: 'purejs', reason: 'previously-failed' });
+  }
+  if (cvInitPromise) return cvInitPromise;
+
+  cvInitPromise = new Promise(function (resolve) {
+    var settled = false;
+    function finish(ok, reason) {
+      if (settled) return;
+      settled = true;
+      if (!ok) cvLoadFailed = true;
+      resolve({
+        ready: Boolean(ok && cvInstance),
+        engine: ok && cvInstance ? 'opencv' : 'purejs',
+        reason: reason || ''
+      });
+    }
+
+    if (typeof fetch !== 'function' || typeof importScripts !== 'function' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof WebAssembly === 'undefined') {
+      finish(false, 'unsupported-env');
+      return;
+    }
+
+    var timeoutId = setTimeout(function () {
+      finish(false, 'init-timeout');
+    }, 18000);
+
+    emitWorkerEvent('cvProgress', { pct: 2, loaded: 0, total: 0, phase: 'fetching' });
+
+    fetch('./vendor/opencv.js', { cache: 'force-cache' })
+      .then(function (resp) {
+        if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 0));
+        var total = parseInt(resp.headers && resp.headers.get ? (resp.headers.get('content-length') || '0') : '0', 10) || 10300000;
+        if (resp.body && typeof resp.body.getReader === 'function') {
+          var reader = resp.body.getReader();
+          var chunks = [];
+          var loaded = 0;
+          var lastPct = 2;
+          function pump() {
+            return reader.read().then(function (step) {
+              if (step.done) {
+                emitWorkerEvent('cvProgress', { pct: 88, loaded: loaded, total: Math.max(total, loaded), phase: 'compiling' });
+                return new Blob(chunks, { type: 'application/javascript' });
+              }
+              if (step.value) {
+                chunks.push(step.value);
+                loaded += step.value.byteLength || step.value.length || 0;
+                var pct = Math.min(86, Math.max(5, Math.round((loaded / Math.max(total, loaded)) * 86)));
+                if (pct - lastPct >= 4) {
+                  lastPct = pct;
+                  emitWorkerEvent('cvProgress', { pct: pct, loaded: loaded, total: Math.max(total, loaded), phase: 'fetching' });
+                }
+              }
+              return pump();
+            });
+          }
+          return pump();
+        }
+        return resp.blob();
+      })
+      .then(function (blob) {
+        var blobUrl = URL.createObjectURL(blob);
+        function markReady(inst) {
+          if (!inst || !inst.Mat) return;
+          cvInstance = inst;
+          clearTimeout(timeoutId);
+          emitWorkerEvent('cvProgress', { pct: 100, loaded: 1, total: 1, phase: 'ready' });
+          finish(true, 'ok');
+        }
+
+        self.Module = {
+          onRuntimeInitialized: function () {
+            if (self.cv && self.cv.Mat) markReady(self.cv);
+          }
+        };
+
+        try {
+          importScripts(blobUrl);
+        } catch (impErr) {
+          try { URL.revokeObjectURL(blobUrl); } catch (e2) {}
+          clearTimeout(timeoutId);
+          finish(false, impErr && impErr.message ? impErr.message : 'importScripts-failed');
+          return;
+        }
+        try { URL.revokeObjectURL(blobUrl); } catch (e3) {}
+
+        if (self.cv && typeof self.cv.then === 'function') {
+          self.cv.then(function (resolvedCv) {
+            self.cv = resolvedCv;
+            markReady(resolvedCv);
+          }, function () {
+            clearTimeout(timeoutId);
+            finish(false, 'promise-rejected');
+          });
+        } else if (self.cv && self.cv.Mat) {
+          markReady(self.cv);
+        } else if (self.cv) {
+          var prevInit = self.cv.onRuntimeInitialized;
+          self.cv.onRuntimeInitialized = function () {
+            if (typeof prevInit === 'function') {
+              try { prevInit(); } catch (e4) {}
+            }
+            markReady(self.cv);
+          };
+        }
+      })
+      .catch(function (err) {
+        clearTimeout(timeoutId);
+        finish(false, err && err.message ? err.message : 'fetch-failed');
+      });
+  });
+
+  return cvInitPromise;
+}
+
+/* ============================================================================
+ * 2. SHARPNESS MEASUREMENT (VARIANCE OF LAPLACIAN)
+ * ========================================================================== */
+function measureSharpness(rgbaBuf, width, height) {
+  var data = new Uint8ClampedArray(rgbaBuf);
+  var w = width;
+  var h = height;
+  var x0 = Math.max(2, Math.floor(w * 0.14));
+  var x1 = Math.min(w - 2, Math.ceil(w * 0.86));
+  var y0 = Math.max(2, Math.floor(h * 0.14));
+  var y1 = Math.min(h - 2, Math.ceil(h * 0.86));
+  var gray = new Float32Array(w * h);
+  var i, idx;
+  for (i = 0; i < w * h; i++) {
+    idx = i * 4;
+    gray[i] = data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+  }
+
+  var sum = 0;
+  var sumSq = 0;
+  var count = 0;
+  for (var y = y0; y < y1; y++) {
+    var row = y * w;
+    for (var x = x0; x < x1; x++) {
+      var c = row + x;
+      var lap = gray[c - w] + gray[c + w] + gray[c - 1] + gray[c + 1] - 4 * gray[c];
+      sum += lap;
+      sumSq += lap * lap;
+      count++;
+    }
+  }
+  if (count === 0) return { variance: 0, isBlurry: true };
+  var mean = sum / count;
+  var variance = Math.max(0, sumSq / count - mean * mean);
+  // Normalize slightly for resolution differences (calibrated for ~480px copy)
+  return {
+    variance: Math.round(variance * 10) / 10,
+    isBlurry: variance < 24
+  };
+}
+
+/* ============================================================================
+ * 3. GEOMETRY, CONVEXITY, QUADRILATERAL ORDERING & CANDIDATE SCORING
+ * ========================================================================== */
 function orderPoints(pts) {
   var arr = pts.map(function (p) { return { x: p.x, y: p.y }; });
   arr.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); });
   var tl = arr[0];
   var br = arr[3];
-  var remain = [arr[1], arr[2]];
-  remain.sort(function (a, b) { return (a.x - a.y) - (b.x - b.y); });
-  var bl = remain[0];
-  var tr = remain[1];
-  return [tl, tr, br, bl];
+  var rem = [arr[1], arr[2]];
+  rem.sort(function (a, b) { return (a.x - a.y) - (b.x - b.y); });
+  return [tl, rem[1], br, rem[0]];
 }
 
-function cross2D(o, a, b) {
-  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+function quadAreaNorm(q) {
+  var a = 0;
+  for (var i = 0; i < 4; i++) {
+    var j = (i + 1) % 4;
+    a += q[i].x * q[j].y - q[j].x * q[i].y;
+  }
+  return Math.abs(a) * 0.5;
 }
 
-function convexHull(points) {
+function isQuadConvex(q) {
+  var sign = 0;
+  for (var i = 0; i < 4; i++) {
+    var p0 = q[i];
+    var p1 = q[(i + 1) % 4];
+    var p2 = q[(i + 2) % 4];
+    var cross = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
+    if (Math.abs(cross) < 1e-6) return false;
+    var s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (sign !== s) return false;
+  }
+  return true;
+}
+
+function quadAngleScore(q) {
+  var minCosDiff = 0;
+  var worstDev = 0;
+  for (var i = 0; i < 4; i++) {
+    var prev = q[(i + 3) % 4];
+    var curr = q[i];
+    var next = q[(i + 1) % 4];
+    var v1x = prev.x - curr.x;
+    var v1y = prev.y - curr.y;
+    var v2x = next.x - curr.x;
+    var v2y = next.y - curr.y;
+    var len1 = hypot2(v1x, v1y);
+    var len2 = hypot2(v2x, v2y);
+    if (len1 < 0.08 || len2 < 0.08) return { ok: false, score: 0 };
+    var cosA = clamp((v1x * v2x + v1y * v2y) / (len1 * len2), -1, 1);
+    var deg = Math.acos(cosA) * 180 / Math.PI;
+    var dev = Math.abs(deg - 90);
+    if (dev > 48) return { ok: false, score: 0 };
+    minCosDiff += dev;
+    if (dev > worstDev) worstDev = dev;
+  }
+  var avgDev = minCosDiff / 4;
+  var score = clamp(1 - (avgDev / 40) * 0.7 - (worstDev / 52) * 0.3, 0, 1);
+  return { ok: true, score: score };
+}
+
+function quadAspectValid(q) {
+  var topW = hypot2(q[1].x - q[0].x, q[1].y - q[0].y);
+  var botW = hypot2(q[2].x - q[3].x, q[2].y - q[3].y);
+  var leftH = hypot2(q[3].x - q[0].x, q[3].y - q[0].y);
+  var rightH = hypot2(q[2].x - q[1].x, q[2].y - q[1].y);
+  var avgW = (topW + botW) * 0.5;
+  var avgH = (leftH + rightH) * 0.5;
+  if (avgW < 0.16 || avgH < 0.16) return false;
+  var ar = avgW / Math.max(0.001, avgH);
+  return ar >= 0.34 && ar <= 2.9;
+}
+
+function intersectLines(a1, b1, c1, a2, b2, c2) {
+  // Line: a*x + b*y + c = 0
+  var det = a1 * b2 - a2 * b1;
+  if (Math.abs(det) < 1e-6) return null;
+  return {
+    x: (b1 * c2 - b2 * c1) / det,
+    y: (c1 * a2 - c2 * a1) / det
+  };
+}
+
+function lineFromPoints(p1, p2) {
+  var a = p1.y - p2.y;
+  var b = p2.x - p1.x;
+  var n = hypot2(a, b);
+  if (n < 1e-6) return null;
+  a /= n;
+  b /= n;
+  var c = -(a * p1.x + b * p1.y);
+  return { a: a, b: b, c: c };
+}
+
+/* Compute per-channel colour-gradient map (RGB + Lab-like opponent chroma) so white paper
+ * on white cloth / stacked sheets still produces detectable edges! */
+function buildFeatureMaps(data, w, h) {
+  var n = w * h;
+  var lum = new Float32Array(n);
+  var chR = new Float32Array(n);
+  var chG = new Float32Array(n);
+  var chB = new Float32Array(n);
+  var chA = new Float32Array(n); // R - G
+  var chO = new Float32Array(n); // B - (R+G)/2
+  var sat = new Float32Array(n);
+  var val = new Float32Array(n);
+
+  var i, idx, r, g, b, mx, mn;
+  for (i = 0; i < n; i++) {
+    idx = i * 4;
+    r = data[idx];
+    g = data[idx + 1];
+    b = data[idx + 2];
+    chR[i] = r;
+    chG[i] = g;
+    chB[i] = b;
+    lum[i] = r * 0.299 + g * 0.587 + b * 0.114;
+    chA[i] = r - g;
+    chO[i] = b - (r + g) * 0.5;
+    mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    val[i] = mx;
+    sat[i] = mx > 1 ? ((mx - mn) * 255 / mx) : 0;
+  }
+
+  // Colour-gradient magnitude (max of RGB & boosted opponent-chroma Sobel gradients)
+  var colorGrad = new Float32Array(n);
+  var maxGrad = 1;
+  for (var y = 1; y < h - 1; y++) {
+    var row = y * w;
+    for (var x = 1; x < w - 1; x++) {
+      var p = row + x;
+      var tl = p - w - 1, tc = p - w, tr = p - w + 1;
+      var ml = p - 1, mr = p + 1;
+      var bl = p + w - 1, bc = p + w, br = p + w + 1;
+
+      var gxR = -chR[tl] + chR[tr] - 2 * chR[ml] + 2 * chR[mr] - chR[bl] + chR[br];
+      var gyR = -chR[tl] - 2 * chR[tc] - chR[tr] + chR[bl] + 2 * chR[bc] + chR[br];
+      var gR = Math.abs(gxR) + Math.abs(gyR);
+
+      var gxG = -chG[tl] + chG[tr] - 2 * chG[ml] + 2 * chG[mr] - chG[bl] + chG[br];
+      var gyG = -chG[tl] - 2 * chG[tc] - chG[tr] + chG[bl] + 2 * chG[bc] + chG[br];
+      var gG = Math.abs(gxG) + Math.abs(gyG);
+
+      var gxB = -chB[tl] + chB[tr] - 2 * chB[ml] + 2 * chB[mr] - chB[bl] + chB[br];
+      var gyB = -chB[tl] - 2 * chB[tc] - chB[tr] + chB[bl] + 2 * chB[bc] + chB[br];
+      var gB = Math.abs(gxB) + Math.abs(gyB);
+
+      var gxA = -chA[tl] + chA[tr] - 2 * chA[ml] + 2 * chA[mr] - chA[bl] + chA[br];
+      var gyA = -chA[tl] - 2 * chA[tc] - chA[tr] + chA[bl] + 2 * chA[bc] + chA[br];
+      var gA = (Math.abs(gxA) + Math.abs(gyA)) * 1.45;
+
+      var gxO = -chO[tl] + chO[tr] - 2 * chO[ml] + 2 * chO[mr] - chO[bl] + chO[br];
+      var gyO = -chO[tl] - 2 * chO[tc] - chO[tr] + chO[bl] + 2 * chO[bc] + chO[br];
+      var gO = (Math.abs(gxO) + Math.abs(gyO)) * 1.45;
+
+      var mag = Math.max(gR, gG, gB, gA, gO) * 0.25;
+      colorGrad[p] = mag;
+      if (mag > maxGrad) maxGrad = mag;
+    }
+  }
+
+  return {
+    lum: lum,
+    chR: chR,
+    chG: chG,
+    chB: chB,
+    sat: sat,
+    val: val,
+    colorGrad: colorGrad,
+    maxGrad: maxGrad
+  };
+}
+
+/* Unified 5-factor candidate scorer:
+ * 1. Edge support along all 4 sides (colour-gradient)
+ * 2. Area ratio (prefer 0.20..0.92)
+ * 3. Convexity
+ * 4. Near-90-degree interior angles
+ * 5. Inside vs outside colour & luminance contrast across the 4 sides
+ */
+function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
+  if (!rawPts || rawPts.length !== 4) return null;
+  var q = orderPoints(rawPts.map(function (p) {
+    return { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) };
+  }));
+  if (!isQuadConvex(q)) return null;
+  var area = quadAreaNorm(q);
+  if (area < 0.18 || area > 0.992) return null;
+  if (!quadAspectValid(q)) return null;
+  var ang = quadAngleScore(q);
+  if (!ang.ok) return null;
+
+  var grad = maps.colorGrad;
+  var chR = maps.chR;
+  var chG = maps.chG;
+  var chB = maps.chB;
+  var lum = maps.lum;
+  var sat = maps.sat;
+
+  // Centroid of quad
+  var cx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+  var cy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+
+  var edgeSupports = [];
+  var contrastSides = [];
+  var borderSides = 0;
+
+  for (var s = 0; s < 4; s++) {
+    var p0 = q[s];
+    var p1 = q[(s + 1) % 4];
+    var midX = (p0.x + p1.x) * 0.5;
+    var midY = (p0.y + p1.y) * 0.5;
+    var onBorder = (midX < 0.022 || midX > 0.978 || midY < 0.022 || midY > 0.978);
+    if (onBorder) borderSides++;
+
+    var dx = p1.x - p0.x;
+    var dy = p1.y - p0.y;
+    var len = hypot2(dx, dy);
+    // Outward normal (away from centroid)
+    var nx = -dy / Math.max(1e-5, len);
+    var ny = dx / Math.max(1e-5, len);
+    if ((midX + nx * 0.02 - cx) * (midX - cx) + (midY + ny * 0.02 - cy) * (midY - cy) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+
+    var samples = 24;
+    var strongCount = 0;
+    var gradSum = 0;
+    var contrastSum = 0;
+    var contrastCount = 0;
+
+    for (var k = 2; k < samples - 2; k++) {
+      var t = k / (samples - 1);
+      var sx = p0.x + dx * t;
+      var sy = p0.y + dy * t;
+      // Peak gradient within +-3px along normal
+      var bestG = 0;
+      for (var off = -3; off <= 3; off++) {
+        var gx = clamp(Math.round(sx * (w - 1) + nx * off), 0, w - 1);
+        var gy = clamp(Math.round(sy * (h - 1) + ny * off), 0, h - 1);
+        var gv = grad[gy * w + gx];
+        if (gv > bestG) bestG = gv;
+      }
+      gradSum += bestG;
+      if (bestG > 14) strongCount++;
+
+      if (!onBorder) {
+        var inX = clamp(Math.round((sx - nx * 0.032) * (w - 1)), 0, w - 1);
+        var inY = clamp(Math.round((sy - ny * 0.032) * (h - 1)), 0, h - 1);
+        var outX = clamp(Math.round((sx + nx * 0.032) * (w - 1)), 0, w - 1);
+        var outY = clamp(Math.round((sy + ny * 0.032) * (h - 1)), 0, h - 1);
+        var inIdx = inY * w + inX;
+        var outIdx = outY * w + outX;
+        var colorDiff = (
+          Math.abs(chR[inIdx] - chR[outIdx]) +
+          Math.abs(chG[inIdx] - chG[outIdx]) +
+          Math.abs(chB[inIdx] - chB[outIdx])
+        ) / 3;
+        var lumDiff = lum[inIdx] - lum[outIdx];
+        var satBonus = sat[inIdx] < 55 && lum[inIdx] > 120 ? 1.15 : 0.92;
+        var sideC = (colorDiff * 0.65 + Math.max(0, lumDiff) * 0.55) * satBonus;
+        contrastSum += sideC;
+        contrastCount++;
+      }
+    }
+
+    var denom = samples - 4;
+    var meanGrad = gradSum / denom;
+    var support = onBorder ? 0.52 : clamp((strongCount / denom) * 0.65 + clamp(meanGrad / 48, 0, 1) * 0.35, 0, 1);
+    edgeSupports.push(support);
+
+    var meanContrast = contrastCount > 0 ? clamp((contrastSum / contrastCount) / 48, 0, 1) : 0.45;
+    contrastSides.push(meanContrast);
+  }
+
+  // Require reasonable support across sides (don't reward a box where 3 sides are in mid-air)
+  var sortedEdge = edgeSupports.slice().sort(function (a, b) { return a - b; });
+  var edgeScore = (edgeSupports[0] + edgeSupports[1] + edgeSupports[2] + edgeSupports[3]) * 0.25;
+  var minEdgePenalty = sortedEdge[0] < 0.18 && borderSides === 0 ? 0.72 : 1.0;
+
+  var contrastScore = (contrastSides[0] + contrastSides[1] + contrastSides[2] + contrastSides[3]) * 0.25;
+
+  // Area score: sweet spot 0.25..0.88; full-frame border box penalized unless genuinely partial
+  var areaScore = area < 0.25 ? (area / 0.25) * 0.82
+    : area <= 0.88 ? 1.0
+    : clamp(1 - (area - 0.88) * 3.5, 0.35, 1);
+
+  if (borderSides >= 4 && area > 0.94) {
+    areaScore *= 0.42;
+  }
+
+  var total = (
+    edgeScore * 0.36 +
+    contrastScore * 0.24 +
+    ang.score * 0.22 +
+    areaScore * 0.18
+  ) * minEdgePenalty * (strategyWeight || 1.0);
+
+  return {
+    corners: q,
+    score: clamp(total, 0, 1),
+    edgeScore: edgeScore,
+    contrastScore: contrastScore,
+    angleScore: ang.score,
+    areaRatio: area,
+    borderSides: borderSides
+  };
+}
+
+/* ============================================================================
+ * 4. OPENCV.JS STRATEGIES A, B, C
+ * ========================================================================== */
+function opencvApproxContourToQuad(cv, contour, w, h) {
+  var hull = new cv.Mat();
+  var approx = new cv.Mat();
+  var res = null;
+  try {
+    cv.convexHull(contour, hull, false, true);
+    var peri = cv.arcLength(hull, true);
+    var epsList = [0.02, 0.03, 0.04, 0.055, 0.015];
+    for (var e = 0; e < epsList.length; e++) {
+      cv.approxPolyDP(hull, approx, epsList[e] * peri, true);
+      if (approx.rows === 4 && cv.isContourConvex(approx)) {
+        var pts = [];
+        for (var k = 0; k < 4; k++) {
+          pts.push({
+            x: clamp(approx.data32S[k * 2] / w, 0, 1),
+            y: clamp(approx.data32S[k * 2 + 1] / h, 0, 1)
+          });
+        }
+        res = pts;
+        break;
+      }
+    }
+    if (!res && hull.rows >= 4) {
+      // Fallback: 4 extreme points on convex hull (TL, TR, BR, BL)
+      var tl = null, tr = null, br = null, bl = null;
+      var minSum = 1e9, maxSum = -1e9, minDiff = 1e9, maxDiff = -1e9;
+      for (var i = 0; i < hull.rows; i++) {
+        var hx = hull.data32S[i * 2] / w;
+        var hy = hull.data32S[i * 2 + 1] / h;
+        var s = hx + hy;
+        var d = hx - hy;
+        if (s < minSum) { minSum = s; tl = { x: hx, y: hy }; }
+        if (s > maxSum) { maxSum = s; br = { x: hx, y: hy }; }
+        if (d > maxDiff) { maxDiff = d; tr = { x: hx, y: hy }; }
+        if (d < minDiff) { minDiff = d; bl = { x: hx, y: hy }; }
+      }
+      if (tl && tr && br && bl) res = [tl, tr, br, bl];
+    }
+  } catch (err) {
+    res = null;
+  } finally {
+    hull.delete();
+    approx.delete();
+  }
+  return res;
+}
+
+function runOpenCVStrategies(rgbaData, w, h, maps) {
+  var cv = cvInstance;
+  if (!cv || !cv.Mat) return [];
+  var candidates = [];
+  var imgArea = w * h;
+  var src = null, rgb = null, gray = null, smooth = null;
+
+  try {
+    src = new cv.Mat(h, w, cv.CV_8UC4);
+    src.data.set(rgbaData);
+    rgb = new cv.Mat();
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+    gray = new cv.Mat();
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+
+    /* ---------- STRATEGY A: Bilateral/Gaussian + Adaptive Canny + Dilate/Close + Contours ---------- */
+    smooth = new cv.Mat();
+    try {
+      cv.bilateralFilter(gray, smooth, 7, 55, 55, cv.BORDER_DEFAULT);
+    } catch (eB) {
+      cv.GaussianBlur(gray, smooth, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
+    }
+
+    // Estimate median luminance on sampled pixels for adaptive Canny thresholds
+    var hist = new Int32Array(256);
+    var gBytes = smooth.data;
+    var step = Math.max(1, Math.floor(gBytes.length / 8000));
+    var totalSamples = 0;
+    for (var gi = 0; gi < gBytes.length; gi += step) {
+      hist[gBytes[gi]]++;
+      totalSamples++;
+    }
+    var med = 128;
+    var acc = 0;
+    var half = totalSamples * 0.5;
+    for (var hv = 0; hv < 256; hv++) {
+      acc += hist[hv];
+      if (acc >= half) { med = hv; break; }
+    }
+    var cannyPairs = [
+      [Math.max(12, Math.round(med * 0.52)), Math.min(220, Math.round(med * 1.32))],
+      [18, 68],
+      [40, 130]
+    ];
+    var kDil = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+    var kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
+
+    for (var cp = 0; cp < cannyPairs.length; cp++) {
+      var edges = new cv.Mat();
+      var morphed = new cv.Mat();
+      var contours = new cv.MatVector();
+      var hierarchy = new cv.Mat();
+      try {
+        cv.Canny(smooth, edges, cannyPairs[cp][0], cannyPairs[cp][1]);
+        cv.dilate(edges, morphed, kDil);
+        cv.morphologyEx(morphed, morphed, cv.MORPH_CLOSE, kClose);
+        cv.findContours(morphed, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        for (var ci = 0; ci < contours.size(); ci++) {
+          var cnt = contours.get(ci);
+          var area = cv.contourArea(cnt);
+          var ratio = area / imgArea;
+          if (ratio >= 0.18 && ratio <= 0.98) {
+            var qPts = opencvApproxContourToQuad(cv, cnt, w, h);
+            if (qPts) {
+              candidates.push({ pts: qPts, strategy: 'A-opencv-canny', weight: 1.02 });
+            }
+          }
+          cnt.delete();
+        }
+      } catch (eA) {} finally {
+        edges.delete();
+        morphed.delete();
+        contours.delete();
+        hierarchy.delete();
+      }
+    }
+    kDil.delete();
+    kClose.delete();
+
+    /* ---------- STRATEGY B: Lab / Colour-Gradient Edges + HoughLinesP -> 4-Line Intersect ---------- */
+    var lab = null, channels = null, combinedEdges = null, lines = null;
+    try {
+      lab = new cv.Mat();
+      if (typeof cv.COLOR_RGB2Lab !== 'undefined') {
+        cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
+      } else {
+        lab = rgb.clone();
+      }
+      channels = new cv.MatVector();
+      cv.split(lab, channels);
+      combinedEdges = cv.Mat.zeros(h, w, cv.CV_8UC1);
+      for (var chIdx = 0; chIdx < channels.size(); chIdx++) {
+        var chMat = channels.get(chIdx);
+        var chBlur = new cv.Mat();
+        var chEdge = new cv.Mat();
+        try {
+          cv.GaussianBlur(chMat, chBlur, new cv.Size(5, 5), 0);
+          var loT = chIdx === 0 ? 22 : 12;
+          var hiT = chIdx === 0 ? 75 : 42;
+          cv.Canny(chBlur, chEdge, loT, hiT);
+          cv.max(combinedEdges, chEdge, combinedEdges);
+        } finally {
+          chMat.delete();
+          chBlur.delete();
+          chEdge.delete();
+        }
+      }
+
+      // Also extract contour quad directly from Lab colour edges
+      var kLabClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(7, 7));
+      var labClosed = new cv.Mat();
+      var labContours = new cv.MatVector();
+      var labHier = new cv.Mat();
+      try {
+        cv.morphologyEx(combinedEdges, labClosed, cv.MORPH_CLOSE, kLabClose);
+        cv.findContours(labClosed, labContours, labHier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        for (var lci = 0; lci < labContours.size(); lci++) {
+          var lcnt = labContours.get(lci);
+          var lRatio = cv.contourArea(lcnt) / imgArea;
+          if (lRatio >= 0.18 && lRatio <= 0.98) {
+            var lq = opencvApproxContourToQuad(cv, lcnt, w, h);
+            if (lq) candidates.push({ pts: lq, strategy: 'B-opencv-color-contour', weight: 1.03 });
+          }
+          lcnt.delete();
+        }
+      } finally {
+        kLabClose.delete();
+        labClosed.delete();
+        labContours.delete();
+        labHier.delete();
+      }
+
+      // HoughLinesP -> group into Top, Bottom, Left, Right strongest boundary lines
+      lines = new cv.Mat();
+      var minLineLen = Math.max(28, Math.round(Math.min(w, h) * 0.14));
+      cv.HoughLinesP(combinedEdges, lines, 1, Math.PI / 180, 42, minLineLen, Math.round(minLineLen * 0.28));
+      var segs = [];
+      for (var li = 0; li < lines.rows; li++) {
+        var lx1 = lines.data32S[li * 4] / w;
+        var ly1 = lines.data32S[li * 4 + 1] / h;
+        var lx2 = lines.data32S[li * 4 + 2] / w;
+        var ly2 = lines.data32S[li * 4 + 3] / h;
+        var slen = hypot2(lx2 - lx1, ly2 - ly1);
+        if (slen > 0.11) {
+          segs.push({ x1: lx1, y1: ly1, x2: lx2, y2: ly2, len: slen });
+        }
+      }
+      var houghQuad = buildQuadFromSegments(segs);
+      if (houghQuad) {
+        candidates.push({ pts: houghQuad, strategy: 'B-opencv-hough', weight: 1.04 });
+      }
+    } catch (eB2) {} finally {
+      if (lab) lab.delete();
+      if (channels) channels.delete();
+      if (combinedEdges) combinedEdges.delete();
+      if (lines) lines.delete();
+    }
+
+    /* ---------- STRATEGY C: Low-Saturation/High-Value Paper Mask + Centre-Seeded GrabCut ---------- */
+    if (typeof cv.grabCut === 'function') {
+      var gcW = Math.min(w, 220);
+      var gcScale = gcW / w;
+      var gcH = Math.max(48, Math.round(h * gcScale));
+      var smallRgb = new cv.Mat();
+      var hsv = new cv.Mat();
+      var gcMask = new cv.Mat(gcH, gcW, cv.CV_8UC1);
+      var bgdModel = new cv.Mat();
+      var fgdModel = new cv.Mat();
+      var binMask = new cv.Mat(gcH, gcW, cv.CV_8UC1);
+      var gcContours = new cv.MatVector();
+      var gcHier = new cv.Mat();
+      try {
+        cv.resize(rgb, smallRgb, new cv.Size(gcW, gcH), 0, 0, cv.INTER_AREA);
+        cv.cvtColor(smallRgb, hsv, cv.COLOR_RGB2HSV);
+        var hsvData = hsv.data;
+        var mData = gcMask.data;
+        var bMarginX = Math.max(3, Math.round(gcW * 0.035));
+        var bMarginY = Math.max(3, Math.round(gcH * 0.035));
+        var fgCount = 0;
+        var bgCount = 0;
+        for (var gy = 0; gy < gcH; gy++) {
+          for (var gx = 0; gx < gcW; gx++) {
+            var pIdx = gy * gcW + gx;
+            var sVal = hsvData[pIdx * 3 + 1];
+            var vVal = hsvData[pIdx * 3 + 2];
+            var isBorder = gx < bMarginX || gx >= gcW - bMarginX || gy < bMarginY || gy >= gcH - bMarginY;
+            var isCenter = gx > gcW * 0.34 && gx < gcW * 0.66 && gy > gcH * 0.34 && gy < gcH * 0.66;
+            if (isBorder) {
+              mData[pIdx] = (sVal > 55 || vVal < 145) ? cv.GC_BGD : cv.GC_PR_BGD;
+              bgCount++;
+            } else if (isCenter && sVal <= 78 && vVal >= 125) {
+              mData[pIdx] = cv.GC_FGD;
+              fgCount++;
+            } else if (sVal <= 74 && vVal >= 132) {
+              mData[pIdx] = cv.GC_PR_FGD;
+              fgCount++;
+            } else {
+              mData[pIdx] = cv.GC_PR_BGD;
+              bgCount++;
+            }
+          }
+        }
+        if (fgCount > 40 && bgCount > 40) {
+          var rect = new cv.Rect(bMarginX, bMarginY, gcW - bMarginX * 2, gcH - bMarginY * 2);
+          cv.grabCut(smallRgb, gcMask, rect, bgdModel, fgdModel, 2, cv.GC_INIT_WITH_MASK);
+          var bOut = binMask.data;
+          for (var mi = 0; mi < gcW * gcH; mi++) {
+            bOut[mi] = (mData[mi] === cv.GC_FGD || mData[mi] === cv.GC_PR_FGD) ? 255 : 0;
+          }
+          var kGc = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
+          cv.morphologyEx(binMask, binMask, cv.MORPH_CLOSE, kGc);
+          kGc.delete();
+
+          cv.findContours(binMask, gcContours, gcHier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+          var bestGcArea = 0;
+          var bestGcQuad = null;
+          for (var gci = 0; gci < gcContours.size(); gci++) {
+            var gcnt = gcContours.get(gci);
+            var gArea = cv.contourArea(gcnt);
+            if (gArea > bestGcArea && gArea / (gcW * gcH) >= 0.18) {
+              var gq = opencvApproxContourToQuad(cv, gcnt, gcW, gcH);
+              if (gq) {
+                bestGcArea = gArea;
+                bestGcQuad = gq;
+              }
+            }
+            gcnt.delete();
+          }
+          if (bestGcQuad) {
+            candidates.push({ pts: bestGcQuad, strategy: 'C-opencv-grabcut', weight: 1.0 });
+          }
+        }
+      } catch (eC) {} finally {
+        smallRgb.delete();
+        hsv.delete();
+        gcMask.delete();
+        bgdModel.delete();
+        fgdModel.delete();
+        binMask.delete();
+        gcContours.delete();
+        gcHier.delete();
+      }
+    }
+  } catch (err) {
+    // Pure-JS strategies will still run seamlessly
+  } finally {
+    if (src) src.delete();
+    if (rgb) rgb.delete();
+    if (gray) gray.delete();
+    if (smooth) smooth.delete();
+  }
+
+  return candidates;
+}
+
+/* Group Hough line segments into Top, Bottom, Left, Right boundary lines & intersect */
+function buildQuadFromSegments(segs) {
+  if (!segs || segs.length < 4) return null;
+  var horiz = [];
+  var vert = [];
+  for (var i = 0; i < segs.length; i++) {
+    var s = segs[i];
+    var ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1) * 180 / Math.PI;
+    if (ang < 0) ang += 180;
+    var mx = (s.x1 + s.x2) * 0.5;
+    var my = (s.y1 + s.y2) * 0.5;
+    if (ang < 32 || ang > 148) {
+      horiz.push({ s: s, mx: mx, my: my });
+    } else if (ang > 58 && ang < 122) {
+      vert.push({ s: s, mx: mx, my: my });
+    }
+  }
+  if (horiz.length < 2 || vert.length < 2) return null;
+
+  var topCand = horiz.filter(function (h) { return h.my < 0.45; });
+  var botCand = horiz.filter(function (h) { return h.my > 0.55; });
+  var leftCand = vert.filter(function (v) { return v.mx < 0.45; });
+  var rightCand = vert.filter(function (v) { return v.mx > 0.55; });
+
+  function pickStrongestOuter(list, preferLow, axis) {
+    if (!list.length) return null;
+    var best = null;
+    var bestScore = -1e9;
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j];
+      var pos = axis === 'y' ? item.my : item.mx;
+      var outerBonus = preferLow ? (0.5 - pos) : (pos - 0.5);
+      var sc = item.s.len * 2.2 + outerBonus * 0.55;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = item.s;
+      }
+    }
+    return best ? lineFromPoints({ x: best.x1, y: best.y1 }, { x: best.x2, y: best.y2 }) : null;
+  }
+
+  var topL = pickStrongestOuter(topCand, true, 'y');
+  var botL = pickStrongestOuter(botCand, false, 'y');
+  var leftL = pickStrongestOuter(leftCand, true, 'x');
+  var rightL = pickStrongestOuter(rightCand, false, 'x');
+  if (!topL || !botL || !leftL || !rightL) return null;
+
+  var tl = intersectLines(topL.a, topL.b, topL.c, leftL.a, leftL.b, leftL.c);
+  var tr = intersectLines(topL.a, topL.b, topL.c, rightL.a, rightL.b, rightL.c);
+  var br = intersectLines(botL.a, botL.b, botL.c, rightL.a, rightL.b, rightL.c);
+  var bl = intersectLines(botL.a, botL.b, botL.c, leftL.a, leftL.b, leftL.c);
+  if (!tl || !tr || !br || !bl) return null;
+  var all = [tl, tr, br, bl];
+  for (var k = 0; k < 4; k++) {
+    if (all[k].x < -0.18 || all[k].x > 1.18 || all[k].y < -0.18 || all[k].y > 1.18) return null;
+  }
+  return all;
+}
+
+/* ============================================================================
+ * 5. PURE-JS MULTI-STRATEGY FALLBACK (ALWAYS RUNS & COMPLEMENTS OPENCV)
+ * ========================================================================== */
+function pureJsConvexHull(points) {
   if (points.length <= 3) return points.slice();
   var pts = points.slice().sort(function (a, b) {
     return a.x === b.x ? a.y - b.y : a.x - b.x;
   });
+  function cross(o, a, b) {
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  }
   var lower = [];
-  for (var i = 0; i < pts.length; i++) {
-    while (lower.length >= 2 && cross2D(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) {
+  var i;
+  for (i = 0; i < pts.length; i++) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) {
       lower.pop();
     }
     lower.push(pts[i]);
   }
   var upper = [];
-  for (var j = pts.length - 1; j >= 0; j--) {
-    while (upper.length >= 2 && cross2D(upper[upper.length - 2], upper[upper.length - 1], pts[j]) <= 0) {
+  for (i = pts.length - 1; i >= 0; i--) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) {
       upper.pop();
     }
-    upper.push(pts[j]);
+    upper.push(pts[i]);
   }
   upper.pop();
   lower.pop();
   return lower.concat(upper);
 }
 
-function quadArea(pts) {
-  var area = 0;
-  for (var i = 0; i < pts.length; i++) {
-    var j = (i + 1) % pts.length;
-    area += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
-  }
-  return Math.abs(area) * 0.5;
-}
-
-function solveLinear8(A, b) {
-  var n = 8;
-  var M = [];
-  for (var r = 0; r < n; r++) {
-    M.push(A[r].slice().concat([b[r]]));
-  }
-  for (var col = 0; col < n; col++) {
-    var maxRow = col;
-    for (var row = col + 1; row < n; row++) {
-      if (Math.abs(M[row][col]) > Math.abs(M[maxRow][col])) maxRow = row;
-    }
-    var tmp = M[col];
-    M[col] = M[maxRow];
-    M[maxRow] = tmp;
-    var pivot = M[col][col];
-    if (Math.abs(pivot) < 1e-10) return null;
-    for (var j = col; j <= n; j++) M[col][j] /= pivot;
-    for (var r2 = 0; r2 < n; r2++) {
-      if (r2 === col) continue;
-      var factor = M[r2][col];
-      for (var j2 = col; j2 <= n; j2++) M[r2][j2] -= factor * M[col][j2];
-    }
-  }
-  var sol = new Array(n);
-  for (var k = 0; k < n; k++) sol[k] = M[k][n];
-  return sol;
-}
-
-// Compute best 4 corners from a convex hull by finding extreme projections + greedy area maximization
-function simplifyHullToQuad(hull) {
-  if (hull.length < 4) return null;
-  if (hull.length === 4) return orderPoints(hull);
-
-  var tl = hull[0], tr = hull[0], br = hull[0], bl = hull[0];
+function fitQuadToHull(hull) {
+  if (!hull || hull.length < 4) return null;
+  var tl = null, tr = null, br = null, bl = null;
+  var minSum = 1e9, maxSum = -1e9, minDiff = 1e9, maxDiff = -1e9;
   for (var i = 0; i < hull.length; i++) {
     var p = hull[i];
-    if (p.x + p.y < tl.x + tl.y) tl = p;
-    if (p.x + p.y > br.x + br.y) br = p;
-    if (p.x - p.y > tr.x - tr.y) tr = p;
-    if (p.x - p.y < bl.x - bl.y) bl = p;
+    var s = p.x + p.y;
+    var d = p.x - p.y;
+    if (s < minSum) { minSum = s; tl = p; }
+    if (s > maxSum) { maxSum = s; br = p; }
+    if (d > maxDiff) { maxDiff = d; tr = p; }
+    if (d < minDiff) { minDiff = d; bl = p; }
   }
-  var best = [tl, tr, br, bl];
-  var bestArea = quadArea(best);
-
-  for (var pass = 0; pass < 3; pass++) {
-    for (var k = 0; k < 4; k++) {
-      for (var h = 0; h < hull.length; h++) {
-        var cand = best.slice();
-        cand[k] = hull[h];
-        var a = quadArea(cand);
-        if (a > bestArea) {
-          bestArea = a;
-          best = cand;
-        }
-      }
-    }
-  }
-  return orderPoints(best);
+  if (!tl || !tr || !br || !bl) return null;
+  return [tl, tr, br, bl];
 }
 
-// Detect ONLY the document page edges (rejects surrounding table/desk & interior text)
-function detectDocumentQuad(rgba, w, h) {
-  var total = w * h;
-  var lum = new Float32Array(total);
-  var rArr = new Float32Array(total);
-  var gArr = new Float32Array(total);
-  var bArr = new Float32Array(total);
-
-  var bgR = 0, bgG = 0, bgB = 0, bgL = 0, bgCnt = 0;
-  var bx = Math.max(2, Math.floor(w * 0.035));
-  var by = Math.max(2, Math.floor(h * 0.035));
-
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      var idx = y * w + x;
-      var o = idx * 4;
-      var r = rgba[o];
-      var g = rgba[o + 1];
-      var b = rgba[o + 2];
-      var l = r * 0.299 + g * 0.587 + b * 0.114;
-      rArr[idx] = r;
-      gArr[idx] = g;
-      bArr[idx] = b;
-      lum[idx] = l;
-      if (x < bx || x >= w - bx || y < by || y >= h - by) {
-        bgR += r; bgG += g; bgB += b; bgL += l; bgCnt++;
-      }
-    }
+function fitLineLeastSquares(pts) {
+  if (pts.length < 4) return null;
+  var mx = 0, my = 0;
+  var i;
+  for (i = 0; i < pts.length; i++) { mx += pts[i].x; my += pts[i].y; }
+  mx /= pts.length;
+  my /= pts.length;
+  var sxx = 0, syy = 0, sxy = 0;
+  for (i = 0; i < pts.length; i++) {
+    var dx = pts[i].x - mx;
+    var dy = pts[i].y - my;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
   }
-  if (bgCnt > 0) {
-    bgR /= bgCnt; bgG /= bgCnt; bgB /= bgCnt; bgL /= bgCnt;
-  }
+  // Normal of best-fit line is eigenvector of smallest eigenvalue
+  var theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  var nx = -Math.sin(theta);
+  var ny = Math.cos(theta);
+  var c = -(nx * mx + ny * my);
+  return { a: nx, b: ny, c: c };
+}
 
-  var fgR = 0, fgG = 0, fgB = 0, fgL = 0, fgCnt = 0;
-  var cx0 = Math.floor(w * 0.30), cx1 = Math.floor(w * 0.70);
-  var cy0 = Math.floor(h * 0.30), cy1 = Math.floor(h * 0.70);
-  for (var cy = cy0; cy < cy1; cy++) {
-    for (var cx = cx0; cx < cx1; cx++) {
-      var cidx = cy * w + cx;
-      fgR += rArr[cidx]; fgG += gArr[cidx]; fgB += bArr[cidx]; fgL += lum[cidx]; fgCnt++;
-    }
-  }
-  if (fgCnt > 0) {
-    fgR /= fgCnt; fgG /= fgCnt; fgB /= fgCnt; fgL /= fgCnt;
-  }
-
-  var bgFgDist = Math.sqrt(
-    (fgR - bgR) * (fgR - bgR) +
-    (fgG - bgG) * (fgG - bgG) +
-    (fgB - bgB) * (fgB - bgB)
-  );
-
-  var blur = new Float32Array(total);
-  for (var y2 = 1; y2 < h - 1; y2++) {
-    for (var x2 = 1; x2 < w - 1; x2++) {
-      var i2 = y2 * w + x2;
-      blur[i2] = (
-        lum[i2 - w - 1] + lum[i2 - w] * 2 + lum[i2 - w + 1] +
-        lum[i2 - 1] * 2 + lum[i2] * 4 + lum[i2 + 1] * 2 +
-        lum[i2 + w - 1] + lum[i2 + w] * 2 + lum[i2 + w + 1]
-      ) / 16;
-    }
-  }
-
-  var grad = new Float32Array(total);
-  var maxGrad = 1;
-  for (var y3 = 2; y3 < h - 2; y3++) {
-    for (var x3 = 2; x3 < w - 2; x3++) {
-      var i3 = y3 * w + x3;
-      var gx = -blur[i3 - w - 1] + blur[i3 - w + 1] - 2 * blur[i3 - 1] + 2 * blur[i3 + 1] - blur[i3 + w - 1] + blur[i3 + w + 1];
-      var gy = -blur[i3 - w - 1] - 2 * blur[i3 - w] - blur[i3 - w + 1] + blur[i3 + w - 1] + 2 * blur[i3 + w] + blur[i3 + w + 1];
-      var mag = Math.sqrt(gx * gx + gy * gy);
-      grad[i3] = mag;
-      if (mag > maxGrad) maxGrad = mag;
-    }
-  }
-
+function runPureJSStrategies(data, w, h, maps) {
   var candidates = [];
+  var chR = maps.chR;
+  var chG = maps.chG;
+  var chB = maps.chB;
+  var lum = maps.lum;
+  var sat = maps.sat;
+  var val = maps.val;
+  var colorGrad = maps.colorGrad;
 
-  if (bgFgDist > 24) {
-    var mask = new Uint8Array(total);
-    for (var p = 0; p < total; p++) {
-      var dBg = Math.sqrt(
-        (rArr[p] - bgR) * (rArr[p] - bgR) +
-        (gArr[p] - bgG) * (gArr[p] - bgG) +
-        (bArr[p] - bgB) * (bArr[p] - bgB)
-      );
-      var dFg = Math.sqrt(
-        (rArr[p] - fgR) * (rArr[p] - fgR) +
-        (gArr[p] - fgG) * (gArr[p] - fgG) +
-        (bArr[p] - fgB) * (bArr[p] - fgB)
-      );
-      var isBrightNeutral = lum[p] > Math.max(125, bgL + 18) && (Math.max(rArr[p], gArr[p], bArr[p]) - Math.min(rArr[p], gArr[p], bArr[p])) < 55;
-      if (dBg > bgFgDist * 0.44 && (dFg < dBg * 1.15 || isBrightNeutral)) {
-        mask[p] = 1;
+  /* ---------- Pure-JS Strategy C: Low-Saturation/High-Value Centre-Seeded Paper Mask ---------- */
+  // Estimate border background colour & center foreground colour
+  var bR = 0, bG = 0, bB = 0, bCount = 0;
+  var cR = 0, cG = 0, cB = 0, cCount = 0;
+  var x, y, idx;
+  for (y = 0; y < h; y++) {
+    for (x = 0; x < w; x++) {
+      idx = y * w + x;
+      if (x < w * 0.04 || x > w * 0.96 || y < h * 0.04 || y > h * 0.96) {
+        bR += chR[idx]; bG += chG[idx]; bB += chB[idx]; bCount++;
+      } else if (x > w * 0.3 && x < w * 0.7 && y > h * 0.3 && y < h * 0.7) {
+        cR += chR[idx]; cG += chG[idx]; cB += chB[idx]; cCount++;
       }
     }
+  }
+  bR /= Math.max(1, bCount); bG /= Math.max(1, bCount); bB /= Math.max(1, bCount);
+  cR /= Math.max(1, cCount); cG /= Math.max(1, cCount); cB /= Math.max(1, cCount);
 
-    var visited = new Uint8Array(total);
-    var bestComp = null;
-    var bestCount = 0;
-    var queue = new Int32Array(total);
-    var step = 2;
-    for (var sy = by; sy < h - by; sy += step) {
-      for (var sx = bx; sx < w - bx; sx += step) {
-        var startIdx = sy * w + sx;
-        if (!mask[startIdx] || visited[startIdx]) continue;
-        var head = 0, tail = 0;
-        queue[tail++] = startIdx;
-        visited[startIdx] = 1;
-        var boundaryPts = [];
-        var count = 0;
-        while (head < tail) {
-          var cur = queue[head++];
-          count++;
-          var cxp = cur % w;
-          var cyp = (cur - cxp) / w;
-          var isEdge = false;
-          var nbs = [cur - 1, cur + 1, cur - w, cur + w];
-          for (var nb = 0; nb < 4; nb++) {
-            var ni = nbs[nb];
-            var nx = ni % w;
-            var ny = (ni - nx) / w;
-            if (nx <= 0 || nx >= w - 1 || ny <= 0 || ny >= h - 1 || !mask[ni]) {
-              isEdge = true;
-            } else if (!visited[ni]) {
-              visited[ni] = 1;
-              queue[tail++] = ni;
-            }
-          }
-          if (isEdge && (count % 2 === 0)) {
-            boundaryPts.push({ x: cxp, y: cyp });
-          }
+  var bgCenterDist = Math.abs(cR - bR) + Math.abs(cG - bG) + Math.abs(cB - bB);
+  var stride = Math.max(1, Math.round(Math.max(w, h) / 220));
+  var mw = Math.max(16, Math.floor(w / stride));
+  var mh = Math.max(16, Math.floor(h / stride));
+  var mask = new Uint8Array(mw * mh);
+
+  for (var my = 0; my < mh; my++) {
+    var sy = Math.min(h - 1, my * stride);
+    for (var mx = 0; mx < mw; mx++) {
+      var sx = Math.min(w - 1, mx * stride);
+      var p = sy * w + sx;
+      var dCenter = Math.abs(chR[p] - cR) + Math.abs(chG[p] - cG) + Math.abs(chB[p] - cB);
+      var dBg = Math.abs(chR[p] - bR) + Math.abs(chG[p] - bG) + Math.abs(chB[p] - bB);
+      var looksPaper = (sat[p] <= 76 && val[p] >= 122);
+      if (bgCenterDist > 36) {
+        mask[my * mw + mx] = (dCenter * 1.15 < dBg && (looksPaper || lum[p] > (bR + bG + bB) / 3 + 12)) ? 1 : 0;
+      } else {
+        mask[my * mw + mx] = looksPaper && val[p] > 145 ? 1 : 0;
+      }
+    }
+  }
+
+  // Centre-seeded BFS to keep only the main connected paper component
+  var visited = new Uint8Array(mw * mh);
+  var queue = new Int32Array(mw * mh);
+  var qHead = 0, qTail = 0;
+  var seedX = Math.floor(mw * 0.5);
+  var seedY = Math.floor(mh * 0.5);
+  for (var dy = -Math.floor(mh * 0.12); dy <= Math.floor(mh * 0.12); dy++) {
+    for (var dx = -Math.floor(mw * 0.12); dx <= Math.floor(mw * 0.12); dx++) {
+      var tx = clamp(seedX + dx, 0, mw - 1);
+      var ty = clamp(seedY + dy, 0, mh - 1);
+      var tp = ty * mw + tx;
+      if (mask[tp] && !visited[tp]) {
+        visited[tp] = 1;
+        queue[qTail++] = tp;
+      }
+    }
+  }
+  while (qHead < qTail) {
+    var cur = queue[qHead++];
+    var cx = cur % mw;
+    var cy = (cur - cx) / mw;
+    var nb;
+    if (cx > 0) { nb = cur - 1; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[qTail++] = nb; } }
+    if (cx < mw - 1) { nb = cur + 1; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[qTail++] = nb; } }
+    if (cy > 0) { nb = cur - mw; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[qTail++] = nb; } }
+    if (cy < mh - 1) { nb = cur + mw; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[qTail++] = nb; } }
+  }
+
+  if (qTail > mw * mh * 0.16 && qTail < mw * mh * 0.985) {
+    var boundaryPts = [];
+    for (my = 0; my < mh; my++) {
+      for (mx = 0; mx < mw; mx++) {
+        var mp = my * mw + mx;
+        if (!visited[mp]) continue;
+        if (mx === 0 || mx === mw - 1 || my === 0 || my === mh - 1 ||
+            !visited[mp - 1] || !visited[mp + 1] || !visited[mp - mw] || !visited[mp + mw]) {
+          boundaryPts.push({ x: mx / (mw - 1), y: my / (mh - 1) });
         }
-        if (count > bestCount) {
-          bestCount = count;
-          bestComp = boundaryPts;
-        }
       }
     }
+    var hull = pureJsConvexHull(boundaryPts);
+    var maskQuad = fitQuadToHull(hull);
+    if (maskQuad) {
+      candidates.push({ pts: maskQuad, strategy: 'C-purejs-mask', weight: 0.98 });
+    }
+  }
 
-    if (bestComp && bestCount > total * 0.14 && bestCount < total * 0.96 && bestComp.length >= 16) {
-      var hullA = convexHull(bestComp);
-      var quadA = simplifyHullToQuad(hullA);
-      if (quadA) {
-        candidates.push(quadA);
+  /* ---------- Pure-JS Strategy A/B: Colour-Gradient Ray-Cast + Least-Squares Edge Fit ---------- */
+  // Cast rays inward from all 4 borders on colourGrad map to find the outermost strong page boundary
+  var gradThresh = Math.max(16, maps.maxGrad * 0.17);
+  var topPts = [], botPts = [], leftPts = [], rightPts = [];
+  var rStepX = Math.max(2, Math.floor(w / 56));
+  var rStepY = Math.max(2, Math.floor(h / 56));
+  var marginX = Math.floor(w * 0.12);
+  var marginY = Math.floor(h * 0.12);
+
+  for (x = marginX; x < w - marginX; x += rStepX) {
+    for (y = 2; y < Math.floor(h * 0.44); y++) {
+      if (colorGrad[y * w + x] >= gradThresh) {
+        topPts.push({ x: x / (w - 1), y: y / (h - 1) });
+        break;
+      }
+    }
+    for (y = h - 3; y > Math.floor(h * 0.56); y--) {
+      if (colorGrad[y * w + x] >= gradThresh) {
+        botPts.push({ x: x / (w - 1), y: y / (h - 1) });
+        break;
+      }
+    }
+  }
+  for (y = marginY; y < h - marginY; y += rStepY) {
+    for (x = 2; x < Math.floor(w * 0.44); x++) {
+      if (colorGrad[y * w + x] >= gradThresh) {
+        leftPts.push({ x: x / (w - 1), y: y / (h - 1) });
+        break;
+      }
+    }
+    for (x = w - 3; x > Math.floor(w * 0.56); x--) {
+      if (colorGrad[y * w + x] >= gradThresh) {
+        rightPts.push({ x: x / (w - 1), y: y / (h - 1) });
+        break;
       }
     }
   }
 
-  var edgeThresh = Math.max(28, maxGrad * 0.22);
-  var edgePts = [];
-  for (var ey = by; ey < h - by; ey += 2) {
-    for (var ex = bx; ex < w - bx; ex += 2) {
-      if (grad[ey * w + ex] >= edgeThresh) {
-        edgePts.push({ x: ex, y: ey });
-      }
-    }
-  }
-  if (edgePts.length >= 24) {
-    var hullB = convexHull(edgePts);
-    var quadB = simplifyHullToQuad(hullB);
-    if (quadB) {
-      candidates.push(quadB);
-    }
+  // Robustly filter outlier ray hits (keep inliers near median coordinate)
+  function filterInliers(pts, axis) {
+    if (pts.length < 5) return pts;
+    var vals = pts.map(function (p) { return p[axis]; }).sort(function (a, b) { return a - b; });
+    var med = vals[Math.floor(vals.length * 0.5)];
+    var filtered = pts.filter(function (p) { return Math.abs(p[axis] - med) < 0.14; });
+    return filtered.length >= 4 ? filtered : pts;
   }
 
-  function scoreQuad(q) {
-    var area = quadArea(q);
-    var areaRatio = area / total;
-    if (areaRatio < 0.16 || areaRatio > 0.96) return -1;
+  var tLine = fitLineLeastSquares(filterInliers(topPts, 'y'));
+  var bLine = fitLineLeastSquares(filterInliers(botPts, 'y'));
+  var lLine = fitLineLeastSquares(filterInliers(leftPts, 'x'));
+  var rLine = fitLineLeastSquares(filterInliers(rightPts, 'x'));
 
-    var wTop = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
-    var wBot = Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y);
-    var hLeft = Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y);
-    var hRight = Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y);
-    var minSide = Math.min(wTop, wBot, hLeft, hRight);
-    if (minSide < Math.min(w, h) * 0.22) return -1;
+  // Partial-page extension: if 1 or 2 sides are missing (page exits frame), substitute frame border
+  var usedBorderFallback = 0;
+  if (!tLine) { tLine = { a: 0, b: 1, c: 0 }; usedBorderFallback++; }
+  if (!bLine) { bLine = { a: 0, b: 1, c: -1 }; usedBorderFallback++; }
+  if (!lLine) { lLine = { a: 1, b: 0, c: 0 }; usedBorderFallback++; }
+  if (!rLine) { rLine = { a: 1, b: 0, c: -1 }; usedBorderFallback++; }
 
-    var sideSupport = 0;
-    var samples = 24;
-    for (var s = 0; s < 4; s++) {
-      var p0 = q[s];
-      var p1 = q[(s + 1) % 4];
-      var hits = 0;
-      for (var t = 1; t < samples; t++) {
-        var frac = t / samples;
-        var sx = Math.round(p0.x + (p1.x - p0.x) * frac);
-        var sy = Math.round(p0.y + (p1.y - p0.y) * frac);
-        var bestLocal = 0;
-        for (var dy = -2; dy <= 2; dy++) {
-          for (var dx = -2; dx <= 2; dx++) {
-            var nx = Math.max(0, Math.min(w - 1, sx + dx));
-            var ny = Math.max(0, Math.min(h - 1, sy + dy));
-            if (grad[ny * w + nx] > bestLocal) bestLocal = grad[ny * w + nx];
-          }
-        }
-        if (bestLocal >= edgeThresh * 0.65) hits++;
-      }
-      sideSupport += hits / (samples - 1);
-    }
-    sideSupport /= 4;
-
-    var symmetry = 1 - Math.abs(wTop - wBot) / Math.max(1, Math.max(wTop, wBot)) * 0.45
-                     - Math.abs(hLeft - hRight) / Math.max(1, Math.max(hLeft, hRight)) * 0.45;
-    return areaRatio * 0.55 + sideSupport * 0.35 + Math.max(0.2, symmetry) * 0.1;
-  }
-
-  var bestQuad = null;
-  var bestScore = -1;
-  for (var c = 0; c < candidates.length; c++) {
-    var sc = scoreQuad(candidates[c]);
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestQuad = candidates[c];
+  if (usedBorderFallback <= 2) {
+    var tl = intersectLines(tLine.a, tLine.b, tLine.c, lLine.a, lLine.b, lLine.c);
+    var tr = intersectLines(tLine.a, tLine.b, tLine.c, rLine.a, rLine.b, rLine.c);
+    var br = intersectLines(bLine.a, bLine.b, bLine.c, rLine.a, rLine.b, rLine.c);
+    var bl = intersectLines(bLine.a, bLine.b, bLine.c, lLine.a, lLine.b, lLine.c);
+    if (tl && tr && br && bl) {
+      candidates.push({
+        pts: [tl, tr, br, bl],
+        strategy: usedBorderFallback > 0 ? 'B-purejs-partial-ext' : 'B-purejs-color-lines',
+        weight: usedBorderFallback > 0 ? 0.94 : 0.99,
+        partialHint: usedBorderFallback > 0
+      });
     }
   }
 
-  var normCorners;
-  if (bestQuad) {
-    normCorners = bestQuad.map(function (pt) {
-      return {
-        x: Math.max(0, Math.min(1, pt.x / w)),
-        y: Math.max(0, Math.min(1, pt.y / h))
-      };
-    });
-  } else {
-    normCorners = [
-      { x: 0.04, y: 0.04 },
-      { x: 0.96, y: 0.04 },
-      { x: 0.96, y: 0.96 },
-      { x: 0.04, y: 0.96 }
+  return candidates;
+}
+
+/* Partial-page extension post-processor:
+ * If a detected quad has corners extending outside [0,1] or hugging the frame edge,
+ * clip cleanly to the frame border and flag partialPage = true. */
+function evaluatePartialPage(rawPts, bestScored) {
+  var touchesBorder = 0;
+  var outOfBounds = false;
+  var eps = 0.018;
+  for (var i = 0; i < 4; i++) {
+    var p = rawPts[i];
+    if (p.x < -0.01 || p.x > 1.01 || p.y < -0.01 || p.y > 1.01) outOfBounds = true;
+    if (p.x <= eps || p.x >= 1 - eps || p.y <= eps || p.y >= 1 - eps) touchesBorder++;
+  }
+  var isPartial = outOfBounds || (bestScored && bestScored.borderSides >= 1 && bestScored.areaRatio > 0.42 && touchesBorder >= 2);
+  return isPartial;
+}
+
+function detectDocumentEdges(rgbaBuf, w, h) {
+  var data = new Uint8ClampedArray(rgbaBuf);
+  var maps = buildFeatureMaps(data, w, h);
+
+  var rawCandidates = [];
+  if (cvInstance) {
+    rawCandidates = rawCandidates.concat(runOpenCVStrategies(data, w, h, maps));
+  }
+  rawCandidates = rawCandidates.concat(runPureJSStrategies(data, w, h, maps));
+
+  var best = null;
+  var bestRaw = null;
+  var bestStrategy = 'fallback';
+  var bestPartialHint = false;
+
+  for (var i = 0; i < rawCandidates.length; i++) {
+    var c = rawCandidates[i];
+    var scored = scoreCandidateQuad(c.pts, maps, w, h, c.weight);
+    if (scored && (!best || scored.score > best.score)) {
+      best = scored;
+      bestRaw = c.pts;
+      bestStrategy = c.strategy;
+      bestPartialHint = Boolean(c.partialHint);
+    }
+  }
+
+  var engine = cvInstance ? 'opencv' : 'purejs';
+
+  if (!best) {
+    // Low-confidence best-guess inset (NEVER silently pretend full-page is high confidence!)
+    var guess = [
+      { x: 0.06, y: 0.06 },
+      { x: 0.94, y: 0.06 },
+      { x: 0.94, y: 0.94 },
+      { x: 0.06, y: 0.94 }
     ];
+    return {
+      corners: guess,
+      confidence: 0.15,
+      detected: false,
+      lowConfidence: true,
+      partialPage: false,
+      isFullPage: false,
+      skewDeg: 0,
+      strategy: 'best-guess',
+      engine: engine
+    };
   }
 
-  var topAngle = Math.atan2(normCorners[1].y - normCorners[0].y, normCorners[1].x - normCorners[0].x) * 180 / Math.PI;
-  var botAngle = Math.atan2(normCorners[2].y - normCorners[3].y, normCorners[2].x - normCorners[3].x) * 180 / Math.PI;
+  var corners = best.corners;
+  var topAngle = Math.atan2(corners[1].y - corners[0].y, corners[1].x - corners[0].x) * 180 / Math.PI;
+  var botAngle = Math.atan2(corners[2].y - corners[3].y, corners[2].x - corners[3].x) * 180 / Math.PI;
   var skewDeg = Math.round(((topAngle + botAngle) * 0.5) * 10) / 10;
 
+  var isPartial = bestPartialHint || evaluatePartialPage(bestRaw, best);
+  var confidence = Math.round(best.score * 1000) / 1000;
+  // Threshold: below 0.46 opens crop editor automatically with best-guess corners
+  var lowConfidence = confidence < 0.46;
+  var isFullPage = (
+    corners[0].x <= 0.015 && corners[0].y <= 0.015 &&
+    corners[1].x >= 0.985 && corners[1].y <= 0.015 &&
+    corners[2].x >= 0.985 && corners[2].y >= 0.985 &&
+    corners[3].x <= 0.015 && corners[3].y >= 0.985
+  );
+
   return {
-    corners: normCorners,
-    detected: Boolean(bestQuad),
-    skewDeg: skewDeg
+    corners: corners,
+    confidence: confidence,
+    detected: !lowConfidence,
+    lowConfidence: lowConfidence,
+    partialPage: isPartial,
+    hint: isPartial ? 'Keep all 4 corners of the page inside the frame' : '',
+    isFullPage: isFullPage,
+    skewDeg: skewDeg,
+    strategy: bestStrategy,
+    engine: engine
   };
 }
 
-// Perspective warp (bilinear interpolation) off the main thread
-function warpPerspective(srcRgba, sw, sh, corners, outW, outH) {
-  var pts = orderPoints(corners.map(function (c) {
+/* ============================================================================
+ * 6. PERSPECTIVE WARP (BICUBIC — OPENCV INTER_CUBIC + PURE-JS CATMULL-ROM),
+ *    1% EDGE TRIM, A4 RATIO SIZING & AUTO-ROTATE TO UPRIGHT TEXT
+ * ========================================================================== */
+function insetCornersByPercent(corners, insetFrac) {
+  // Bilinearly inset each corner inward along quad axes to trim ~1% dark edge shadow
+  var tl = corners[0], tr = corners[1], br = corners[2], bl = corners[3];
+  function bilerp(u, v) {
+    var topX = tl.x + (tr.x - tl.x) * u;
+    var topY = tl.y + (tr.y - tl.y) * u;
+    var botX = bl.x + (br.x - bl.x) * u;
+    var botY = bl.y + (br.y - bl.y) * u;
     return {
-      x: Math.max(0, Math.min(sw - 1, c.x * sw)),
-      y: Math.max(0, Math.min(sh - 1, c.y * sh))
+      x: clamp(topX + (botX - topX) * v, 0, 1),
+      y: clamp(topY + (botY - topY) * v, 0, 1)
     };
-  }));
+  }
+  var a = insetFrac;
+  var b = 1 - insetFrac;
+  return [bilerp(a, a), bilerp(b, a), bilerp(b, b), bilerp(a, b)];
+}
 
+function computeHomography(srcPts, dstPts) {
+  var A = [];
+  var B = [];
+  var i;
+  for (i = 0; i < 4; i++) {
+    var sx = srcPts[i].x, sy = srcPts[i].y;
+    var dx = dstPts[i].x, dy = dstPts[i].y;
+    A.push([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx]);
+    B.push(sx);
+    A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]);
+    B.push(sy);
+  }
+  var n = 8;
+  for (var col = 0; col < n; col++) {
+    var pivot = col;
+    for (var r = col + 1; r < n; r++) {
+      if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
+    }
+    var tmpA = A[col]; A[col] = A[pivot]; A[pivot] = tmpA;
+    var tmpB = B[col]; B[col] = B[pivot]; B[pivot] = tmpB;
+    var diag = A[col][col];
+    if (Math.abs(diag) < 1e-10) continue;
+    for (var c = col; c < n; c++) A[col][c] /= diag;
+    B[col] /= diag;
+    for (var row = 0; row < n; row++) {
+      if (row === col) continue;
+      var f = A[row][col];
+      for (var cc = col; cc < n; cc++) A[row][cc] -= f * A[col][cc];
+      B[row] -= f * B[col];
+    }
+  }
+  return [B[0], B[1], B[2], B[3], B[4], B[5], B[6], B[7], 1];
+}
+
+function cubicWeight(t) {
+  var at = Math.abs(t);
+  if (at <= 1) return (1.5 * at - 2.5) * at * at + 1;
+  if (at < 2) return ((-0.5 * at + 2.5) * at - 4) * at + 2;
+  return 0;
+}
+
+function warpPerspectiveBicubicPureJS(srcData, srcW, srcH, srcPts, dstW, dstH) {
   var dstPts = [
     { x: 0, y: 0 },
-    { x: outW - 1, y: 0 },
-    { x: outW - 1, y: outH - 1 },
-    { x: 0, y: outH - 1 }
+    { x: dstW - 1, y: 0 },
+    { x: dstW - 1, y: dstH - 1 },
+    { x: 0, y: dstH - 1 }
   ];
+  var H = computeHomography(srcPts, dstPts);
+  var out = new Uint8ClampedArray(dstW * dstH * 4);
+  var wx = new Float32Array(4);
+  var wy = new Float32Array(4);
 
-  var A = [];
-  var b = [];
-  for (var i = 0; i < 4; i++) {
-    var dx = dstPts[i].x;
-    var dy = dstPts[i].y;
-    var sx = pts[i].x;
-    var sy = pts[i].y;
-    A.push([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx]);
-    b.push(sx);
-    A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]);
-    b.push(sy);
-  }
+  for (var y = 0; y < dstH; y++) {
+    for (var x = 0; x < dstW; x++) {
+      var denom = H[6] * x + H[7] * y + H[8];
+      var sx = (H[0] * x + H[1] * y + H[2]) / denom;
+      var sy = (H[3] * x + H[4] * y + H[5]) / denom;
+      var ix = Math.floor(sx);
+      var iy = Math.floor(sy);
+      var fx = sx - ix;
+      var fy = sy - iy;
+      var dstIdx = (y * dstW + x) * 4;
 
-  var h = solveLinear8(A, b);
-  var out = new Uint8ClampedArray(outW * outH * 4);
-  if (!h) {
-    return out;
-  }
+      if (ix >= 1 && ix < srcW - 2 && iy >= 1 && iy < srcH - 2) {
+        wx[0] = cubicWeight(fx + 1);
+        wx[1] = cubicWeight(fx);
+        wx[2] = cubicWeight(1 - fx);
+        wx[3] = cubicWeight(2 - fx);
+        wy[0] = cubicWeight(fy + 1);
+        wy[1] = cubicWeight(fy);
+        wy[2] = cubicWeight(1 - fy);
+        wy[3] = cubicWeight(2 - fy);
 
-  var h0 = h[0], h1 = h[1], h2 = h[2], h3 = h[3], h4 = h[4], h5 = h[5], h6 = h[6], h7 = h[7];
-  var maxX = sw - 2;
-  var maxY = sh - 2;
-
-  for (var y = 0; y < outH; y++) {
-    var rowBase = y * outW * 4;
-    for (var x = 0; x < outW; x++) {
-      var denom = h6 * x + h7 * y + 1;
-      var ux = (h0 * x + h1 * y + h2) / denom;
-      var uy = (h3 * x + h4 * y + h5) / denom;
-
-      var x0 = ux < 0 ? 0 : ux > maxX ? maxX : (ux | 0);
-      var y0 = uy < 0 ? 0 : uy > maxY ? maxY : (uy | 0);
-      var fx = ux - x0; if (fx < 0) fx = 0; else if (fx > 1) fx = 1;
-      var fy = uy - y0; if (fy < 0) fy = 0; else if (fy > 1) fy = 1;
-
-      var idx00 = (y0 * sw + x0) * 4;
-      var idx10 = idx00 + 4;
-      var idx01 = idx00 + sw * 4;
-      var idx11 = idx01 + 4;
-
-      var w00 = (1 - fx) * (1 - fy);
-      var w10 = fx * (1 - fy);
-      var w01 = (1 - fx) * fy;
-      var w11 = fx * fy;
-
-      var oi = rowBase + x * 4;
-      out[oi]     = srcRgba[idx00]     * w00 + srcRgba[idx10]     * w10 + srcRgba[idx01]     * w01 + srcRgba[idx11]     * w11;
-      out[oi + 1] = srcRgba[idx00 + 1] * w00 + srcRgba[idx10 + 1] * w10 + srcRgba[idx01 + 1] * w01 + srcRgba[idx11 + 1] * w11;
-      out[oi + 2] = srcRgba[idx00 + 2] * w00 + srcRgba[idx10 + 2] * w10 + srcRgba[idx01 + 2] * w01 + srcRgba[idx11 + 2] * w11;
-      out[oi + 3] = 255;
+        var rSum = 0, gSum = 0, bSum = 0;
+        for (var j = -1; j <= 2; j++) {
+          var rowOff = (iy + j) * srcW;
+          var wj = wy[j + 1];
+          for (var i = -1; i <= 2; i++) {
+            var wgt = wj * wx[i + 1];
+            var sIdx = (rowOff + ix + i) * 4;
+            rSum += srcData[sIdx] * wgt;
+            gSum += srcData[sIdx + 1] * wgt;
+            bSum += srcData[sIdx + 2] * wgt;
+          }
+        }
+        out[dstIdx] = clamp(Math.round(rSum), 0, 255);
+        out[dstIdx + 1] = clamp(Math.round(gSum), 0, 255);
+        out[dstIdx + 2] = clamp(Math.round(bSum), 0, 255);
+        out[dstIdx + 3] = 255;
+      } else {
+        var cx = clamp(Math.round(sx), 0, srcW - 1);
+        var cy = clamp(Math.round(sy), 0, srcH - 1);
+        var cIdx = (cy * srcW + cx) * 4;
+        out[dstIdx] = srcData[cIdx];
+        out[dstIdx + 1] = srcData[cIdx + 1];
+        out[dstIdx + 2] = srcData[cIdx + 2];
+        out[dstIdx + 3] = 255;
+      }
     }
   }
   return out;
 }
 
-/* --------------------------------------------------------------------------
-   Studio Flatbed RGB Paper Illumination Estimator
-   Estimates local paper color (R, G, B) under shadows, folds, and warm/cool
-   room lighting so paper becomes pure snow-white (#FFFFFF) while preserving
-   exact blue/red/green pen ink, official stamps, and crisp dark printed text.
-   -------------------------------------------------------------------------- */
-function morphDilateAndSmoothChannel(small, bw, bh, rad, blurRad) {
-  var hMax = new Float32Array(bw * bh);
-  var vMax = new Float32Array(bw * bh);
-  var hBlur = new Float32Array(bw * bh);
-  var out = new Float32Array(bw * bh);
+function warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH) {
+  if (cvInstance && cvInstance.warpPerspective) {
+    var cv = cvInstance;
+    var srcMat = null, dstMat = null, srcTri = null, dstTri = null, M = null;
+    try {
+      srcMat = new cv.Mat(srcH, srcW, cv.CV_8UC4);
+      srcMat.data.set(srcData);
+      dstMat = new cv.Mat();
+      srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        srcPts[0].x, srcPts[0].y,
+        srcPts[1].x, srcPts[1].y,
+        srcPts[2].x, srcPts[2].y,
+        srcPts[3].x, srcPts[3].y
+      ]);
+      dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        0, 0,
+        dstW - 1, 0,
+        dstW - 1, dstH - 1,
+        0, dstH - 1
+      ]);
+      M = cv.getPerspectiveTransform(srcTri, dstTri);
+      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(dstW, dstH), cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
+      var copy = new Uint8ClampedArray(dstMat.data);
+      return copy;
+    } catch (err) {
+      // Fall through to pure-JS bicubic
+    } finally {
+      if (srcMat) srcMat.delete();
+      if (dstMat) dstMat.delete();
+      if (srcTri) srcTri.delete();
+      if (dstTri) dstTri.delete();
+      if (M) M.delete();
+    }
+  }
+  return warpPerspectiveBicubicPureJS(srcData, srcW, srcH, srcPts, dstW, dstH);
+}
 
-  // Horizontal max (dilation removes thin dark text & lines)
-  for (var y = 0; y < bh; y++) {
-    var row = y * bw;
-    for (var x = 0; x < bw; x++) {
-      var m = 0;
-      var xStart = x - rad < 0 ? 0 : x - rad;
-      var xEnd = x + rad >= bw ? bw - 1 : x + rad;
-      for (var k = xStart; k <= xEnd; k++) {
-        var v = small[row + k];
+/* Auto-detect sideways (90deg / 270deg) text orientation using horizontal vs vertical
+ * ink projection profile variance. Returns rotationSteps (0, 1, or 3). */
+function detectUprightRotationSteps(rgba, w, h) {
+  var stride = Math.max(1, Math.round(Math.max(w, h) / 320));
+  var sw = Math.max(24, Math.floor(w / stride));
+  var sh = Math.max(24, Math.floor(h / stride));
+  var rowInk = new Float32Array(sh);
+  var colInk = new Float32Array(sw);
+  var totalInk = 0;
+
+  var x, y;
+  for (y = 0; y < sh; y++) {
+    var sy = Math.min(h - 1, y * stride);
+    for (x = 0; x < sw; x++) {
+      var sx = Math.min(w - 1, x * stride);
+      var idx = (sy * w + sx) * 4;
+      var lum = rgba[idx] * 0.299 + rgba[idx + 1] * 0.587 + rgba[idx + 2] * 0.114;
+      if (lum < 155) {
+        var ink = (155 - lum) / 155;
+        rowInk[y] += ink;
+        colInk[x] += ink;
+        totalInk += ink;
+      }
+    }
+  }
+
+  // Not enough dark ink to confidently infer text orientation
+  if (totalInk < sw * sh * 0.008) return 0;
+
+  function calcVariance(arr, len, normDenom) {
+    var sum = 0, sumSq = 0;
+    for (var i = 0; i < len; i++) {
+      var v = arr[i] / normDenom;
+      sum += v;
+      sumSq += v * v;
+    }
+    var m = sum / len;
+    return Math.max(0, sumSq / len - m * m);
+  }
+
+  var rowVar = calcVariance(rowInk, sh, sw);
+  var colVar = calcVariance(colInk, sw, sh);
+
+  // Horizontal text lines create strong alternating bright/dark rows => high rowVar vs colVar.
+  // If colVar strongly dominates rowVar (sideways text lines), rotate 90 deg to make lines horizontal.
+  if (colVar > rowVar * 1.65 && colVar > 0.0008) {
+    // Decide 90deg CW (1) vs 270deg CW (3) by checking which side has denser header/title ink
+    var leftSum = 0, rightSum = 0;
+    var third = Math.max(1, Math.floor(sw * 0.33));
+    for (x = 0; x < third; x++) leftSum += colInk[x];
+    for (x = sw - third; x < sw; x++) rightSum += colInk[x];
+    return leftSum >= rightSum ? 1 : 3;
+  }
+  return 0;
+}
+
+function rotateRgba90(rgba, w, h, steps) {
+  var s = ((steps % 4) + 4) % 4;
+  if (s === 0) return { data: rgba, width: w, height: h };
+  var outW = (s === 1 || s === 3) ? h : w;
+  var outH = (s === 1 || s === 3) ? w : h;
+  var out = new Uint8ClampedArray(outW * outH * 4);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var dx, dy;
+      if (s === 1) { dx = h - 1 - y; dy = x; }
+      else if (s === 2) { dx = w - 1 - x; dy = h - 1 - y; }
+      else { dx = y; dy = w - 1 - x; }
+      var sIdx = (y * w + x) * 4;
+      var dIdx = (dy * outW + dx) * 4;
+      out[dIdx] = rgba[sIdx];
+      out[dIdx + 1] = rgba[sIdx + 1];
+      out[dIdx + 2] = rgba[sIdx + 2];
+      out[dIdx + 3] = 255;
+    }
+  }
+  return { data: out, width: outW, height: outH };
+}
+
+/* ============================================================================
+ * 7. STAGE 3 ENHANCEMENT PIPELINE (CLEAR TEXT, BRIGHT PAGE, COLOURS KEPT)
+ *    1) Light edge-preserving denoise (bilateral)
+ *    2) Flat-field correction per RGB channel:
+ *       downscale -> 15px ellipse grayscale closing -> Gaussian sigma 8 -> upscale -> divide
+ *    3) Levels (Bright Document: bp=70, wp=228, gamma=1.2; >93% pure white; Colour gentler)
+ *    4) Text clarity: CLAHE on luminance (clip ~2.0) -> unsharp mask on luminance (amount 0.6-0.8, radius ~1.1)
+ *    5) 5 Modes: Bright Document (magic), Colour (color), Grayscale (gray), B&W (adaptive + despeckle), Original
+ * ========================================================================== */
+
+/* 7.1 Light Edge-Preserving Bilateral Denoise */
+function lightDenoiseRGBA(data, w, h) {
+  if (cvInstance && cvInstance.bilateralFilter) {
+    var cv = cvInstance;
+    var src = null, rgb = null, dst = null;
+    try {
+      src = new cv.Mat(h, w, cv.CV_8UC4);
+      src.data.set(data);
+      rgb = new cv.Mat();
+      dst = new cv.Mat();
+      cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+      cv.bilateralFilter(rgb, dst, 5, 22, 22, cv.BORDER_REPLICATE);
+      var d = dst.data;
+      var n = w * h;
+      for (var i = 0; i < n; i++) {
+        data[i * 4] = d[i * 3];
+        data[i * 4 + 1] = d[i * 3 + 1];
+        data[i * 4 + 2] = d[i * 3 + 2];
+      }
+      return;
+    } catch (e) {
+      // Fall through to pure-JS bilateral
+    } finally {
+      if (src) src.delete();
+      if (rgb) rgb.delete();
+      if (dst) dst.delete();
+    }
+  }
+  // Pure-JS fast 3x3 edge-preserving bilateral filter (range sigma ~20)
+  var copy = new Uint8ClampedArray(data);
+  var inv2SigmaSq = 1 / (2 * 20 * 20);
+  var y, x, dy, dx, pIdx, nIdx, cr, cg, cb, dr, dg, db, distSq, sw, rw, wgt;
+  for (y = 1; y < h - 1; y++) {
+    var row = y * w;
+    for (x = 1; x < w - 1; x++) {
+      pIdx = (row + x) * 4;
+      cr = copy[pIdx];
+      cg = copy[pIdx + 1];
+      cb = copy[pIdx + 2];
+      var sumR = cr * 4, sumG = cg * 4, sumB = cb * 4, sumW = 4;
+      for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          nIdx = ((y + dy) * w + (x + dx)) * 4;
+          dr = copy[nIdx] - cr;
+          dg = copy[nIdx + 1] - cg;
+          db = copy[nIdx + 2] - cb;
+          distSq = (dr * dr + dg * dg + db * db) * 0.3333;
+          if (distSq > 1600) continue; // Keep sharp ink edges crisp
+          sw = (dx === 0 || dy === 0) ? 2 : 1;
+          rw = Math.exp(-distSq * inv2SigmaSq);
+          wgt = sw * rw;
+          sumR += copy[nIdx] * wgt;
+          sumG += copy[nIdx + 1] * wgt;
+          sumB += copy[nIdx + 2] * wgt;
+          sumW += wgt;
+        }
+      }
+      data[pIdx] = Math.round(sumR / sumW);
+      data[pIdx + 1] = Math.round(sumG / sumW);
+      data[pIdx + 2] = Math.round(sumB / sumW);
+    }
+  }
+}
+
+/* 7.2 Flat-Field Paper Illumination Estimator (per RGB channel)
+ * Downscale -> 15px ellipse morphological closing (dilate + erode) -> Gaussian sigma=8 */
+var ELLIPSE_15_OFFSETS = (function () {
+  var r = 7; // 15x15 ellipse (diameter = 15px)
+  var offs = [];
+  for (var dy = -r; dy <= r; dy++) {
+    for (var dx = -r; dx <= r; dx++) {
+      if (dx * dx + dy * dy <= r * r + 2) {
+        offs.push([dx, dy]);
+      }
+    }
+  }
+  return offs;
+})();
+
+var GAUSS_SIGMA8_KERNEL = (function () {
+  var sigma = 8;
+  var rad = 18;
+  var k = new Float32Array(rad * 2 + 1);
+  var sum = 0;
+  for (var i = -rad; i <= rad; i++) {
+    var v = Math.exp(-(i * i) / (2 * sigma * sigma));
+    k[i + rad] = v;
+    sum += v;
+  }
+  for (var j = 0; j < k.length; j++) k[j] /= sum;
+  return { weights: k, rad: rad };
+})();
+
+function buildChannelPaperSurface(data, w, h, chOffset) {
+  var sw = Math.min(w, 200);
+  var sh = Math.max(24, Math.round(h * (sw / w)));
+  var small = new Uint8Array(sw * sh);
+  var bx = w / sw;
+  var by = h / sh;
+  var sy, sx, y0, y1, x0, x1, y, x, sum, cnt, v;
+
+  // Clean area-average downscale
+  for (sy = 0; sy < sh; sy++) {
+    y0 = Math.floor(sy * by);
+    y1 = Math.min(h, Math.max(y0 + 1, Math.ceil((sy + 1) * by)));
+    for (sx = 0; sx < sw; sx++) {
+      x0 = Math.floor(sx * bx);
+      x1 = Math.min(w, Math.max(x0 + 1, Math.ceil((sx + 1) * bx)));
+      sum = 0;
+      cnt = 0;
+      for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+          sum += data[(y * w + x) * 4 + chOffset];
+          cnt++;
+        }
+      }
+      small[sy * sw + sx] = Math.round(sum / Math.max(1, cnt));
+    }
+  }
+
+  // OpenCV fast path: 15px ellipse closing + Gaussian sigma 8
+  if (cvInstance && cvInstance.morphologyEx && cvInstance.GaussianBlur) {
+    var cv = cvInstance;
+    var mat = null, closed = null, blurred = null, kEll = null;
+    try {
+      mat = new cv.Mat(sh, sw, cv.CV_8UC1);
+      mat.data.set(small);
+      kEll = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(15, 15));
+      closed = new cv.Mat();
+      blurred = new cv.Mat();
+      cv.morphologyEx(mat, closed, cv.MORPH_CLOSE, kEll);
+      cv.GaussianBlur(closed, blurred, new cv.Size(0, 0), 8, 8, cv.BORDER_REPLICATE);
+      var outSurf = new Float32Array(sw * sh);
+      var bData = blurred.data;
+      for (var bi = 0; bi < sw * sh; bi++) {
+        outSurf[bi] = Math.max(48, bData[bi]);
+      }
+      return { surf: outSurf, sw: sw, sh: sh };
+    } catch (e) {
+      // Fall through to pure-JS closing + Gaussian
+    } finally {
+      if (mat) mat.delete();
+      if (closed) closed.delete();
+      if (blurred) blurred.delete();
+      if (kEll) kEll.delete();
+    }
+  }
+
+  // Pure-JS exact 15px ellipse morphological closing (dilation followed by erosion)
+  var dil = new Float32Array(sw * sh);
+  var closedArr = new Float32Array(sw * sh);
+  var kLen = ELLIPSE_15_OFFSETS.length;
+  var k, nx, ny, m;
+
+  for (sy = 0; sy < sh; sy++) {
+    for (sx = 0; sx < sw; sx++) {
+      m = 0;
+      for (k = 0; k < kLen; k++) {
+        nx = clamp(sx + ELLIPSE_15_OFFSETS[k][0], 0, sw - 1);
+        ny = clamp(sy + ELLIPSE_15_OFFSETS[k][1], 0, sh - 1);
+        v = small[ny * sw + nx];
         if (v > m) m = v;
       }
-      hMax[row + x] = m;
+      dil[sy * sw + sx] = m;
     }
   }
-  // Vertical max
-  for (var y2 = 0; y2 < bh; y2++) {
-    var yStart = y2 - rad < 0 ? 0 : y2 - rad;
-    var yEnd = y2 + rad >= bh ? bh - 1 : y2 + rad;
-    for (var x2 = 0; x2 < bw; x2++) {
-      var m2 = 0;
-      for (var k2 = yStart; k2 <= yEnd; k2++) {
-        var v2 = hMax[k2 * bw + x2];
-        if (v2 > m2) m2 = v2;
+  for (sy = 0; sy < sh; sy++) {
+    for (sx = 0; sx < sw; sx++) {
+      m = 255;
+      for (k = 0; k < kLen; k++) {
+        nx = clamp(sx + ELLIPSE_15_OFFSETS[k][0], 0, sw - 1);
+        ny = clamp(sy + ELLIPSE_15_OFFSETS[k][1], 0, sh - 1);
+        v = dil[ny * sw + nx];
+        if (v < m) m = v;
       }
-      vMax[y2 * bw + x2] = m2;
+      closedArr[sy * sw + sx] = m;
     }
   }
-  // Separable smooth box blur (prevents halos near dark stamps/photos)
-  for (var y3 = 0; y3 < bh; y3++) {
-    var r3 = y3 * bw;
-    for (var x3 = 0; x3 < bw; x3++) {
-      var s = 0, c = 0;
-      var xs = x3 - blurRad < 0 ? 0 : x3 - blurRad;
-      var xe = x3 + blurRad >= bw ? bw - 1 : x3 + blurRad;
-      for (var kx = xs; kx <= xe; kx++) {
-        s += vMax[r3 + kx];
-        c++;
+
+  // Pure-JS separable Gaussian blur (sigma = 8)
+  var gWeights = GAUSS_SIGMA8_KERNEL.weights;
+  var gRad = GAUSS_SIGMA8_KERNEL.rad;
+  var tmp = new Float32Array(sw * sh);
+  var blurredArr = new Float32Array(sw * sh);
+  var off;
+
+  for (sy = 0; sy < sh; sy++) {
+    var rowOff = sy * sw;
+    for (sx = 0; sx < sw; sx++) {
+      var accX = 0;
+      for (off = -gRad; off <= gRad; off++) {
+        accX += closedArr[rowOff + clamp(sx + off, 0, sw - 1)] * gWeights[off + gRad];
       }
-      hBlur[r3 + x3] = s / c;
+      tmp[rowOff + sx] = accX;
     }
   }
-  for (var y4 = 0; y4 < bh; y4++) {
-    var ys = y4 - blurRad < 0 ? 0 : y4 - blurRad;
-    var ye = y4 + blurRad >= bh ? bh - 1 : y4 + blurRad;
-    for (var x4 = 0; x4 < bw; x4++) {
-      var s2 = 0, c2 = 0;
-      for (var ky = ys; ky <= ye; ky++) {
-        s2 += hBlur[ky * bw + x4];
-        c2++;
+  for (sy = 0; sy < sh; sy++) {
+    for (sx = 0; sx < sw; sx++) {
+      var accY = 0;
+      for (off = -gRad; off <= gRad; off++) {
+        accY += tmp[clamp(sy + off, 0, sh - 1) * sw + sx] * gWeights[off + gRad];
       }
-      out[y4 * bw + x4] = s2 / c2;
+      blurredArr[sy * sw + sx] = Math.max(48, accY);
     }
   }
-  return out;
+  return { surf: blurredArr, sw: sw, sh: sh };
 }
 
-function estimatePaperBackgroundRGB(rgba, w, h) {
-  var scale = Math.min(1, 96 / Math.max(w, h));
-  var bw = Math.max(16, Math.round(w * scale));
-  var bh = Math.max(16, Math.round(h * scale));
-  var total = bw * bh;
-  var sR = new Float32Array(total);
-  var sG = new Float32Array(total);
-  var sB = new Float32Array(total);
+function sampleSurface(surf, sw, sh, x, y, w, h) {
+  var fx = (x / Math.max(1, w - 1)) * (sw - 1);
+  var fy = (y / Math.max(1, h - 1)) * (sh - 1);
+  var x0 = Math.floor(fx);
+  var y0 = Math.floor(fy);
+  var x1 = Math.min(sw - 1, x0 + 1);
+  var y1 = Math.min(sh - 1, y0 + 1);
+  var dx = fx - x0;
+  var dy = fy - y0;
+  var v00 = surf[y0 * sw + x0];
+  var v10 = surf[y0 * sw + x1];
+  var v01 = surf[y1 * sw + x0];
+  var v11 = surf[y1 * sw + x1];
+  return (v00 * (1 - dx) + v10 * dx) * (1 - dy) + (v01 * (1 - dx) + v11 * dx) * dy;
+}
 
-  // Sample 2x2 neighborhood max per grid cell to avoid landing on thin ink strokes
-  for (var sy = 0; sy < bh; sy++) {
-    var oy0 = Math.min(h - 1, Math.floor(sy / scale));
-    var oy1 = Math.min(h - 1, oy0 + 1);
-    for (var sx = 0; sx < bw; sx++) {
-      var ox0 = Math.min(w - 1, Math.floor(sx / scale));
-      var ox1 = Math.min(w - 1, ox0 + 1);
-      var o00 = (oy0 * w + ox0) * 4;
-      var o10 = (oy0 * w + ox1) * 4;
-      var o01 = (oy1 * w + ox0) * 4;
-      var o11 = (oy1 * w + ox1) * 4;
-      var idx = sy * bw + sx;
-      sR[idx] = Math.max(rgba[o00], rgba[o10], rgba[o01], rgba[o11]);
-      sG[idx] = Math.max(rgba[o00 + 1], rgba[o10 + 1], rgba[o01 + 1], rgba[o11 + 1]);
-      sB[idx] = Math.max(rgba[o00 + 2], rgba[o10 + 2], rgba[o01 + 2], rgba[o11 + 2]);
+function flatFieldCorrectRGBA(data, w, h) {
+  var sR = buildChannelPaperSurface(data, w, h, 0);
+  var sG = buildChannelPaperSurface(data, w, h, 1);
+  var sB = buildChannelPaperSurface(data, w, h, 2);
+  var y, x, i;
+  for (y = 0; y < h; y++) {
+    for (x = 0; x < w; x++) {
+      i = (y * w + x) * 4;
+      var bgR = sampleSurface(sR.surf, sR.sw, sR.sh, x, y, w, h);
+      var bgG = sampleSurface(sG.surf, sG.sw, sG.sh, x, y, w, h);
+      var bgB = sampleSurface(sB.surf, sB.sw, sB.sh, x, y, w, h);
+      data[i] = clamp(Math.round((data[i] / bgR) * 255), 0, 255);
+      data[i + 1] = clamp(Math.round((data[i + 1] / bgG) * 255), 0, 255);
+      data[i + 2] = clamp(Math.round((data[i + 2] / bgB) * 255), 0, 255);
+    }
+  }
+}
+
+/* 7.3 Levels Curve with Pure-White Highlight Clip (>~93%) & Hue-Preserving Chromatic Ink */
+function buildLevelsLUT(blackPt, whitePt, gamma) {
+  var lut = new Uint8Array(256);
+  var span = Math.max(1, whitePt - blackPt);
+  for (var v = 0; v < 256; v++) {
+    var t = clamp((v - blackPt) / span, 0, 1);
+    var mapped = Math.pow(t, gamma) * 255;
+    lut[v] = clamp(Math.round(mapped), 0, 255);
+  }
+  return lut;
+}
+
+function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, keepColor) {
+  var lut = buildLevelsLUT(blackPt, whitePt, gamma);
+  var n = w * h;
+  for (var p = 0; p < n; p++) {
+    var i = p * 4;
+    var r = data[i];
+    var g = data[i + 1];
+    var b = data[i + 2];
+    var maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    var minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    var sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+    var lum = r * 0.299 + g * 0.587 + b * 0.114;
+
+    if (!keepColor) {
+      var gl = lut[clamp(Math.round(lum), 0, 255)];
+      if (gl >= whiteSnapCutoff) gl = 255;
+      data[i] = data[i + 1] = data[i + 2] = gl;
+      continue;
+    }
+
+    // Values above ~93% (low-saturation paper) snap to pure white (no speckle)
+    if (lum >= whiteSnapCutoff && sat < 0.16) {
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      continue;
+    }
+
+    var lr = lut[r];
+    var lg = lut[g];
+    var lb = lut[b];
+
+    if (sat > 0.18 && lum > 8) {
+      // Hue-preserving luminance-scaled levels for coloured signatures, stamps & pens
+      var targetLum = lut[clamp(Math.round(lum), 0, 255)];
+      var ratio = targetLum / lum;
+      // Gently preserve chromatic saturation so green signatures & blue ink stay vivid
+      var pr = clamp(r * ratio, 0, 255);
+      var pg = clamp(g * ratio, 0, 255);
+      var pb = clamp(b * ratio, 0, 255);
+      // Boost chroma slightly away from gray midpoint so signatures look crisp on white paper
+      var cBoost = 1.12;
+      pr = clamp(targetLum + (pr - targetLum) * cBoost, 0, 255);
+      pg = clamp(targetLum + (pg - targetLum) * cBoost, 0, 255);
+      pb = clamp(targetLum + (pb - targetLum) * cBoost, 0, 255);
+      // Blend 70% hue-preserving + 30% direct RGB levels
+      lr = Math.round(pr * 0.7 + lr * 0.3);
+      lg = Math.round(pg * 0.7 + lg * 0.3);
+      lb = Math.round(pb * 0.7 + lb * 0.3);
+    }
+
+    var outLum = lr * 0.299 + lg * 0.587 + lb * 0.114;
+    var outMax = lr > lg ? (lr > lb ? lr : lb) : (lg > lb ? lg : lb);
+    var outMin = lr < lg ? (lr < lb ? lr : lb) : (lg < lb ? lg : lb);
+    var outSat = outMax > 1 ? (outMax - outMin) / outMax : 0;
+    if (outLum >= whiteSnapCutoff && outSat < 0.14) {
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+    } else {
+      data[i] = clamp(lr, 0, 255);
+      data[i + 1] = clamp(lg, 0, 255);
+      data[i + 2] = clamp(lb, 0, 255);
+    }
+  }
+}
+
+/* 7.4 CLAHE on Luminance Only (clip limit ~2.0, 8x8 tiles, white-paper noise protected) */
+function applyLuminanceCLAHE(data, w, h, clipLimit) {
+  var n = w * h;
+  var lum = new Uint8Array(n);
+  var i, idx;
+  for (i = 0; i < n; i++) {
+    idx = i * 4;
+    lum[i] = clamp(Math.round(data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114), 0, 255);
+  }
+
+  var claheLum = null;
+  if (cvInstance && typeof cvInstance.CLAHE === 'function') {
+    var cv = cvInstance;
+    var srcL = null, dstL = null, clahe = null;
+    try {
+      srcL = new cv.Mat(h, w, cv.CV_8UC1);
+      srcL.data.set(lum);
+      dstL = new cv.Mat();
+      clahe = new cv.CLAHE(clipLimit || 2.0, new cv.Size(8, 8));
+      clahe.apply(srcL, dstL);
+      claheLum = new Uint8Array(dstL.data);
+    } catch (e) {
+      claheLum = null;
+    } finally {
+      if (srcL) srcL.delete();
+      if (dstL) dstL.delete();
+      if (clahe) clahe.delete();
     }
   }
 
+  // Pure-JS 8x8 tile-interpolated CLAHE fallback
+  if (!claheLum) {
+    var tilesX = 8;
+    var tilesY = 8;
+    var tileW = Math.max(8, Math.ceil(w / tilesX));
+    var tileH = Math.max(8, Math.ceil(h / tilesY));
+    var luts = new Array(tilesX * tilesY);
+    var ty, tx, y0, y1, x0, x1, y, x, bin;
+
+    for (ty = 0; ty < tilesY; ty++) {
+      y0 = ty * tileH;
+      y1 = Math.min(h, (ty + 1) * tileH);
+      for (tx = 0; tx < tilesX; tx++) {
+        x0 = tx * tileW;
+        x1 = Math.min(w, (tx + 1) * tileW);
+        var hist = new Int32Array(256);
+        var area = 0;
+        for (y = y0; y < y1; y++) {
+          var row = y * w;
+          for (x = x0; x < x1; x++) {
+            hist[lum[row + x]]++;
+            area++;
+          }
+        }
+        var lut = new Uint8Array(256);
+        if (area > 0) {
+          var limit = Math.max(1, Math.round((clipLimit || 2.0) * (area / 256)));
+          var excess = 0;
+          for (bin = 0; bin < 256; bin++) {
+            if (hist[bin] > limit) {
+              excess += hist[bin] - limit;
+              hist[bin] = limit;
+            }
+          }
+          var addPerBin = Math.floor(excess / 256);
+          var cdf = 0;
+          for (bin = 0; bin < 256; bin++) {
+            cdf += hist[bin] + addPerBin;
+            lut[bin] = clamp(Math.round((cdf * 255) / area), 0, 255);
+          }
+        } else {
+          for (bin = 0; bin < 256; bin++) lut[bin] = bin;
+        }
+        luts[ty * tilesX + tx] = lut;
+      }
+    }
+
+    claheLum = new Uint8Array(n);
+    for (y = 0; y < h; y++) {
+      var fy = (y + 0.5) / tileH - 0.5;
+      var ty0 = clamp(Math.floor(fy), 0, tilesY - 1);
+      var ty1 = clamp(ty0 + 1, 0, tilesY - 1);
+      var wy = clamp(fy - ty0, 0, 1);
+      for (x = 0; x < w; x++) {
+        var fx = (x + 0.5) / tileW - 0.5;
+        var tx0 = clamp(Math.floor(fx), 0, tilesX - 1);
+        var tx1 = clamp(tx0 + 1, 0, tilesX - 1);
+        var wx = clamp(fx - tx0, 0, 1);
+        var p = y * w + x;
+        var v = lum[p];
+        var v00 = luts[ty0 * tilesX + tx0][v];
+        var v10 = luts[ty0 * tilesX + tx1][v];
+        var v01 = luts[ty1 * tilesX + tx0][v];
+        var v11 = luts[ty1 * tilesX + tx1][v];
+        var interp = (v00 * (1 - wx) + v10 * wx) * (1 - wy) + (v01 * (1 - wx) + v11 * wx) * wy;
+        claheLum[p] = clamp(Math.round(interp), 0, 255);
+      }
+    }
+  }
+
+  // Apply CLAHE luminance back to RGB without shifting hues or dirtying bright white paper
+  for (i = 0; i < n; i++) {
+    var oldL = lum[i];
+    if (oldL >= 240) continue; // Keep pure white paper spotless
+    var newL = claheLum[i];
+    // Smoothly attenuate CLAHE near paper white (215..240) & blend gently (55%) so text pops without artifacts
+    var paperFade = oldL > 210 ? (240 - oldL) / 30 : 1.0;
+    var blend = 0.55 * paperFade;
+    var targetL = oldL + (newL - oldL) * blend;
+    idx = i * 4;
+    if (oldL > 4) {
+      var ratio = clamp(targetL / oldL, 0.55, 1.45);
+      data[idx] = clamp(Math.round(data[idx] * ratio), 0, 255);
+      data[idx + 1] = clamp(Math.round(data[idx + 1] * ratio), 0, 255);
+      data[idx + 2] = clamp(Math.round(data[idx + 2] * ratio), 0, 255);
+    } else {
+      var delta = targetL - oldL;
+      data[idx] = clamp(Math.round(data[idx] + delta), 0, 255);
+      data[idx + 1] = clamp(Math.round(data[idx + 1] + delta), 0, 255);
+      data[idx + 2] = clamp(Math.round(data[idx + 2] + delta), 0, 255);
+    }
+  }
+}
+
+/* 7.5 Unsharp Mask on Luminance Only (radius ~1.1, amount 0.6-0.8, noise-gated) */
+function applyUnsharpLuminanceRadius(data, w, h, amount) {
+  if (amount <= 0.01) return;
+  var n = w * h;
+  var lum = new Float32Array(n);
+  var tmp = new Float32Array(n);
+  var i, idx, x, y, row;
+  for (i = 0; i < n; i++) {
+    idx = i * 4;
+    lum[i] = data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+  }
+  // Exact 5-tap separable Gaussian weights for sigma = 1.1
+  var w0 = 0.38774, w1 = 0.24477, w2 = 0.06136;
+  for (y = 0; y < h; y++) {
+    row = y * w;
+    for (x = 0; x < w; x++) {
+      var xm2 = x >= 2 ? x - 2 : 0;
+      var xm1 = x >= 1 ? x - 1 : 0;
+      var xp1 = x + 1 < w ? x + 1 : w - 1;
+      var xp2 = x + 2 < w ? x + 2 : w - 1;
+      tmp[row + x] =
+        lum[row + xm2] * w2 +
+        lum[row + xm1] * w1 +
+        lum[row + x] * w0 +
+        lum[row + xp1] * w1 +
+        lum[row + xp2] * w2;
+    }
+  }
+  for (y = 0; y < h; y++) {
+    var ym2 = (y >= 2 ? y - 2 : 0) * w;
+    var ym1 = (y >= 1 ? y - 1 : 0) * w;
+    var y0 = y * w;
+    var yp1 = (y + 1 < h ? y + 1 : h - 1) * w;
+    var yp2 = (y + 2 < h ? y + 2 : h - 1) * w;
+    for (x = 0; x < w; x++) {
+      var p = y0 + x;
+      var origL = lum[p];
+      if (origL >= 244) continue; // Never sharpen paper background
+      var blur =
+        tmp[ym2 + x] * w2 +
+        tmp[ym1 + x] * w1 +
+        tmp[p] * w0 +
+        tmp[yp1 + x] * w1 +
+        tmp[yp2 + x] * w2;
+      var diff = origL - blur;
+      // Noise threshold: ignore flat grain < 4.5 intensity units
+      if (Math.abs(diff) < 4.5) continue;
+      var boost = clamp(diff * amount, -64, 64);
+      idx = p * 4;
+      data[idx] = clamp(Math.round(data[idx] + boost), 0, 255);
+      data[idx + 1] = clamp(Math.round(data[idx + 1] + boost), 0, 255);
+      data[idx + 2] = clamp(Math.round(data[idx + 2] + boost), 0, 255);
+    }
+  }
+}
+
+/* 7.6 B&W Mode: Adaptive Threshold on Flattened Image + Isolated-Pixel Despeckle */
+function enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj) {
+  // Light denoise + flat-field first so shadows vanish before thresholding
+  lightDenoiseRGBA(data, w, h);
+  flatFieldCorrectRGBA(data, w, h);
+
+  var n = w * h;
+  var lum = new Uint8Array(n);
+  var i, idx, x, y;
+  for (i = 0; i < n; i++) {
+    idx = i * 4;
+    lum[i] = clamp(Math.round(data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114), 0, 255);
+  }
+
+  // Summed-area table (integral image) for O(1) adaptive window mean
+  var stride = w + 1;
+  var integ = new Float64Array((w + 1) * (h + 1));
+  for (y = 0; y < h; y++) {
+    var rowSum = 0;
+    var rowIn = y * w;
+    var rowCur = (y + 1) * stride;
+    var rowPrev = y * stride;
+    for (x = 0; x < w; x++) {
+      rowSum += lum[rowIn + x];
+      integ[rowCur + x + 1] = integ[rowPrev + x + 1] + rowSum;
+    }
+  }
+
+  var rad = clamp(Math.round(Math.min(w, h) * 0.022), 11, 27);
+  // Sensitivity offset C tuned by brightness/contrast/text-boost sliders
+  var C = clamp(15 - bAdj * 0.22 + cAdj * 0.14 - (sAdj / 100) * 4, 5, 32);
+  var bin = new Uint8Array(n); // 1 = black ink, 0 = white paper
+
+  for (y = 0; y < h; y++) {
+    var y0 = Math.max(0, y - rad);
+    var y1 = Math.min(h - 1, y + rad);
+    var r0 = y0 * stride;
+    var r1 = (y1 + 1) * stride;
+    for (x = 0; x < w; x++) {
+      var p = y * w + x;
+      var v = lum[p];
+      if (v >= 224) {
+        bin[p] = 0;
+        continue;
+      }
+      if (v <= 88) {
+        bin[p] = 1;
+        continue;
+      }
+      var x0 = Math.max(0, x - rad);
+      var x1 = Math.min(w - 1, x + rad);
+      var boxArea = (x1 - x0 + 1) * (y1 - y0 + 1);
+      var boxSum = integ[r1 + x1 + 1] - integ[r0 + x1 + 1] - integ[r1 + x0] + integ[r0 + x0];
+      var localMean = boxSum / boxArea;
+      bin[p] = v < (localMean - C) ? 1 : 0;
+    }
+  }
+
+  // 3x3 Despeckle pass: remove isolated stray 1-2px noise dots without breaking thin strokes
+  var clean = new Uint8Array(bin);
+  for (y = 1; y < h - 1; y++) {
+    var row = y * w;
+    for (x = 1; x < w - 1; x++) {
+      var p2 = row + x;
+      if (bin[p2] === 1) {
+        var nb =
+          bin[p2 - w - 1] + bin[p2 - w] + bin[p2 - w + 1] +
+          bin[p2 - 1] + bin[p2 + 1] +
+          bin[p2 + w - 1] + bin[p2 + w] + bin[p2 + w + 1];
+        if (nb <= 1) clean[p2] = 0;
+      }
+    }
+  }
+
+  for (i = 0; i < n; i++) {
+    var outV = clean[i] ? 14 : 255;
+    idx = i * 4;
+    data[idx] = outV;
+    data[idx + 1] = outV;
+    data[idx + 2] = outV;
+  }
+}
+
+function applyBrightnessContrastRGBA(data, bAdj, cAdj) {
+  if (bAdj === 0 && cAdj === 0) return;
+  var cFactor = (259 * (cAdj * 1.7 + 255)) / (255 * (259 - cAdj * 1.7));
+  var bOffset = bAdj * 1.45;
+  for (var i = 0; i < data.length; i += 4) {
+    data[i] = clamp(Math.round(cFactor * (data[i] - 128) + 128 + bOffset), 0, 255);
+    data[i + 1] = clamp(Math.round(cFactor * (data[i + 1] - 128) + 128 + bOffset), 0, 255);
+    data[i + 2] = clamp(Math.round(cFactor * (data[i + 2] - 128) + 128 + bOffset), 0, 255);
+  }
+}
+
+function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness) {
+  var mode = filter || 'magic';
+  var bAdj = Number(brightness) || 0;
+  var cAdj = Number(contrast) || 0;
+  var sAdj = Number(sharpness) || 0; // Text boost slider (0..100)
+  var boostAmt = 0.68 + (sAdj / 100) * 0.45; // Default ~0.68 (within 0.6-0.8), up to ~1.13
+
+  if (mode === 'magic' || mode === 'vivid' || mode === 'autopro' || mode === 'whiteboard') {
+    // Bright Document (default): Denoise -> Flat-field RGB -> Levels (70 / 228 / 1.2, >93% white) -> CLAHE (2.0) -> Unsharp (0.68+, r=1.1)
+    lightDenoiseRGBA(data, w, h);
+    flatFieldCorrectRGBA(data, w, h);
+    applyLevelsRGBA(data, w, h, 70, 228, 1.2, 237, true);
+    applyLuminanceCLAHE(data, w, h, 2.0);
+    applyUnsharpLuminanceRadius(data, w, h, boostAmt);
+    applyBrightnessContrastRGBA(data, bAdj, cAdj);
+    return;
+  }
+
+  if (mode === 'color') {
+    // Colour mode: gentler white point & black point so vivid photos, stamps & pastel fills stay natural
+    lightDenoiseRGBA(data, w, h);
+    flatFieldCorrectRGBA(data, w, h);
+    applyLevelsRGBA(data, w, h, 30, 242, 1.08, 243, true);
+    applyLuminanceCLAHE(data, w, h, 1.6);
+    applyUnsharpLuminanceRadius(data, w, h, 0.58 + (sAdj / 100) * 0.42);
+    applyBrightnessContrastRGBA(data, bAdj, cAdj);
+    return;
+  }
+
+  if (mode === 'gray') {
+    // Grayscale mode: clean white paper, sharp dark text, zero colour noise
+    lightDenoiseRGBA(data, w, h);
+    flatFieldCorrectRGBA(data, w, h);
+    applyLevelsRGBA(data, w, h, 64, 230, 1.18, 237, false);
+    applyLuminanceCLAHE(data, w, h, 2.0);
+    applyUnsharpLuminanceRadius(data, w, h, boostAmt);
+    applyBrightnessContrastRGBA(data, bAdj, cAdj);
+    return;
+  }
+
+  if (mode === 'bw') {
+    // B&W mode: adaptive threshold on flattened image + 3x3 despeckle
+    enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj);
+    return;
+  }
+
+  // 'original' mode: true untouched colours + optional user sliders
+  applyBrightnessContrastRGBA(data, bAdj, cAdj);
+  if (sAdj > 0) {
+    applyUnsharpLuminanceRadius(data, w, h, (sAdj / 100) * 0.85);
+  }
+}
+
+function warpAndEnhance(payload) {
+  var srcData = new Uint8ClampedArray(payload.rgba);
+  var srcW = payload.srcW;
+  var srcH = payload.srcH;
+  var corners = orderPoints(payload.corners);
+  var maxDim = Math.max(800, payload.maxDim || 2400);
+  var scanMode = payload.scanMode || 'document';
+  var trimEdge = payload.trimEdge !== false;
+  var autoRotate = Boolean(payload.autoRotate);
+
+  var isFull = (
+    corners[0].x <= 0.01 && corners[0].y <= 0.01 &&
+    corners[1].x >= 0.99 && corners[1].y <= 0.01 &&
+    corners[2].x >= 0.99 && corners[2].y >= 0.99 &&
+    corners[3].x <= 0.01 && corners[3].y >= 0.99
+  );
+
+  // Apply ~1% edge shadow trim inward along quad axes when cropping a detected page
+  var effectiveCorners = (!isFull && trimEdge) ? insetCornersByPercent(corners, 0.01) : corners;
+
+  var srcPts = effectiveCorners.map(function (c) {
+    return { x: c.x * (srcW - 1), y: c.y * (srcH - 1) };
+  });
+
+  var topW = hypot2(srcPts[1].x - srcPts[0].x, srcPts[1].y - srcPts[0].y);
+  var botW = hypot2(srcPts[2].x - srcPts[3].x, srcPts[2].y - srcPts[3].y);
+  var leftH = hypot2(srcPts[3].x - srcPts[0].x, srcPts[3].y - srcPts[0].y);
+  var rightH = hypot2(srcPts[2].x - srcPts[1].x, srcPts[2].y - srcPts[1].y);
+
+  var dstW = Math.max(120, Math.round(Math.max(topW, botW)));
+  var dstH = Math.max(120, Math.round(Math.max(leftH, rightH)));
+
+  // Enforce clean A4 ratio (1 : 1.4142) in Document mode when quad has document-like aspect
+  if (scanMode === 'document' && !isFull) {
+    var ar = dstW / Math.max(1, dstH);
+    var A4_PORTRAIT = 1 / 1.41421356; // ~0.7071
+    var A4_LANDSCAPE = 1.41421356;
+    if (ar >= 0.52 && ar <= 0.90) {
+      dstH = Math.round(dstW / A4_PORTRAIT);
+    } else if (ar >= 1.11 && ar <= 1.92) {
+      dstW = Math.round(dstH * A4_LANDSCAPE);
+    }
+  } else if (scanMode === 'idcard' && !isFull) {
+    var idAr = dstW / Math.max(1, dstH);
+    if (idAr >= 1.25 && idAr <= 1.95) {
+      dstH = Math.round(dstW / 1.586);
+    } else if (idAr >= 0.50 && idAr <= 0.80) {
+      dstW = Math.round(dstH / 1.586);
+    }
+  }
+
+  var longEdge = Math.max(dstW, dstH);
+  if (longEdge > maxDim) {
+    var scale = maxDim / longEdge;
+    dstW = Math.max(64, Math.round(dstW * scale));
+    dstH = Math.max(64, Math.round(dstH * scale));
+  }
+
+  var warped;
+  if (isFull && dstW === srcW && dstH === srcH) {
+    warped = new Uint8ClampedArray(srcData);
+  } else {
+    warped = warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH);
+  }
+
+  var autoRotationSteps = 0;
+  if (autoRotate && scanMode !== 'photo') {
+    autoRotationSteps = detectUprightRotationSteps(warped, dstW, dstH);
+    if (autoRotationSteps !== 0) {
+      var rot = rotateRgba90(warped, dstW, dstH, autoRotationSteps);
+      warped = rot.data;
+      dstW = rot.width;
+      dstH = rot.height;
+    }
+  }
+
+  enhanceRGBA(warped, dstW, dstH, payload.filter, payload.brightness, payload.contrast, payload.sharpness);
+
   return {
-    r: morphDilateAndSmoothChannel(sR, bw, bh, 4, 3),
-    g: morphDilateAndSmoothChannel(sG, bw, bh, 4, 3),
-    b: morphDilateAndSmoothChannel(sB, bw, bh, 4, 3),
-    bw: bw,
-    bh: bh
+    rgba: warped.buffer,
+    width: dstW,
+    height: dstH,
+    autoRotationSteps: autoRotationSteps,
+    engine: cvInstance ? 'opencv' : 'purejs'
   };
 }
 
-function sampleBgChannel(arr, bw, bh, x, y, w, h) {
-  var fx = (x / Math.max(1, w - 1)) * (bw - 1);
-  var fy = (y / Math.max(1, h - 1)) * (bh - 1);
-  var x0 = fx | 0;
-  var y0 = fy | 0;
-  var x1 = x0 + 1 < bw ? x0 + 1 : bw - 1;
-  var y1 = y0 + 1 < bh ? y0 + 1 : bh - 1;
-  var tx = fx - x0;
-  var ty = fy - y0;
-  var row0 = y0 * bw;
-  var row1 = y1 * bw;
-  var top = arr[row0 + x0] + (arr[row0 + x1] - arr[row0 + x0]) * tx;
-  var bot = arr[row1 + x0] + (arr[row1 + x1] - arr[row1 + x0]) * tx;
-  return top + (bot - top) * ty;
-}
-
-// Studio-Grade Document Colour & Flatbed White-Paper Processor
-function enhanceRgba(rgba, w, h, filterMode, bright, contr, sharp) {
-  var out = new Uint8ClampedArray(rgba);
-  if (filterMode === 'original' && !bright && !contr && !sharp) {
-    return out;
-  }
-
-  var needsBg = filterMode !== 'original';
-  var bg = needsBg ? estimatePaperBackgroundRGB(out, w, h) : null;
-  var contrastFactor = (259 * (contr * 2.1 + 255)) / (255 * (259 - contr * 2.1));
-  var brightOffset = bright * 1.5;
-
-  var isVivid = filterMode === 'vivid' || filterMode === 'autopro' || filterMode === 'whiteboard';
-  var isMagic = filterMode === 'magic' || isVivid;
-  var whiteCut = isVivid ? 0.84 : 0.87;
-  var whiteSoft = isVivid ? 0.70 : 0.74;
-  var inkGamma = isVivid ? 1.38 : 1.28;
-  var satBoost = isVivid ? 1.60 : 1.38;
-
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      var i = (y * w + x) * 4;
-      var r = out[i];
-      var g = out[i + 1];
-      var b = out[i + 2];
-
-      if (isMagic) {
-        // 1. Per-channel local illumination division -> removes shadows, creases & yellow/gray cast
-        var bgR = Math.max(46, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
-        var bgG = Math.max(46, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
-        var bgB = Math.max(46, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
-
-        var rr = r / bgR; if (rr > 1.0) rr = 1.0;
-        var gg = g / bgG; if (gg > 1.0) gg = 1.0;
-        var bb = b / bgB; if (bb > 1.0) bb = 1.0;
-
-        var maxC = rr > gg ? (rr > bb ? rr : bb) : (gg > bb ? gg : bb);
-        var minC = rr < gg ? (rr < bb ? rr : bb) : (gg < bb ? gg : bb);
-        var chroma = maxC - minC;
-        var lum = rr * 0.299 + gg * 0.587 + bb * 0.114;
-
-        // 2. Crisp flatbed white-paper floor (only snaps neutral light paper; NEVER erases blue/red/green ink!)
-        if (lum >= whiteCut && chroma < 0.13) {
-          r = 255; g = 255; b = 255;
-        } else {
-          // Smooth anti-aliased paper whitening near edges & creases
-          var whitePull = 0;
-          if (lum > whiteSoft && chroma < 0.15) {
-            var t = (lum - whiteSoft) / (whiteCut - whiteSoft);
-            if (t > 1) t = 1;
-            // Smoothstep curve for silk-smooth text anti-aliasing
-            var smoothT = t * t * (3 - 2 * t);
-            var chromaAtten = 1 - Math.min(1, chroma / 0.15);
-            whitePull = smoothT * chromaAtten;
-          }
-
-          // 3. Rich ink darkening & black-point stretch (turns faint gray pen/Xerox into crisp dark ink)
-          // Preserve color ratios via luminance-preserving gamma + subtle black stretch
-          var cr = Math.pow(rr, inkGamma);
-          var cg = Math.pow(gg, inkGamma);
-          var cb = Math.pow(bb, inkGamma);
-
-          // Gentle black-point stretch (0.04 -> 0.0, 0.94 -> 1.0) for laser-print clarity
-          cr = (cr - 0.035) / 0.915; if (cr < 0) cr = 0; else if (cr > 1) cr = 1;
-          cg = (cg - 0.035) / 0.915; if (cg < 0) cg = 0; else if (cg > 1) cg = 1;
-          cb = (cb - 0.035) / 0.915; if (cb < 0) cb = 0; else if (cb > 1) cb = 1;
-
-          // 4. Selective colour vibrancy boost ONLY for real colored ink/stamps (keeps black text pure black)
-          if (chroma > 0.055) {
-            var avg = (cr + cg + cb) / 3;
-            var boost = 1 + (satBoost - 1) * Math.min(1, (chroma - 0.055) / 0.16);
-            cr = avg + (cr - avg) * boost;
-            cg = avg + (cg - avg) * boost;
-            cb = avg + (cb - avg) * boost;
-            if (cr < 0) cr = 0; else if (cr > 1) cr = 1;
-            if (cg < 0) cg = 0; else if (cg > 1) cg = 1;
-            if (cb < 0) cb = 0; else if (cb > 1) cb = 1;
-          }
-
-          // Blend with smooth white-paper lift
-          if (whitePull > 0) {
-            cr = cr + (1 - cr) * whitePull;
-            cg = cg + (1 - cg) * whitePull;
-            cb = cb + (1 - cb) * whitePull;
-          }
-
-          r = cr * 255;
-          g = cg * 255;
-          b = cb * 255;
-        }
-      } else if (filterMode === 'gray') {
-        var gBgR = Math.max(44, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
-        var gBgG = Math.max(44, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
-        var gBgB = Math.max(44, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
-        var gLum = r * 0.299 + g * 0.587 + b * 0.114;
-        var gBg = gBgR * 0.299 + gBgG * 0.587 + gBgB * 0.114;
-        var gr = Math.min(1, gLum / Math.max(44, gBg));
-        var gv;
-        if (gr >= 0.87) gv = 255;
-        else {
-          var gc = Math.pow(gr, 1.32);
-          gc = (gc - 0.04) / 0.88;
-          if (gc < 0) gc = 0; else if (gc > 1) gc = 1;
-          gv = gc * 255;
-        }
-        r = g = b = gv;
-      } else if (filterMode === 'bw') {
-        var bwBgR = Math.max(40, sampleBgChannel(bg.r, bg.bw, bg.bh, x, y, w, h));
-        var bwBgG = Math.max(40, sampleBgChannel(bg.g, bg.bw, bg.bh, x, y, w, h));
-        var bwBgB = Math.max(40, sampleBgChannel(bg.b, bg.bw, bg.bh, x, y, w, h));
-        var bwLum = r * 0.299 + g * 0.587 + b * 0.114;
-        var bwBg = bwBgR * 0.299 + bwBgG * 0.587 + bwBgB * 0.114;
-        var ratio = bwLum / Math.max(40, bwBg);
-        var v;
-        if (ratio >= 0.83) v = 255;
-        else if (ratio <= 0.58) v = 10;
-        else {
-          var bt = (ratio - 0.58) / 0.25;
-          v = (bt * bt * (3 - 2 * bt)) * 245 + 10;
-        }
-        r = g = b = v;
-      }
-
-      if (bright !== 0 || contr !== 0) {
-        r = contrastFactor * (r + brightOffset - 128) + 128;
-        g = contrastFactor * (g + brightOffset - 128) + 128;
-        b = contrastFactor * (b + brightOffset - 128) + 128;
-      }
-
-      out[i]     = r < 0 ? 0 : r > 255 ? 255 : r;
-      out[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
-      out[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
-      out[i + 3] = 255;
-    }
-  }
-
-  // Automatic crisp-text unsharp mask for Magic / Vibrant / Gray + user slider sharpness
-  var effectiveSharp = sharp > 0 ? sharp : (isVivid ? 48 : isMagic ? 34 : filterMode === 'gray' ? 28 : 0);
-  if (effectiveSharp > 0) {
-    var amt = (effectiveSharp / 100) * 0.65;
-    var src = new Uint8ClampedArray(out);
-    var stride = w * 4;
-    for (var sy = 1; sy < h - 1; sy++) {
-      var rowOff = sy * stride;
-      for (var sx = 1; sx < w - 1; sx++) {
-        var idx = rowOff + sx * 4;
-        // Skip pure white paper pixels for speed & zero noise
-        if (src[idx] >= 253 && src[idx + 1] >= 253 && src[idx + 2] >= 253) continue;
-        var top = idx - stride;
-        var bot = idx + stride;
-        for (var ch = 0; ch < 3; ch++) {
-          var center = src[idx + ch];
-          var blurVal = (src[top + ch] + src[bot + ch] + src[idx - 4 + ch] + src[idx + 4 + ch]) * 0.25;
-          var sharpened = center + (center - blurVal) * amt;
-          out[idx + ch] = sharpened < 0 ? 0 : sharpened > 255 ? 255 : sharpened;
-        }
-      }
-    }
-  }
-
-  return out;
-}
-
-self.onmessage = function (e) {
-  var msg = e.data || {};
+/* ============================================================================
+ * 8. MESSAGE DISPATCHER
+ * ========================================================================== */
+self.onmessage = function (ev) {
+  var msg = ev.data || {};
   var id = msg.id;
-  var cmd = msg.cmd || msg.type;
-  var p = msg.payload || msg;
+  var cmd = msg.cmd;
+  var payload = msg.payload || {};
+
+  if (cmd === 'initOpenCV') {
+    initOpenCV().then(function (res) {
+      self.postMessage({ id: id, ok: true, result: res });
+    });
+    return;
+  }
+
+  if (cmd === 'status') {
+    self.postMessage({
+      id: id,
+      ok: true,
+      result: { ready: Boolean(cvInstance), engine: cvInstance ? 'opencv' : 'purejs' }
+    });
+    return;
+  }
+
   try {
-    if (cmd === 'detectEdges') {
-      var buf = p.rgba || p.buffer || msg.buffer;
-      var w = p.width || msg.width;
-      var h = p.height || msg.height;
-      var rgba = new Uint8ClampedArray(buf);
-      var res = detectDocumentQuad(rgba, w, h);
+    if (cmd === 'measureSharpness') {
+      var sharp = measureSharpness(payload.rgba, payload.width, payload.height);
+      self.postMessage({ id: id, ok: true, result: sharp });
+    } else if (cmd === 'detectEdges') {
+      var res = detectDocumentEdges(payload.rgba, payload.width, payload.height);
       self.postMessage({ id: id, ok: true, result: res });
     } else if (cmd === 'warpAndEnhance') {
-      var srcBuf = p.rgba || p.buffer || msg.buffer;
-      var srcW = p.srcW || p.srcWidth || msg.srcWidth;
-      var srcH = p.srcH || p.srcHeight || msg.srcHeight;
-      var corners = p.corners || msg.corners;
-      var skipWarp = Boolean(p.skipWarp || p.isFullPage || msg.skipWarp);
-      var outW = p.outWidth || msg.outWidth || srcW;
-      var outH = p.outHeight || msg.outHeight || srcH;
-      if (!skipWarp && corners && corners.length === 4 && (!p.outWidth && !msg.outWidth)) {
-        var ord = orderPoints(corners.map(function (c) {
-          return { x: c.x * srcW, y: c.y * srcH };
-        }));
-        var wTop = Math.hypot(ord[1].x - ord[0].x, ord[1].y - ord[0].y);
-        var wBot = Math.hypot(ord[2].x - ord[3].x, ord[2].y - ord[3].y);
-        var hLeft = Math.hypot(ord[3].x - ord[0].x, ord[3].y - ord[0].y);
-        var hRight = Math.hypot(ord[2].x - ord[1].x, ord[2].y - ord[1].y);
-        var targetW = Math.max(64, Math.round(Math.max(wTop, wBot)));
-        var targetH = Math.max(64, Math.round(Math.max(hLeft, hRight)));
-        var maxDim = Math.max(800, Number(p.maxDim || msg.maxDim) || 2400);
-        var longSide = Math.max(targetW, targetH);
-        if (longSide > maxDim) {
-          var scale = maxDim / longSide;
-          targetW = Math.max(64, Math.round(targetW * scale));
-          targetH = Math.max(64, Math.round(targetH * scale));
-        }
-        outW = targetW;
-        outH = targetH;
-      }
-      var src = new Uint8ClampedArray(srcBuf);
-      var warped = skipWarp
-        ? src
-        : warpPerspective(src, srcW, srcH, corners, outW, outH);
-      var finalW = skipWarp ? srcW : outW;
-      var finalH = skipWarp ? srcH : outH;
-      var finalRgba = enhanceRgba(
-        warped,
-        finalW,
-        finalH,
-        p.filter || msg.filter || 'magic',
-        Number(p.brightness != null ? p.brightness : msg.brightness) || 0,
-        Number(p.contrast != null ? p.contrast : msg.contrast) || 0,
-        Number(p.sharpness != null ? p.sharpness : msg.sharpness) || 0
-      );
-      self.postMessage(
-        {
-          id: id,
-          ok: true,
-          width: finalW,
-          height: finalH,
-          buffer: finalRgba.buffer,
-          result: {
-            width: finalW,
-            height: finalH,
-            rgba: finalRgba.buffer
-          }
-        },
-        [finalRgba.buffer]
-      );
+      var out = warpAndEnhance(payload);
+      self.postMessage({ id: id, ok: true, result: out }, [out.rgba]);
     } else {
-      self.postMessage({ id: id, ok: false, error: 'Unknown worker command: ' + cmd });
+      self.postMessage({ id: id, ok: false, error: 'Unknown scanner worker command: ' + cmd });
     }
   } catch (err) {
-    self.postMessage({ id: id, ok: false, error: err && err.message ? err.message : String(err) });
+    self.postMessage({
+      id: id,
+      ok: false,
+      error: err && err.message ? err.message : 'Worker processing failed'
+    });
   }
 };

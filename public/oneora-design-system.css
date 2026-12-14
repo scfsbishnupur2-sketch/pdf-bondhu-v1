@@ -42,6 +42,10 @@
   --pastel-india-accent: #6E5000;
   --pastel-vault: #E4D9FF;
   --pastel-vault-accent: #4B2FB8;
+  --pastel-smarttools: #CFF5FA;
+  --pastel-smarttools-accent: #0C667E;
+  --pastel-games: #FFE0EC;
+  --pastel-games-accent: #A61E5C;
 
   /* White Icon Tile Inside Pastel Cards */
   --pastel-tile-bg: #FFFFFF;
@@ -62,54 +66,75 @@
   --oneora-shadow-nav: 0 -10px 32px -8px rgba(43, 34, 54, 0.09);
   --oneora-shadow-brand: 0 16px 34px -14px rgba(91, 63, 208, 0.28);
 
-  /* Friendly Geometry & Spring Physics */
+  /* Friendly Geometry & Stage 4 Spring Motion Tokens */
   --oneora-radius-xs: 10px;
   --oneora-radius-sm: 14px;
   --oneora-radius-md: 20px;
   --oneora-radius-lg: 24px;
   --oneora-radius-xl: 30px;
   --oneora-radius-2xl: 32px;
-  --oneora-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --oneora-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --ease-press: cubic-bezier(0.3, 1.7, 0.5, 1);
+  --dur-press: 280ms;
+  --dur-screen: 500ms;
+  --dur-sheet: 550ms;
+  --dur-fade: 320ms;
+  --stagger-step: 60ms;
+  --oneora-ease: var(--ease-spring);
+  --oneora-spring: var(--ease-press);
+
+  /* Category Soft Coloured Shadows (Light Gloss Depth) */
+  --shadow-cat-pdf: 0 16px 32px -14px rgba(161, 31, 49, 0.24);
+  --shadow-cat-image: 0 16px 32px -14px rgba(27, 78, 155, 0.24);
+  --shadow-cat-office: 0 16px 32px -14px rgba(19, 97, 67, 0.24);
+  --shadow-cat-lifemoney: 0 16px 32px -14px rgba(130, 71, 9, 0.24);
+  --shadow-cat-india: 0 16px 32px -14px rgba(110, 80, 0, 0.24);
+  --shadow-cat-vault: 0 16px 32px -14px rgba(75, 47, 184, 0.26);
+  --shadow-cat-smarttools: 0 16px 32px -14px rgba(12, 102, 126, 0.24);
+  --shadow-cat-games: 0 16px 32px -14px rgba(166, 30, 92, 0.24);
 }
 
-/* Matching Warm Dark Mode (Deep Versions of the Same Pastels) */
+/* Deep Violet-Black Dark Mode (Rim Lights Instead of Gloss · Deep Pastels Preserved) */
 html.dark {
-  --oneora-bg: #17131F;
-  --oneora-surface: #221C2E;
-  --oneora-elevated: #2B243A;
-  --oneora-surface-elevated: #2B243A;
+  --oneora-bg: #110D1B;
+  --oneora-surface: #1A1429;
+  --oneora-elevated: #241D38;
+  --oneora-surface-elevated: #241D38;
   --oneora-ink: #F5EEFF;
   --oneora-text: #F5EEFF;
   --oneora-text-secondary: #C5B9DA;
   --oneora-text-muted: #C5B9DA;
-  --oneora-border: rgba(245, 238, 255, 0.09);
-  --oneora-border-strong: rgba(245, 238, 255, 0.18);
+  --oneora-border: rgba(218, 202, 255, 0.11);
+  --oneora-border-strong: rgba(218, 202, 255, 0.22);
 
-  --oneora-violet: #8D74FF;
-  --oneora-violet-hover: #7B5FF5;
-  --oneora-violet-soft: rgba(141, 116, 255, 0.18);
-  --oneora-lavender: #312552;
-  --oneora-hero-bg: #2F244D;
+  --oneora-violet: #957DFF;
+  --oneora-violet-hover: #8166FA;
+  --oneora-violet-soft: rgba(149, 125, 255, 0.20);
+  --oneora-lavender: #2C204D;
+  --oneora-hero-bg: #271D46;
   --oneora-hero-ink: #F5EEFF;
-  --oneora-hero-sub: #D6CAF0;
+  --oneora-hero-sub: #D8CEF2;
 
   /* Deep Pastels (Dark Mode — AA/AAA contrast with #F5EEFF text) */
-  --pastel-pdf: #3D212B;
+  --pastel-pdf: #3A1D29;
   --pastel-pdf-accent: #FFA3AF;
-  --pastel-image: #1F2E44;
+  --pastel-image: #1A2940;
   --pastel-image-accent: #9BC7FF;
-  --pastel-office: #1B362E;
+  --pastel-office: #16322A;
   --pastel-office-accent: #7CE8BE;
-  --pastel-lifemoney: #3D2E1D;
+  --pastel-lifemoney: #382918;
   --pastel-lifemoney-accent: #FFD294;
-  --pastel-india: #3A3219;
+  --pastel-india: #352D15;
   --pastel-india-accent: #FFE88E;
-  --pastel-vault: #2D2347;
+  --pastel-vault: #271E42;
   --pastel-vault-accent: #CFC1FF;
+  --pastel-smarttools: #14323C;
+  --pastel-smarttools-accent: #7CE3F5;
+  --pastel-games: #3B1B2E;
+  --pastel-games-accent: #FFA6CE;
 
-  --pastel-tile-bg: #17131F;
-  --pastel-tile-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  --pastel-tile-bg: rgba(17, 13, 27, 0.86);
+  --pastel-tile-shadow: inset 0 1px 0 rgba(226, 214, 255, 0.20), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
 
   --oneora-success: #5EEAD4;
   --oneora-warning: #FCD34D;
@@ -118,11 +143,11 @@ html.dark {
   --oneora-income: #5EEAD4;
   --oneora-expense: #FDA4AF;
 
-  --oneora-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.24);
-  --oneora-shadow-sm: 0 12px 28px -10px rgba(0, 0, 0, 0.44);
-  --oneora-shadow-md: 0 20px 48px -14px rgba(0, 0, 0, 0.62);
-  --oneora-shadow-nav: 0 -10px 32px rgba(0, 0, 0, 0.48);
-  --oneora-shadow-brand: 0 18px 40px -14px rgba(0, 0, 0, 0.56);
+  --oneora-shadow-xs: 0 2px 10px rgba(0, 0, 0, 0.34);
+  --oneora-shadow-sm: 0 14px 32px -10px rgba(0, 0, 0, 0.56);
+  --oneora-shadow-md: 0 22px 52px -14px rgba(0, 0, 0, 0.72);
+  --oneora-shadow-nav: 0 18px 42px -10px rgba(0, 0, 0, 0.68);
+  --oneora-shadow-brand: 0 18px 42px -14px rgba(105, 76, 232, 0.45);
 }
 
 /* ==========================================================================
@@ -139,7 +164,7 @@ html {
 body.oneora-app-body {
   background-color: var(--oneora-bg);
   color: var(--oneora-text);
-  font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
@@ -149,14 +174,14 @@ html.dark body.oneora-app-body {
 
 h1, h2, h3 {
   text-wrap: balance;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.028em;
 }
 
 .oneora-pastel-heading {
-  font-size: 28px;
-  line-height: 1.18;
+  font-size: clamp(30px, 7.6vw, 36px);
+  line-height: 1.1;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.036em;
   color: var(--oneora-text);
 }
 
@@ -375,8 +400,10 @@ html.dark .pastel-hero-card {
 [data-pastel-cat="image"]     { --cat-bg: var(--pastel-image);     --cat-accent: var(--pastel-image-accent); }
 [data-pastel-cat="office"]    { --cat-bg: var(--pastel-office);    --cat-accent: var(--pastel-office-accent); }
 [data-pastel-cat="lifemoney"] { --cat-bg: var(--pastel-lifemoney); --cat-accent: var(--pastel-lifemoney-accent); }
-[data-pastel-cat="india"]     { --cat-bg: var(--pastel-india);     --cat-accent: var(--pastel-india-accent); }
-[data-pastel-cat="vault"]     { --cat-bg: var(--pastel-vault);     --cat-accent: var(--pastel-vault-accent); }
+[data-pastel-cat="india"]      { --cat-bg: var(--pastel-india);      --cat-accent: var(--pastel-india-accent); }
+[data-pastel-cat="vault"]      { --cat-bg: var(--pastel-vault);      --cat-accent: var(--pastel-vault-accent); }
+[data-pastel-cat="smarttools"] { --cat-bg: var(--pastel-smarttools); --cat-accent: var(--pastel-smarttools-accent); }
+[data-pastel-cat="games"]      { --cat-bg: var(--pastel-games);      --cat-accent: var(--pastel-games-accent); }
 
 .pastel-cat-card {
   background-color: var(--cat-bg, var(--oneora-surface));
@@ -1915,6 +1942,3103 @@ html[data-font-scale="xl"] button {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   STEP 3 · PREMIUM CATEGORY SCREENS, 2-COLUMN GRID & 60 FPS TRANSITIONS
+   GPU-composited transform/opacity only · 44px touch targets · AA contrast
+   ========================================================================== */
+
+/* Sticky Collapsing Category Header */
+.pastel-cat-header.is-sticky-header {
+  position: sticky;
+  top: 60px;
+  z-index: 25;
+  padding: 16px;
+  border-radius: 28px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: padding 220ms var(--oneora-ease), border-radius 220ms var(--oneora-ease), box-shadow 220ms var(--oneora-ease);
+}
+
+@media (min-width: 640px) {
+  .pastel-cat-header.is-sticky-header {
+    top: 68px;
+    padding: 18px 20px;
+  }
+}
+
+.pastel-cat-compact-bar {
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+  pointer-events: none;
+  transition: opacity 200ms var(--oneora-ease), transform 220ms var(--oneora-ease);
+}
+
+.pastel-cat-header.is-collapsed {
+  padding: 12px 14px;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px -14px rgba(43, 34, 54, 0.22);
+}
+
+html.dark .pastel-cat-header.is-collapsed {
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+.pastel-cat-header.is-collapsed .pastel-cat-compact-bar {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+}
+
+.pastel-cat-hero-block {
+  overflow: hidden;
+  max-height: 120px;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: max-height 240ms var(--oneora-ease), opacity 180ms var(--oneora-ease), transform 220ms var(--oneora-ease), margin 220ms var(--oneora-ease);
+}
+
+.pastel-cat-header.is-collapsed .pastel-cat-hero-block {
+  max-height: 0;
+  opacity: 0;
+  transform: translate3d(0, -10px, 0);
+  margin-top: 0 !important;
+  pointer-events: none;
+}
+
+/* Horizontal Filter Chips inside Category Header */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pastel-cat-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.78);
+  color: #2B2236;
+  border: 1px solid rgba(43, 34, 54, 0.09);
+  transition: transform 200ms var(--oneora-spring), background-color 160ms var(--oneora-ease), color 160ms var(--oneora-ease), border-color 160ms var(--oneora-ease);
+}
+
+html.dark .pastel-cat-filter-chip {
+  background: rgba(23, 19, 31, 0.62);
+  color: #F5EEFF;
+  border-color: rgba(245, 238, 255, 0.12);
+}
+
+.pastel-cat-filter-chip:active {
+  transform: scale(0.95);
+}
+
+.pastel-cat-filter-chip.is-active {
+  background: #5B3FD0;
+  color: #FFFFFF;
+  border-color: #5B3FD0;
+  box-shadow: 0 6px 14px -6px rgba(91, 63, 208, 0.55);
+}
+
+html.dark .pastel-cat-filter-chip.is-active {
+  background: #8D74FF;
+  color: #17131F;
+  border-color: #8D74FF;
+}
+
+/* 2-Column Premium Category Card Grid */
+.pastel-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .pastel-cat-grid {
+    gap: 14px;
+  }
+}
+
+.pastel-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Premium Category Tool Card (Grid Mode) */
+.pastel-tool-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: var(--oneora-surface);
+  color: var(--oneora-text);
+  border: 1px solid color-mix(in srgb, var(--cat-accent, #5B3FD0) 15%, var(--oneora-border));
+  border-radius: 24px;
+  padding: 14px;
+  min-height: 158px;
+  box-shadow: var(--oneora-shadow-xs);
+  will-change: transform, opacity;
+  transition: transform 240ms var(--oneora-spring), box-shadow 180ms var(--oneora-ease), border-color 160ms var(--oneora-ease);
+}
+
+html.dark .pastel-tool-card {
+  background-color: color-mix(in srgb, var(--cat-bg, #221C2E) 58%, #221C2E);
+  border-color: rgba(245, 238, 255, 0.1);
+}
+
+.pastel-tool-card:hover {
+  border-color: var(--cat-accent, var(--oneora-violet));
+  box-shadow: var(--oneora-shadow-sm);
+}
+
+.pastel-tool-card:active {
+  transform: scale(0.96);
+}
+
+/* Last odd card in 2-column grid spans full width seamlessly */
+.pastel-cat-grid .pastel-tool-card.is-span-full {
+  grid-column: 1 / -1;
+  min-height: 104px;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.pastel-cat-grid .pastel-tool-card.is-span-full .pastel-card-open {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.pastel-cat-grid .pastel-tool-card.is-span-full .pastel-card-top {
+  margin-bottom: 0;
+  width: auto;
+}
+
+.pastel-cat-grid .pastel-tool-card.is-span-full .pastel-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pastel-cat-grid .pastel-tool-card.is-span-full .pastel-card-pin {
+  position: static;
+  margin-left: auto;
+}
+
+.pastel-card-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.pastel-card-pin {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 200ms var(--oneora-spring), color 160ms ease, background-color 160ms ease;
+}
+
+.pastel-card-pin:active {
+  transform: scale(0.88);
+}
+
+/* Gradient Icon Tile */
+.pastel-grad-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #FFFFFF;
+  background-image: var(--tool-grad, linear-gradient(135deg, #5B3FD0 0%, #8B5CF6 100%));
+  box-shadow: 0 8px 18px -8px rgba(43, 34, 54, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* Tiny Offline / Needs Internet Badge (AA contrast, compact) */
+.oneora-net-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 8px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.oneora-net-badge.is-offline {
+  background: #DCFCE7;
+  color: #0F5132;
+}
+
+html.dark .oneora-net-badge.is-offline {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6EE7B7;
+}
+
+.oneora-net-badge.is-online {
+  background: #FEF3C7;
+  color: #78350F;
+}
+
+html.dark .oneora-net-badge.is-online {
+  background: rgba(245, 158, 11, 0.22);
+  color: #FCD34D;
+}
+
+/* Directional Slide + Fade Screen Transitions (280ms, transform + opacity only) */
+.oneora-screen-enter-forward {
+  animation: oneoraScreenForward 290ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oneora-screen-enter-back {
+  animation: oneoraScreenBack 270ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oneora-screen-enter-fade {
+  animation: oneoraScreenFade 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes oneoraScreenForward {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes oneoraScreenBack {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes oneoraScreenFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Shared-Element Card-to-Tool Morph Ghost (60 fps transform + opacity only) */
+.oneora-shared-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 105;
+  pointer-events: none;
+  border-radius: 24px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: var(--cat-bg, var(--oneora-surface));
+  color: var(--oneora-text);
+  border: 1px solid rgba(91, 63, 208, 0.22);
+  box-shadow: 0 22px 44px -16px rgba(43, 34, 54, 0.34);
+  transform-origin: top left;
+  will-change: transform, opacity;
+  transition: transform 290ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+/* GPU-Composited Skeleton Shimmer Cards (transform only, 60 fps) */
+.pastel-cat-skeleton-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 14px;
+  min-height: 158px;
+  background: var(--oneora-surface);
+  border: 1px solid var(--oneora-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.pastel-cat-list .pastel-cat-skeleton-card {
+  min-height: 76px;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.pastel-skel-bar {
+  border-radius: 10px;
+  background: rgba(91, 63, 208, 0.1);
+}
+
+html.dark .pastel-skel-bar {
+  background: rgba(245, 238, 255, 0.1);
+}
+
+.pastel-cat-skeleton-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  transform: translate3d(-100%, 0, 0);
+  animation: oneoraSkelSweep 1.1s linear infinite;
+  will-change: transform;
+}
+
+html.dark .pastel-cat-skeleton-card::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(245, 238, 255, 0.08) 50%, transparent 100%);
+}
+
+@keyframes oneoraSkelSweep {
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+/* Subtle Vendor Bundle Loading Shimmer Bar */
+#oneoraVendorLoadingBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 90;
+  overflow: hidden;
+  background: rgba(91, 63, 208, 0.16);
+  pointer-events: none;
+}
+
+#oneoraVendorLoadingBar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, #5B3FD0, #8B5CF6, #38BDF8);
+  transform: translate3d(-100%, 0, 0);
+  animation: oneoraVendorSweep 0.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes oneoraVendorSweep {
+  to {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pastel-stagger,
+  .pastel-slide-screen,
+  .oneora-screen-enter-forward,
+  .oneora-screen-enter-back,
+  .oneora-screen-enter-fade,
+  .pastel-cat-skeleton-card::after,
+  #oneoraVendorLoadingBar::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .pastel-tool-card,
+  .pastel-cat-header.is-sticky-header,
+  .pastel-cat-compact-bar,
+  .pastel-cat-hero-block,
+  .pastel-cat-filter-chip,
+  .oneora-shared-ghost {
+    transition: none !important;
+  }
+}
+
+/* ============================================================================
+   STEP 8 · DESKTOP WORKSPACE (1024px+), COMMAND PALETTE, DROP OVERLAY & PRINT
+   ============================================================================ */
+
+.oneora-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--oneora-bg, #FFF7EE);
+  border: 1px solid var(--oneora-border, #E8DFEE);
+  color: var(--oneora-text-muted, #5C506B);
+  line-height: 1.4;
+}
+
+html.dark .oneora-kbd {
+  background: #17131F;
+  border-color: #3A3050;
+  color: #CBBBFF;
+}
+
+.oneora-rail-link.is-active-rail {
+  background: #EFEAFF;
+  color: #5B3FD0;
+  font-weight: 800;
+}
+
+html.dark .oneora-rail-link.is-active-rail {
+  background: #2F244D;
+  color: #E5DBFF;
+}
+
+/* Command Palette Modal */
+.oneora-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(23, 19, 31, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 24px;
+}
+
+.oneora-cmd-backdrop.hidden {
+  display: none !important;
+}
+
+.oneora-cmd-dialog {
+  width: 100%;
+  max-width: 660px;
+  background: #FFFFFF;
+  color: #2B2236;
+  border: 1px solid var(--oneora-border, #E8DFEE);
+  border-radius: 24px;
+  box-shadow: 0 28px 70px -20px rgba(23, 19, 31, 0.42);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+html.dark .oneora-cmd-dialog {
+  background: #221C2E;
+  color: #F5EEFF;
+  border-color: #362C4A;
+}
+
+.oneora-cmd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--oneora-border, #E8DFEE);
+}
+
+.oneora-cmd-head input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+  min-height: 40px;
+}
+
+.oneora-cmd-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--oneora-bg, #FFF7EE);
+  padding: 3px;
+  border-radius: 11px;
+}
+
+html.dark .oneora-cmd-tabs {
+  background: #17131F;
+}
+
+.oneora-cmd-tab {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5C506B;
+}
+
+html.dark .oneora-cmd-tab {
+  color: #C5B9DA;
+}
+
+.oneora-cmd-tab.is-active {
+  background: #5B3FD0;
+  color: #FFFFFF;
+}
+
+.oneora-cmd-close {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--oneora-border, #E8DFEE);
+  color: #5C506B;
+}
+
+html.dark .oneora-cmd-close {
+  color: #C5B9DA;
+}
+
+.oneora-cmd-body {
+  max-height: 56vh;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.oneora-cmd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 52px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+
+.oneora-cmd-item.is-selected,
+.oneora-cmd-item:hover {
+  background: #EFEAFF;
+}
+
+html.dark .oneora-cmd-item.is-selected,
+html.dark .oneora-cmd-item:hover {
+  background: #2F244D;
+}
+
+.oneora-cmd-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.oneora-cmd-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oneora-cmd-item-sub {
+  font-size: 12px;
+  color: #5C506B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.dark .oneora-cmd-item-sub {
+  color: #C5B9DA;
+}
+
+.oneora-cmd-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.oneora-cmd-type {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #5B3FD0;
+  text-transform: uppercase;
+}
+
+html.dark .oneora-cmd-type {
+  color: #CBBBFF;
+}
+
+.oneora-cmd-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--oneora-bg, #FFF7EE);
+  border: 1px solid var(--oneora-border, #E8DFEE);
+  color: #5C506B;
+}
+
+html.dark .oneora-cmd-badge {
+  background: #17131F;
+  color: #C5B9DA;
+}
+
+.oneora-cmd-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #5C506B;
+}
+
+.oneora-cmd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #5C506B;
+  border-top: 1px solid var(--oneora-border, #E8DFEE);
+  background: var(--oneora-bg, #FFF7EE);
+}
+
+html.dark .oneora-cmd-foot {
+  background: #1A1525;
+  color: #C5B9DA;
+}
+
+.oneora-shortcuts-grid {
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+}
+
+.oneora-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--oneora-bg, #FFF7EE);
+}
+
+html.dark .oneora-shortcut-row {
+  background: #17131F;
+}
+
+.oneora-shortcut-desc {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Global Drag-and-Drop Overlay */
+.oneora-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  background: rgba(91, 63, 208, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.oneora-drop-overlay.hidden {
+  display: none !important;
+}
+
+.oneora-drop-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 36px 28px;
+  border-radius: 28px;
+  background: #FFFFFF;
+  color: #2B2236;
+  border: 2.5px dashed #5B3FD0;
+  text-align: center;
+  box-shadow: 0 24px 64px -18px rgba(91, 63, 208, 0.35);
+}
+
+html.dark .oneora-drop-card {
+  background: #221C2E;
+  color: #F5EEFF;
+  border-color: #CBBBFF;
+}
+
+.oneora-drop-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: #EFEAFF;
+  color: #5B3FD0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+html.dark .oneora-drop-icon {
+  background: #2F244D;
+  color: #CBBBFF;
+}
+
+.oneora-drop-card h3 {
+  font-size: 19px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.oneora-drop-card p {
+  font-size: 13px;
+  color: #5C506B;
+}
+
+html.dark .oneora-drop-card p {
+  color: #C5B9DA;
+}
+
+/* Phone-Only Feature Desktop Adaptation Banner */
+.oneora-desktop-adapt-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  border-radius: 20px;
+  background: #EFEAFF;
+  border: 1px solid #D9CCFF;
+  color: #2B2236;
+}
+
+html.dark .oneora-desktop-adapt-banner {
+  background: #2A2044;
+  border-color: #463570;
+  color: #F5EEFF;
+}
+
+.oneora-adapt-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.oneora-adapt-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #5B3FD0;
+  margin-bottom: 3px;
+}
+
+html.dark .oneora-adapt-title {
+  color: #CBBBFF;
+}
+
+.oneora-adapt-copy p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #4C3F5E;
+}
+
+html.dark .oneora-adapt-copy p {
+  color: #D6CAF0;
+}
+
+.oneora-adapt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.oneora-adapt-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #5B3FD0;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.oneora-adapt-btn:hover {
+  opacity: 0.92;
+}
+
+.oneora-adapt-dismiss {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #5C506B;
+}
+
+html.dark .oneora-adapt-dismiss {
+  color: #C5B9DA;
+}
+
+/* ============================================================================
+   DESKTOP 1024px+ RESPONSIVE WORKSPACE (UP TO 1200px, TWO-PANEL TOOLS & TABLES)
+   ============================================================================ */
+@media (min-width: 1024px) {
+  main .tab-content {
+    max-width: 1200px !important;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Two-Panel Tool Screens: Upload/Preview Left, Options/Actions Right */
+  .oneora-desktop-split {
+    display: grid;
+    grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.08fr);
+    gap: 22px;
+    align-items: start;
+  }
+
+  .oneora-desktop-split > .pastel-injected-upload {
+    position: sticky;
+    top: 84px;
+    min-height: 320px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .oneora-desktop-card-split {
+    display: grid !important;
+    grid-template-columns: minmax(340px, 1.05fr) minmax(300px, 0.95fr);
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .oneora-desktop-card-split > div:first-child {
+    border-right: 1px solid var(--oneora-border, #E8DFEE);
+  }
+
+  /* Desktop Home Categories: clean 4-column balanced grid on wide screens */
+  #homeDashboard .pastel-category-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  /* Desktop Category Tool Grid: crisp 3-column grid on wide screens */
+  #pastelCategoryScreen .pastel-tools-grid:not(.is-list-view) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  #pastelCategoryScreen .pastel-tools-grid:not(.is-list-view) > .pastel-tool-card:last-child:nth-child(odd) {
+    grid-column: auto !important;
+  }
+
+  /* Big Comfortable Tables for Excel, CSV & Document Reader */
+  #csvViewerTool,
+  #pdfReaderTool,
+  #oneoraOfficeProTool {
+    max-width: 1200px !important;
+  }
+
+  .pb-excel-table {
+    font-size: 13.5px;
+  }
+
+  .pb-excel-table th,
+  .pb-excel-table td {
+    padding: 8px 14px;
+    max-width: 420px;
+  }
+
+  .pb-excel-table tbody tr:hover td:not(.pb-excel-rownum) {
+    background: rgba(91, 63, 208, 0.06);
+  }
+
+  html.dark .pb-excel-table tbody tr:hover td:not(.pb-excel-rownum) {
+    background: rgba(203, 187, 255, 0.08);
+  }
+
+  #pdfReaderTool .pb-word-paper {
+    max-width: 900px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 36px 48px;
+  }
+}
+
+/* ============================================================================
+   CLEAN PRINT STYLESHEET (Reports, Invoices, Scorecards, Tables & Reader)
+   ============================================================================ */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  .oneora-app-body {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+  }
+
+  header.oneora-header,
+  nav[aria-label="Primary Navigation"],
+  #toolContextBackBar,
+  #liveUpdateBanner,
+  #offlineBanner,
+  #loadingOverlay,
+  #toast,
+  #dancingHorseBtn,
+  #oneoraCmdPaletteModal,
+  #oneoraDropOverlay,
+  #oneoraDesktopInstallModal,
+  #oneoraAiFab,
+  .pastel-sticky-action-bar,
+  .oneora-desktop-adapt-banner,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  main .tab-content:not(.hidden) {
+    max-width: 100% !important;
+    display: block !important;
+    box-shadow: none !important;
+  }
+
+  .oneora-desktop-split,
+  .oneora-desktop-card-split {
+    display: block !important;
+  }
+
+  .pb-excel-table {
+    width: 100% !important;
+    font-size: 11px !important;
+    border-collapse: collapse !important;
+  }
+
+  .pb-excel-table th,
+  .pb-excel-table td {
+    position: static !important;
+    white-space: normal !important;
+    max-width: none !important;
+    border: 1px solid #CBD5E1 !important;
+    background: #FFFFFF !important;
+    color: #111827 !important;
+  }
+
+  .pb-word-paper {
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    color: #111827 !important;
+    background: #FFFFFF !important;
+  }
+
+  .oneora-surface,
+  .bg-white,
+  article,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .oneora-ad-slot,
+  #oneoraCmpBanner,
+  #oneoraRemoveAdsModal {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   STEP 9 · REUSABLE AD SLOTS & CMP CONSENT BANNER (AA CONTRAST · 44PX TARGETS)
+   ============================================================================ */
+
+.oneora-ad-slot {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.oneora-ad-shell {
+  border-radius: 22px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px dashed var(--oneora-border, #DDD4EA);
+  color: #2B2236;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.dark .oneora-ad-shell {
+  background: rgba(34, 28, 46, 0.92);
+  border-color: #3D3354;
+  color: #F5EEFF;
+}
+
+.oneora-ad-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.oneora-ad-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: #EFEAFF;
+  color: #3E26A0;
+}
+
+html.dark .oneora-ad-badge {
+  background: #2F244D;
+  color: #E5DBFF;
+}
+
+.oneora-ad-zone {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5C506B;
+  margin-right: auto;
+}
+
+html.dark .oneora-ad-zone {
+  color: #C5B9DA;
+}
+
+.oneora-ad-remove-link {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5B3FD0;
+  background: transparent;
+  cursor: pointer;
+}
+
+html.dark .oneora-ad-remove-link {
+  color: #CBBBFF;
+}
+
+.oneora-ad-placeholder-body {
+  border-radius: 14px;
+  padding: 14px 12px;
+  text-align: center;
+  background: #FFF7EE;
+  border: 1px solid var(--oneora-border, #E8DFEE);
+}
+
+html.dark .oneora-ad-placeholder-body {
+  background: #17131F;
+  border-color: #342B48;
+}
+
+.oneora-ad-placeholder-title {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.oneora-ad-placeholder-sub {
+  font-size: 11px;
+  color: #5C506B;
+  margin-top: 2px;
+}
+
+html.dark .oneora-ad-placeholder-sub {
+  color: #C5B9DA;
+}
+
+/* Consent Management Platform (CMP) Banner */
+.oneora-cmp-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 108;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.oneora-cmp-banner.hidden {
+  display: none !important;
+}
+
+.oneora-cmp-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 560px;
+  background: #FFFFFF;
+  color: #2B2236;
+  border: 1px solid var(--oneora-border, #DFD6EC);
+  border-radius: 26px;
+  padding: 18px 20px;
+  box-shadow: 0 24px 56px -18px rgba(23, 19, 31, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html.dark .oneora-cmp-card {
+  background: #221C2E;
+  color: #F5EEFF;
+  border-color: #3D3354;
+}
+
+.oneora-cmp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.oneora-cmp-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5B3FD0;
+}
+
+html.dark .oneora-cmp-eyebrow {
+  color: #CBBBFF;
+}
+
+.oneora-cmp-title {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+.oneora-cmp-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #FFF7EE;
+  color: #2B2236;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+html.dark .oneora-cmp-close {
+  background: #17131F;
+  color: #F5EEFF;
+}
+
+.oneora-cmp-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #4C3F5E;
+}
+
+html.dark .oneora-cmp-body {
+  color: #D6CAF0;
+}
+
+.oneora-cmp-status {
+  font-size: 12px;
+  color: #5C506B;
+}
+
+html.dark .oneora-cmp-status {
+  color: #C5B9DA;
+}
+
+.oneora-cmp-status a {
+  color: #5B3FD0;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+html.dark .oneora-cmp-status a {
+  color: #CBBBFF;
+}
+
+.oneora-cmp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.oneora-cmp-btn-primary,
+.oneora-cmp-btn-secondary,
+.oneora-cmp-btn-ghost {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.oneora-cmp-btn-primary {
+  background: #5B3FD0;
+  color: #FFFFFF;
+  flex: 1 1 130px;
+}
+
+.oneora-cmp-btn-secondary {
+  background: #EFEAFF;
+  color: #3E26A0;
+  flex: 1 1 150px;
+}
+
+html.dark .oneora-cmp-btn-secondary {
+  background: #2F244D;
+  color: #E5DBFF;
+}
+
+.oneora-cmp-btn-ghost {
+  background: transparent;
+  border: 1px solid var(--oneora-border, #DDD4EA);
+  color: #5C506B;
+  flex: 0 1 auto;
+}
+
+html.dark .oneora-cmp-btn-ghost {
+  border-color: #3D3354;
+  color: #C5B9DA;
+}
+
+/* ==========================================================================
+   STAGE 4 · DESIGN FOUNDATION, FROSTED GLASS, GLOSSY SURFACES,
+   DARK RIM LIGHTS, HOME MOTION, FLOATING GLASS DOCK & PERF FALLBACK
+   ========================================================================== */
+
+/* Smooth 480ms cross-fade when toggling Light / Dark theme */
+html.oneora-theme-transition,
+html.oneora-theme-transition body,
+html.oneora-theme-transition header,
+html.oneora-theme-transition nav,
+html.oneora-theme-transition section,
+html.oneora-theme-transition button,
+html.oneora-theme-transition div,
+html.oneora-theme-transition span,
+html.oneora-theme-transition input {
+  transition: background-color 480ms var(--ease-spring), color 480ms var(--ease-spring), border-color 480ms var(--ease-spring), box-shadow 480ms var(--ease-spring) !important;
+}
+
+/* Category Soft Coloured Shadow Bindings */
+[data-pastel-cat="pdf"]        { --cat-shadow: var(--shadow-cat-pdf); }
+[data-pastel-cat="image"]      { --cat-shadow: var(--shadow-cat-image); }
+[data-pastel-cat="office"]     { --cat-shadow: var(--shadow-cat-office); }
+[data-pastel-cat="lifemoney"]  { --cat-shadow: var(--shadow-cat-lifemoney); }
+[data-pastel-cat="india"]      { --cat-shadow: var(--shadow-cat-india); }
+[data-pastel-cat="vault"]      { --cat-shadow: var(--shadow-cat-vault); }
+[data-pastel-cat="smarttools"] { --cat-shadow: var(--shadow-cat-smarttools); }
+[data-pastel-cat="games"]      { --cat-shadow: var(--shadow-cat-games); }
+
+/* 1. Animated Gradient Background Orbs (Compositor Transform Only, Pointer-Events None) */
+.oneora-ambient-orbs {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.oneora-orb {
+  position: absolute;
+  border-radius: 9999px;
+  opacity: 0.42;
+  filter: blur(56px);
+  transform: translate3d(0, 0, 0);
+}
+
+.oneora-orb-1 {
+  width: 320px;
+  height: 320px;
+  top: -80px;
+  right: -70px;
+  background: radial-gradient(circle, rgba(203, 187, 255, 0.92) 0%, rgba(203, 187, 255, 0) 70%);
+  animation: oneoraOrbFloatA 18s ease-in-out infinite alternate;
+}
+
+.oneora-orb-2 {
+  width: 300px;
+  height: 300px;
+  top: 26%;
+  left: -100px;
+  background: radial-gradient(circle, rgba(255, 214, 214, 0.78) 0%, rgba(255, 214, 214, 0) 70%);
+  animation: oneoraOrbFloatB 22s ease-in-out infinite alternate;
+}
+
+.oneora-orb-3 {
+  width: 340px;
+  height: 340px;
+  bottom: 6%;
+  right: -90px;
+  background: radial-gradient(circle, rgba(207, 243, 226, 0.74) 0%, rgba(207, 243, 226, 0) 70%);
+  animation: oneoraOrbFloatC 24s ease-in-out infinite alternate;
+}
+
+html.dark .oneora-orb {
+  opacity: 0.28;
+}
+
+html.dark .oneora-orb-1 {
+  background: radial-gradient(circle, rgba(149, 125, 255, 0.55) 0%, rgba(149, 125, 255, 0) 70%);
+}
+
+html.dark .oneora-orb-2 {
+  background: radial-gradient(circle, rgba(217, 70, 239, 0.34) 0%, rgba(217, 70, 239, 0) 70%);
+}
+
+html.dark .oneora-orb-3 {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0) 70%);
+}
+
+@keyframes oneoraOrbFloatA {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-34px, 28px, 0) scale(1.08); }
+}
+
+@keyframes oneoraOrbFloatB {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(38px, -24px, 0) scale(1.06); }
+}
+
+@keyframes oneoraOrbFloatC {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-28px, -34px, 0) scale(1.09); }
+}
+
+/* Keep main workspace above ambient orbs */
+.oneora-header,
+body.oneora-app-body > div {
+  position: relative;
+  z-index: 1;
+}
+
+/* 2. Collapsing Centred Frosted Header on Scroll (blur 26px, saturate 1.8) */
+.oneora-header {
+  background: rgba(255, 247, 238, 0.52);
+  border-bottom-color: transparent;
+  transition: background-color var(--dur-fade) var(--ease-spring), border-color var(--dur-fade) var(--ease-spring), box-shadow var(--dur-fade) var(--ease-spring);
+}
+
+.oneora-header.is-scrolled {
+  background: rgba(255, 247, 238, 0.74);
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  border-bottom-color: rgba(43, 34, 54, 0.08);
+  box-shadow: 0 10px 28px -18px rgba(43, 34, 54, 0.22);
+}
+
+html.dark .oneora-header {
+  background: rgba(17, 13, 27, 0.52);
+  border-bottom-color: transparent;
+}
+
+html.dark .oneora-header.is-scrolled {
+  background: rgba(17, 13, 27, 0.74);
+  border-bottom-color: rgba(218, 202, 255, 0.12);
+  box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.72), inset 0 -1px 0 rgba(218, 202, 255, 0.08);
+}
+
+.oneora-collapsed-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate3d(-50%, calc(-50% + 6px), 0) scale(0.95);
+  opacity: 0;
+  pointer-events: none;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--oneora-text);
+  white-space: nowrap;
+  transition: opacity var(--dur-fade) var(--ease-spring), transform var(--dur-fade) var(--ease-spring);
+}
+
+.oneora-collapsed-title.is-visible {
+  opacity: 1;
+  transform: translate3d(-50%, -50%, 0) scale(1);
+}
+
+/* 3. Frosted Glass Surfaces (Sheets, Toasts, Interactive Chips — blur 26px, saturate 1.8) */
+#toast {
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 20px 44px -14px rgba(43, 34, 54, 0.24);
+}
+
+html.dark #toast {
+  background: rgba(26, 20, 41, 0.84);
+  box-shadow: inset 0 1px 0 rgba(218, 202, 255, 0.22), 0 24px 48px -14px rgba(0, 0, 0, 0.78);
+}
+
+.pastel-sheet-panel,
+#scanOptionsSheet > .relative,
+#scanAdjustDrawer > .relative {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  animation: pastelSheetUp var(--dur-sheet) var(--ease-spring) both;
+}
+
+html.dark .pastel-sheet-panel,
+html.dark #scanOptionsSheet > .relative,
+html.dark #scanAdjustDrawer > .relative {
+  background: rgba(26, 20, 41, 0.88);
+  box-shadow: inset 0 1px 0 rgba(218, 202, 255, 0.24), 0 -22px 54px rgba(0, 0, 0, 0.72);
+}
+
+.oneora-glass-chip {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 8px 20px -10px rgba(43, 34, 54, 0.16);
+}
+
+html.dark .oneora-glass-chip {
+  background: rgba(36, 29, 56, 0.78);
+  border-color: rgba(218, 202, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(218, 202, 255, 0.22), 0 10px 24px -10px rgba(0, 0, 0, 0.6);
+}
+
+/* 4. Glossy Surfaces (Light) + Rim-Lit Surfaces (Dark) */
+.pastel-hero-card {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.10) 44%, rgba(255, 255, 255, 0) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 0 rgba(43, 34, 54, 0.08),
+    0 18px 38px -16px rgba(91, 63, 208, 0.34);
+  transition: transform var(--dur-press) var(--ease-press), box-shadow var(--dur-fade) var(--ease-spring);
+}
+
+.pastel-hero-card.is-tilting {
+  will-change: transform;
+  transition: transform 90ms linear;
+}
+
+html.dark .pastel-hero-card {
+  background-image: linear-gradient(180deg, rgba(149, 125, 255, 0.16) 0%, rgba(39, 29, 70, 0) 52%);
+  border-color: rgba(218, 202, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 214, 255, 0.28),
+    inset 0 0 0 1px rgba(218, 202, 255, 0.08),
+    0 20px 44px -16px rgba(0, 0, 0, 0.72);
+}
+
+/* Hero Shine Sweep Every ~5.2s (Compositor Transform Only) */
+.oneora-hero-shine {
+  position: absolute;
+  top: -30%;
+  left: -40%;
+  width: 48%;
+  height: 170%;
+  pointer-events: none;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translate3d(-120%, 0, 0) rotate(12deg);
+  animation: oneoraHeroShineSweep 5.2s cubic-bezier(0.25, 0.9, 0.3, 1) infinite;
+}
+
+html.dark .oneora-hero-shine {
+  background: linear-gradient(105deg, rgba(218, 202, 255, 0) 0%, rgba(218, 202, 255, 0.16) 50%, rgba(218, 202, 255, 0) 100%);
+}
+
+@keyframes oneoraHeroShineSweep {
+  0%, 72%   { transform: translate3d(-130%, 0, 0) rotate(12deg); opacity: 0; }
+  76%       { opacity: 1; }
+  94%       { transform: translate3d(340%, 0, 0) rotate(12deg); opacity: 0.95; }
+  100%      { transform: translate3d(360%, 0, 0) rotate(12deg); opacity: 0; }
+}
+
+/* Glossy Pastel Category Cards (Light) & Rim-Lit Deep Pastel Cards (Dark) */
+.pastel-cat-card {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.08) 46%, rgba(255, 255, 255, 0) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 0 rgba(43, 34, 54, 0.07),
+    var(--cat-shadow, var(--oneora-shadow-sm));
+  transition: transform var(--dur-press) var(--ease-press), box-shadow var(--dur-fade) var(--ease-spring);
+}
+
+html.dark .pastel-cat-card {
+  background-image: linear-gradient(180deg, rgba(226, 214, 255, 0.08) 0%, rgba(226, 214, 255, 0) 44%);
+  border-color: rgba(218, 202, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 214, 255, 0.22),
+    inset 0 0 0 1px rgba(218, 202, 255, 0.06),
+    0 14px 32px -14px rgba(0, 0, 0, 0.65);
+}
+
+/* White Glass Squircle Icon Tiles */
+.pastel-white-tile {
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.82) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.06),
+    0 8px 18px -8px rgba(43, 34, 54, 0.16);
+}
+
+html.dark .pastel-white-tile {
+  background: linear-gradient(180deg, rgba(36, 29, 56, 0.92) 0%, rgba(23, 18, 38, 0.92) 100%);
+  border-color: rgba(218, 202, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 214, 255, 0.24),
+    0 10px 22px -8px rgba(0, 0, 0, 0.62);
+}
+
+/* Glossy Primary CTA */
+.pastel-hero-cta,
+.oneora-btn-primary {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 52%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1.5px 0 rgba(26, 15, 74, 0.25),
+    0 14px 28px -12px rgba(91, 63, 208, 0.56);
+}
+
+/* 5. Press Scale .95 (.94-.96) with 280ms Overshoot Spring on Every Tappable Control */
+.pastel-cat-card:active,
+.pastel-hero-card:active,
+.pastel-hero-cta:active,
+.pastel-tool-row:active,
+.pastel-back-circle:active,
+.oneora-btn-primary:active,
+.oneora-btn-secondary:active,
+.oneora-icon-btn:active,
+.oneora-profile-row:active,
+.pb-tool-tile:active,
+.pb-nav-btn:active,
+.oneora-qa-tile:active,
+.oneora-stat-card:active,
+.oneora-pressable:active {
+  transform: scale(0.95);
+  transition: transform var(--dur-press) var(--ease-press);
+}
+
+/* 6. Staggered Entrances (60ms Steps, Compositor Transform + Opacity Only) */
+.pastel-stagger {
+  opacity: 0;
+  animation: pastelFadeUp var(--dur-screen) var(--ease-spring) both;
+  animation-delay: calc(var(--stagger-i, 0) * var(--stagger-step));
+}
+
+.animate-fade-in {
+  animation: slideFadeIn var(--dur-screen) var(--ease-spring) both;
+}
+
+/* Compositor-Only Skeleton Shimmer */
+.oneora-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--oneora-elevated);
+  animation: none;
+}
+
+.oneora-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.48) 50%, transparent 100%);
+  transform: translate3d(-100%, 0, 0);
+  animation: oneoraShimmerSlide 1.35s ease-in-out infinite;
+}
+
+html.dark .oneora-skeleton::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(218, 202, 255, 0.14) 50%, transparent 100%);
+}
+
+@keyframes oneoraShimmerSlide {
+  0%   { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+
+/* 7. Home Count-Up Stats Strip */
+.oneora-home-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.oneora-stat-card {
+  border-radius: 22px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.72) 100%);
+  border: 1px solid rgba(43, 34, 54, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.05),
+    0 10px 24px -14px rgba(43, 34, 54, 0.14);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 68px;
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-press);
+}
+
+html.dark .oneora-stat-card {
+  background: linear-gradient(180deg, rgba(36, 29, 56, 0.86) 0%, rgba(26, 20, 41, 0.86) 100%);
+  border-color: rgba(218, 202, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 214, 255, 0.20),
+    0 12px 26px -14px rgba(0, 0, 0, 0.62);
+}
+
+/* 8. Floating Glass Bottom Tab Bar + ONE Sliding Glossy Capsule + Bouncing Icon */
+@media (max-width: 1023px) {
+  .pb-nav-surface {
+    left: 12px;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    border-radius: 28px;
+    padding-bottom: 0;
+    background: rgba(255, 255, 255, 0.76);
+    backdrop-filter: blur(26px) saturate(1.8);
+    -webkit-backdrop-filter: blur(26px) saturate(1.8);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 18px 42px -12px rgba(43, 34, 54, 0.24);
+  }
+
+  html.dark .pb-nav-surface {
+    background: rgba(24, 18, 39, 0.78);
+    border-color: rgba(218, 202, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(226, 214, 255, 0.24),
+      0 20px 44px -10px rgba(0, 0, 0, 0.78);
+  }
+}
+
+#navTabs {
+  position: relative;
+}
+
+#navTabs > li {
+  position: relative;
+  z-index: 2;
+}
+
+.oneora-nav-capsule {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(239, 234, 255, 0.92) 100%);
+  border: 1px solid rgba(91, 63, 208, 0.14);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(91, 63, 208, 0.10),
+    0 8px 20px -8px rgba(91, 63, 208, 0.34);
+  transition: transform 460ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 220ms ease;
+}
+
+html.dark .oneora-nav-capsule {
+  background: linear-gradient(180deg, rgba(149, 125, 255, 0.26) 0%, rgba(91, 63, 208, 0.18) 100%);
+  border-color: rgba(218, 202, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(236, 228, 255, 0.30),
+    0 10px 24px -8px rgba(91, 63, 208, 0.45);
+}
+
+/* Keep button backgrounds transparent so the single sliding glossy capsule shines through */
+.pb-nav-btn.pb-nav-active .pb-nav-icon-wrap,
+html.dark .pb-nav-btn.pb-nav-active .pb-nav-icon-wrap {
+  background: transparent;
+}
+
+.pb-nav-icon-wrap.is-tab-bouncing {
+  will-change: transform;
+  animation: oneoraTabBounce 420ms var(--ease-press) both;
+}
+
+@keyframes oneoraTabBounce {
+  0%   { transform: scale(1) translate3d(0, 0, 0); }
+  32%  { transform: scale(1.18) translate3d(0, -3px, 0); }
+  66%  { transform: scale(0.95) translate3d(0, 1px, 0); }
+  100% { transform: scale(1) translate3d(0, 0, 0); }
+}
+
+/* 9. Home Pull-to-Refresh Glass Indicator */
+.oneora-pull-pill {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  z-index: 35;
+  transform: translate3d(-50%, -28px, 0);
+  opacity: 0;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--oneora-violet);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(91, 63, 208, 0.16);
+  box-shadow: 0 10px 24px -10px rgba(43, 34, 54, 0.22);
+  transition: opacity 200ms ease, transform 240ms var(--ease-spring);
+}
+
+html.dark .oneora-pull-pill {
+  color: #DFD5FF;
+  background: rgba(36, 29, 56, 0.92);
+  border-color: rgba(218, 202, 255, 0.20);
+}
+
+.oneora-pull-pill.is-pulling {
+  opacity: 1;
+}
+
+.oneora-pull-pill.is-ready {
+  background: #5B3FD0;
+  color: #FFFFFF;
+}
+
+/* 10. Settings Toggle Switch (44px Touch Target) */
+.oneora-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: 20px;
+  background: var(--oneora-bg);
+  border: 1px solid var(--oneora-border);
+  cursor: pointer;
+}
+
+.oneora-switch-input {
+  width: 46px;
+  height: 28px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(92, 80, 107, 0.26);
+  border-radius: 9999px;
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 240ms var(--ease-spring);
+}
+
+.oneora-switch-input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  transition: transform 280ms var(--ease-press);
+}
+
+.oneora-switch-input:checked {
+  background: #5B3FD0;
+}
+
+.oneora-switch-input:checked::after {
+  transform: translate3d(18px, 0, 0);
+}
+
+/* 11. Low-End Device & "Reduce effects" Fallback (Solid Surfaces + Shorter Motion) */
+html.oneora-reduce-effects {
+  --dur-press: 120ms;
+  --dur-screen: 180ms;
+  --dur-sheet: 200ms;
+  --dur-fade: 140ms;
+  --stagger-step: 0ms;
+}
+
+html.oneora-reduce-effects .oneora-ambient-orbs,
+html.oneora-reduce-effects .oneora-hero-shine {
+  display: none !important;
+}
+
+html.oneora-reduce-effects .oneora-header,
+html.oneora-reduce-effects .oneora-header.is-scrolled,
+html.oneora-reduce-effects .pb-nav-surface,
+html.oneora-reduce-effects .pastel-sheet-panel,
+html.oneora-reduce-effects #toast,
+html.oneora-reduce-effects .oneora-glass-chip,
+html.oneora-reduce-effects #scanOptionsSheet > .relative,
+html.oneora-reduce-effects #scanAdjustDrawer > .relative {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.oneora-reduce-effects .oneora-header.is-scrolled {
+  background: var(--oneora-bg) !important;
+}
+
+html.oneora-reduce-effects .pb-nav-surface,
+html.oneora-reduce-effects .pastel-sheet-panel,
+html.oneora-reduce-effects #toast {
+  background: var(--oneora-surface) !important;
+}
+
+/* 12. Respect prefers-reduced-motion Strictly (No Tilt, No Shine, No Stagger, No Bounce) */
+@media (prefers-reduced-motion: reduce) {
+  .oneora-ambient-orbs,
+  .oneora-hero-shine {
+    display: none !important;
+  }
+  .pastel-stagger,
+  .animate-fade-in,
+  .pb-nav-icon-wrap.is-tab-bouncing,
+  .oneora-skeleton::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .oneora-nav-capsule {
+    transition: opacity 120ms ease !important;
+  }
+}
+
+html.oneora-reduced-motion .oneora-ambient-orbs,
+html.oneora-reduced-motion .oneora-hero-shine {
+  display: none !important;
+}
+
+html.oneora-reduced-motion .pastel-stagger,
+html.oneora-reduced-motion .pb-nav-icon-wrap.is-tab-bouncing {
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+/* ==========================================================================
+   STAGE 5 — SHARED-ELEMENT TRANSITIONS, CATEGORY GRIDS, SPRING SHEETS & TOOL CTA
+   ========================================================================== */
+
+/* 1. Previous Screen Scale-Down & Fade + Shared-Element Category FLIP Layer */
+.oneora-screen-exiting {
+  position: fixed !important;
+  z-index: 12;
+  pointer-events: none !important;
+  margin: 0 !important;
+  transform-origin: center top;
+  will-change: transform, opacity;
+  transition: transform 440ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    opacity 320ms ease;
+}
+
+.oneora-screen-exit-scale {
+  transform: scale(0.94);
+  opacity: 0;
+}
+
+.oneora-screen-exit-back {
+  transform: scale(0.95) translate3d(0, 14px, 0);
+  opacity: 0;
+}
+
+.oneora-screen-enter-expand {
+  will-change: transform, opacity;
+  animation: oneoraScreenExpand var(--dur-screen, 500ms) var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) both;
+}
+
+.oneora-screen-enter-pop {
+  will-change: transform, opacity;
+  animation: oneoraScreenPopBack 460ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) both;
+}
+
+@keyframes oneoraScreenExpand {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes oneoraScreenPopBack {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.oneora-cat-flip-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 108;
+  pointer-events: none;
+  border-radius: 28px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  background-color: var(--cat-bg, var(--pastel-pdf));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.06) 52%, rgba(0, 0, 0, 0.025) 100%);
+  color: var(--oneora-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.08),
+    0 24px 48px -18px var(--cat-glow, rgba(91, 63, 208, 0.34));
+  transform-origin: top left;
+  will-change: transform, opacity;
+  transition: transform 480ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    opacity 360ms ease;
+}
+
+html.dark .oneora-cat-flip-layer {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 48%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 48px -16px rgba(0, 0, 0, 0.65);
+}
+
+.oneora-cat-card-landed {
+  animation: oneoraCardLandBounce 440ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+@keyframes oneoraCardLandBounce {
+  0%   { transform: scale(0.95); }
+  55%  { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+/* 2. Segmented Grid / List Control with Sliding Glossy Thumb */
+.oneora-seg-control {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  padding: 3px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(43, 34, 54, 0.09);
+  box-shadow: inset 0 1px 2px rgba(43, 34, 54, 0.06);
+  min-height: 44px;
+}
+
+html.dark .oneora-seg-control {
+  background: rgba(17, 13, 27, 0.62);
+  border-color: rgba(245, 238, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.oneora-seg-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  bottom: 3px;
+  width: calc(50% - 3px);
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 245, 255, 0.92) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 6px 14px -6px rgba(43, 34, 54, 0.25);
+  transform: translate3d(0%, 0, 0);
+  transition: transform 320ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1));
+  pointer-events: none;
+  z-index: 0;
+}
+
+html.dark .oneora-seg-thumb {
+  background: linear-gradient(180deg, rgba(56, 44, 86, 0.96) 0%, rgba(36, 29, 56, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.52);
+}
+
+.oneora-seg-control[data-active-view="list"] .oneora-seg-thumb {
+  transform: translate3d(100%, 0, 0);
+}
+
+.oneora-seg-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5C506B;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color 200ms ease, transform var(--dur-press, 280ms) var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+html.dark .oneora-seg-btn {
+  color: #B8ABD4;
+}
+
+.oneora-seg-btn.is-active {
+  color: #5B3FD0;
+}
+
+html.dark .oneora-seg-btn.is-active {
+  color: #FFFFFF;
+}
+
+.oneora-seg-btn:active {
+  transform: scale(0.95);
+}
+
+/* 3. Glossy 2-Column Category Cards & List Rows */
+.pastel-cat-header.is-sticky-header {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.06) 54%, rgba(0, 0, 0, 0.025) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.07),
+    0 18px 34px -20px var(--cat-glow, rgba(91, 63, 208, 0.28));
+}
+
+html.dark .pastel-cat-header.is-sticky-header {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 48%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 36px -18px rgba(0, 0, 0, 0.62);
+}
+
+.pastel-tool-card {
+  background-color: var(--oneora-surface);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.32) 48%, rgba(43, 34, 54, 0.015) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.06),
+    0 12px 26px -18px var(--cat-glow, rgba(91, 63, 208, 0.28));
+  will-change: auto;
+  transition: transform var(--dur-press, 280ms) var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)),
+    box-shadow 220ms ease,
+    border-color 180ms ease;
+}
+
+html.dark .pastel-tool-card {
+  background-color: #1A1429;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0) 45%);
+  border-color: rgba(245, 238, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 28px -18px rgba(0, 0, 0, 0.65);
+}
+
+.pastel-tool-card:active,
+.pastel-tool-row:active {
+  transform: scale(0.95);
+}
+
+.pastel-tool-row {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.25) 50%, rgba(43, 34, 54, 0.015) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.06),
+    0 10px 22px -16px var(--cat-glow, rgba(91, 63, 208, 0.24));
+  transition: transform var(--dur-press, 280ms) var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)),
+    box-shadow 200ms ease,
+    border-color 180ms ease;
+}
+
+html.dark .pastel-tool-row {
+  background-color: #1A1429;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 45%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 12px 24px -16px rgba(0, 0, 0, 0.58);
+}
+
+/* 4. Spring Bottom Sheets (Managed by oneora-sheets.js) */
+.oneora-sheet-managed .pastel-sheet-panel,
+.oneora-sheet-managed .oneora-scan-sheet {
+  animation: none !important;
+  touch-action: pan-y;
+}
+
+.oneora-sheet-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.oneora-sheet-dragging .pastel-sheet-panel,
+.oneora-sheet-dragging .oneora-scan-sheet {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 5. Tool Screen Template — Pastel Top Bar, Upload Zone, Collapsible & Morphing Sticky CTA */
+#toolContextBackBar {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.06) 54%, rgba(0, 0, 0, 0.02) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.06),
+    0 14px 28px -18px var(--cat-glow, rgba(91, 63, 208, 0.28));
+}
+
+html.dark #toolContextBackBar {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 50%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 28px -16px rgba(0, 0, 0, 0.58);
+}
+
+.pastel-sticky-inner {
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 18px 38px -14px rgba(43, 34, 54, 0.24);
+}
+
+html.dark .pastel-sticky-inner {
+  background: rgba(26, 20, 41, 0.86);
+  border-color: rgba(245, 238, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 20px 42px -12px rgba(0, 0, 0, 0.65);
+}
+
+.pastel-sticky-btn-slot {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.pastel-sticky-primary-btn {
+  position: relative;
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 54px;
+  height: 54px;
+  min-height: 54px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 55%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 14px 28px -10px rgba(91, 63, 208, 0.56);
+  transition:
+    width 380ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    padding 340ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    background-color 260ms ease,
+    box-shadow 260ms ease,
+    transform var(--dur-press, 280ms) var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)),
+    opacity 180ms ease;
+}
+
+.pastel-btn-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  white-space: nowrap;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 180ms ease, transform 240ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1));
+}
+
+.pastel-btn-spinner,
+.pastel-btn-check {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 200ms ease, transform 280ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1));
+}
+
+/* Morph State: Loading (Circular Progress Spinner) */
+.pastel-sticky-primary-btn[data-morph-state="loading"] {
+  width: 54px;
+  padding: 0;
+  background-color: #5B3FD0;
+  pointer-events: none;
+}
+
+.pastel-sticky-primary-btn[data-morph-state="loading"] .pastel-btn-content {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.pastel-sticky-primary-btn[data-morph-state="loading"] .pastel-btn-spinner {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.pastel-btn-spinner-svg {
+  animation: pastelBtnSpin 760ms linear infinite;
+}
+
+@keyframes pastelBtnSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Morph State: Success (Self-Drawing Green Check + Pop) */
+.pastel-sticky-primary-btn[data-morph-state="success"] {
+  width: 54px;
+  padding: 0;
+  background-color: #10B981 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 14px 28px -8px rgba(16, 185, 129, 0.65) !important;
+  animation: pastelBtnSuccessPop 460ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+  pointer-events: none;
+}
+
+.pastel-sticky-primary-btn[data-morph-state="success"] .pastel-btn-content,
+.pastel-sticky-primary-btn[data-morph-state="success"] .pastel-btn-spinner {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.pastel-sticky-primary-btn[data-morph-state="success"] .pastel-btn-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.pastel-btn-check-path {
+  stroke-dasharray: 34;
+  stroke-dashoffset: 34;
+}
+
+.pastel-btn-check-path.is-drawing,
+.pastel-sticky-primary-btn[data-morph-state="success"] .pastel-btn-check-path {
+  animation: pastelBtnCheckDraw 420ms 80ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) forwards;
+}
+
+@keyframes pastelBtnCheckDraw {
+  from { stroke-dashoffset: 34; }
+  to   { stroke-dashoffset: 0; }
+}
+
+@keyframes pastelBtnSuccessPop {
+  0%   { transform: scale(0.92); }
+  50%  { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+/* Morph State: Error (Coral Feedback Shake) */
+.pastel-sticky-primary-btn[data-morph-state="error"] {
+  background-color: #E11D48 !important;
+  box-shadow: 0 12px 24px -10px rgba(225, 29, 72, 0.55) !important;
+  animation: pastelBtnErrorShake 380ms ease;
+}
+
+@keyframes pastelBtnErrorShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20%      { transform: translate3d(-6px, 0, 0); }
+  45%      { transform: translate3d(6px, 0, 0); }
+  70%      { transform: translate3d(-4px, 0, 0); }
+}
+
+/* Friendly Result Screen Emerald Ring Upgrade */
+#pastelResultCheckRing {
+  background: linear-gradient(145deg, #D1FAE5 0%, #A7F3D0 100%);
+  color: #059669;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 0 10px rgba(16, 185, 129, 0.16);
+}
+
+html.dark #pastelResultCheckRing {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.28) 0%, rgba(5, 150, 105, 0.18) 100%);
+  color: #34D399;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 10px rgba(16, 185, 129, 0.14);
+}
+
+/* 6. Low-End & Reduced Motion Fallbacks for Stage 5 */
+html.oneora-reduce-effects .pastel-sticky-inner,
+html.oneora-reduce-effects .pastel-cat-header.is-sticky-header {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.oneora-reduce-effects .pastel-sticky-inner {
+  background: var(--oneora-surface) !important;
+}
+
+html.oneora-reduce-effects .oneora-cat-flip-layer,
+html.oneora-reduced-motion .oneora-cat-flip-layer {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oneora-screen-exiting,
+  .oneora-screen-enter-expand,
+  .oneora-screen-enter-pop,
+  .oneora-cat-card-landed,
+  .pastel-sticky-primary-btn[data-morph-state="success"],
+  .pastel-sticky-primary-btn[data-morph-state="error"] {
+    animation: none !important;
+    transition: none !important;
+  }
+  .oneora-seg-thumb {
+    transition: transform 120ms ease !important;
+  }
+}
+
+/* ==========================================================================
+   STAGE 6 · PREMIUM SCANNER UI (FROSTED CAMERA + LIGHT PASTEL REVIEW)
+   ========================================================================== */
+
+/* 1. Full-Screen Camera: Frosted-Glass Floating Controls (Zero Heavy Black Panels) */
+.oneora-cam-top-glass {
+  background: linear-gradient(180deg, rgba(16, 12, 26, 0.34) 0%, rgba(16, 12, 26, 0) 100%);
+  pointer-events: none;
+}
+
+.oneora-cam-top-glass > * {
+  pointer-events: auto;
+}
+
+.oneora-cam-bottom-glass {
+  background: linear-gradient(0deg, rgba(16, 12, 26, 0.44) 0%, rgba(16, 12, 26, 0.12) 68%, rgba(16, 12, 26, 0) 100%);
+  pointer-events: none;
+}
+
+.oneora-cam-bottom-glass > * {
+  pointer-events: auto;
+}
+
+.oneora-cam-glass-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  background: rgba(24, 19, 36, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 180ms ease;
+}
+
+.oneora-cam-glass-btn:active {
+  transform: scale(0.94);
+}
+
+.oneora-cam-glass-pill {
+  border-radius: 9999px;
+  background: rgba(24, 19, 36, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 8px 20px -8px rgba(0, 0, 0, 0.42);
+}
+
+#scanLiveAutoToggleBtn.is-auto-on {
+  background: rgba(16, 185, 129, 0.32);
+  border-color: rgba(110, 231, 183, 0.65);
+  color: #ECFDF5;
+}
+
+/* Live Hint Pill — Turns Emerald Green on Lock */
+.oneora-cam-hint-pill {
+  max-width: 240px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(24, 19, 36, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+  transition: background-color 260ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)), border-color 260ms ease, transform 260ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1));
+}
+
+.oneora-cam-hint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #CBBBFF;
+  flex-shrink: 0;
+  transition: background-color 220ms ease, box-shadow 220ms ease;
+}
+
+.oneora-cam-hint-pill.is-locked {
+  background: rgba(16, 185, 129, 0.42);
+  border-color: rgba(110, 231, 183, 0.78);
+  transform: scale(1.03);
+}
+
+.oneora-cam-hint-pill.is-locked .oneora-cam-hint-dot {
+  background: #34D399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.28);
+}
+
+.oneora-cam-hint-pill.is-partial {
+  background: rgba(217, 119, 6, 0.46);
+  border-color: rgba(253, 224, 71, 0.72);
+}
+
+.oneora-cam-hint-pill.is-partial .oneora-cam-hint-dot {
+  background: #FDE047;
+}
+
+/* Frosted Multi-page Strip */
+.oneora-cam-glass-strip {
+  background: rgba(24, 19, 36, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+}
+
+/* Frosted Mode Selector Bar (Document, ID Card, Book, Photo) */
+.oneora-cam-mode-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+  max-width: 100%;
+  overflow-x: auto;
+  background: rgba(24, 19, 36, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.oneora-cam-mode-bar .oneora-scan-mode-chip {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  transition: transform 220ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 200ms ease, color 200ms ease;
+}
+
+.oneora-cam-mode-bar .oneora-scan-mode-chip.is-active {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F3EEFF 100%);
+  color: #2B2236;
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+}
+
+/* Side Frosted Tiles (Gallery / Native) */
+.oneora-cam-side-tile {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #FFFFFF;
+  background: rgba(24, 19, 36, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-cam-side-tile:active {
+  transform: scale(0.94);
+}
+
+/* Big Glossy Shutter with SVG Progress Ring */
+.oneora-scan-shutter {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 16px 34px -10px rgba(0, 0, 0, 0.55);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-scan-shutter:active {
+  transform: scale(0.92);
+}
+
+.oneora-shutter-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.oneora-shutter-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.34);
+  stroke-width: 4;
+}
+
+.oneora-shutter-ring-progress {
+  fill: none;
+  stroke: #FFFFFF;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 120ms linear, stroke 220ms ease;
+}
+
+.oneora-scan-shutter.is-ring-locked .oneora-shutter-ring-progress {
+  stroke: #34D399;
+}
+
+.oneora-shutter-gloss-core {
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+  display: block;
+  background: linear-gradient(180deg, #FFFFFF 0%, #ECE6FF 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.96),
+    inset 0 -3px 6px rgba(91, 63, 208, 0.22),
+    0 6px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 200ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)), background 220ms ease;
+}
+
+.oneora-scan-shutter:active .oneora-shutter-gloss-core {
+  transform: scale(0.92);
+}
+
+.oneora-scan-shutter.is-ring-locked .oneora-shutter-gloss-core {
+  background: linear-gradient(180deg, #FFFFFF 0%, #D1FAE5 100%);
+}
+
+/* Captured Thumbnail Stack + Bumping Page-Count Badge */
+.oneora-cam-thumb-stack {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  padding: 2px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.55);
+  transition: transform 260ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-cam-thumb-stack:active {
+  transform: scale(0.93);
+}
+
+.oneora-cam-thumb-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #5B3FD0;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 6px 14px rgba(91, 63, 208, 0.52);
+}
+
+.oneora-cam-thumb-badge.is-badge-bumping {
+  animation: oneoraBadgeBump 420ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-cam-thumb-stack.is-badge-bumping {
+  animation: oneoraThumbPop 380ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+@keyframes oneoraBadgeBump {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.42); }
+  100% { transform: scale(1); }
+}
+
+@keyframes oneoraThumbPop {
+  0%   { transform: scale(1); }
+  38%  { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* 2. Light Pastel Review Studio (Zero Black / Navy Panels) */
+.oneora-scan-review-header {
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(235, 226, 255, 0.94) 0%, rgba(228, 217, 255, 0.86) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 28px -18px rgba(91, 63, 208, 0.35);
+}
+
+html.dark .oneora-scan-review-header {
+  background: linear-gradient(180deg, rgba(44, 34, 68, 0.92) 0%, rgba(29, 23, 46, 0.92) 100%);
+  border-color: rgba(203, 187, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 28px -16px rgba(0, 0, 0, 0.65);
+}
+
+.oneora-scan-review-card {
+  border-radius: 30px;
+  background: var(--oneora-surface);
+  border: 1px solid var(--oneora-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 16px 36px -22px rgba(43, 34, 54, 0.22);
+}
+
+html.dark .oneora-scan-review-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 42px -18px rgba(0, 0, 0, 0.65);
+}
+
+.oneora-scan-preview-stage {
+  background: radial-gradient(circle at 50% 24%, #FFFFFF 0%, #F5F0FF 56%, #EFE8FA 100%);
+}
+
+html.dark .oneora-scan-preview-stage {
+  background: radial-gradient(circle at 50% 24%, #241C38 0%, #171226 68%, #110D1D 100%);
+}
+
+.oneora-scan-stage-pill {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #3E26A0;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(91, 63, 208, 0.16);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 8px 18px -10px rgba(43, 34, 54, 0.22);
+}
+
+html.dark .oneora-scan-stage-pill {
+  color: #E4D9FF;
+  background: rgba(26, 20, 41, 0.82);
+  border-color: rgba(203, 187, 255, 0.22);
+}
+
+.oneora-scan-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #2B2236;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(43, 34, 54, 0.1);
+  box-shadow: 0 10px 24px -10px rgba(43, 34, 54, 0.28);
+  z-index: 12;
+}
+
+html.dark .oneora-scan-nav-btn {
+  color: #F5EEFF;
+  background: rgba(31, 24, 48, 0.88);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Draggable Original / Bright Before-After Slider */
+.oneora-scan-compare-box {
+  touch-action: pan-y;
+  cursor: ew-resize;
+  border: 1px solid rgba(43, 34, 54, 0.08);
+}
+
+.oneora-scan-compare-box.is-dragging {
+  cursor: grabbing;
+}
+
+.oneora-scan-compare-before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.oneora-scan-compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14%;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 0 1px rgba(91, 63, 208, 0.35), 0 0 14px rgba(43, 34, 54, 0.35);
+  z-index: 6;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+}
+
+.oneora-scan-compare-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  color: #5B3FD0;
+  border: 2px solid #5B3FD0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px -4px rgba(43, 34, 54, 0.38);
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-scan-compare-box.is-dragging .oneora-scan-compare-knob {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+.oneora-scan-compare-tag {
+  position: absolute;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  background: rgba(43, 34, 54, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 160ms ease;
+}
+
+.oneora-scan-compare-tag.is-left {
+  left: 10px;
+}
+
+.oneora-scan-compare-tag.is-right {
+  right: 10px;
+  background: rgba(91, 63, 208, 0.82);
+}
+
+/* Real-Thumbnail Filter Chips */
+.scan-filter-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  min-width: 68px;
+  border-radius: 18px;
+  background: #F6F2FB;
+  border: 1.5px solid transparent;
+  color: #463A57;
+  transition: transform 220ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), border-color 180ms ease, background-color 180ms ease;
+  flex-shrink: 0;
+}
+
+html.dark .scan-filter-chip {
+  background: #231B36;
+  color: #D9CFF0;
+}
+
+.scan-filter-chip.is-active {
+  background: #E4D9FF;
+  border-color: #5B3FD0;
+  color: #3E26A0;
+  box-shadow: 0 8px 18px -10px rgba(91, 63, 208, 0.45);
+}
+
+html.dark .scan-filter-chip.is-active {
+  background: #352757;
+  border-color: #CBBBFF;
+  color: #FFFFFF;
+}
+
+.scan-filter-thumb-box {
+  width: 52px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid rgba(43, 34, 54, 0.1);
+  display: block;
+}
+
+.scan-filter-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.scan-filter-thumb-label {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Light Pastel Review Dock & Tool Pills */
+.oneora-scan-review-dock {
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--oneora-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 32px -18px rgba(43, 34, 54, 0.24);
+}
+
+html.dark .oneora-scan-review-dock {
+  background: rgba(26, 20, 41, 0.94);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 34px -16px rgba(0, 0, 0, 0.65);
+}
+
+.oneora-scan-tool-pill {
+  min-width: 66px;
+  min-height: 54px;
+  padding: 6px 10px;
+  border-radius: 18px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #3D334C;
+  background: #FAF6F0;
+  border: 1px solid rgba(43, 34, 54, 0.07);
+  flex-shrink: 0;
+  transition: transform 220ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease;
+}
+
+html.dark .oneora-scan-tool-pill {
+  color: #E8E0F7;
+  background: #221B35;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.oneora-scan-tool-pill:active {
+  transform: scale(0.95);
+}
+
+.oneora-scan-tool-pill.is-accent {
+  background: #E4D9FF;
+  color: #3E26A0;
+  border-color: rgba(91, 63, 208, 0.18);
+}
+
+html.dark .oneora-scan-tool-pill.is-accent {
+  background: #332557;
+  color: #E4D9FF;
+}
+
+.oneora-scan-tool-pill.is-danger {
+  background: #FFE4E6;
+  color: #BE123C;
+  border-color: rgba(225, 29, 72, 0.16);
+}
+
+html.dark .oneora-scan-tool-pill.is-danger {
+  background: rgba(159, 18, 57, 0.28);
+  color: #FDA4AF;
+}
+
+/* Morphing "Save PDF" Button (Pill -> Circular Progress -> Self-Drawing Green Check) */
+.oneora-scan-save-btn {
+  position: relative;
+  min-width: 148px;
+  width: 168px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #6E52E4 0%, #5B3FD0 100%);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 12px 24px -10px rgba(91, 63, 208, 0.58);
+  transition:
+    width 360ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    min-width 360ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    padding 320ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)),
+    background 240ms ease,
+    transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-scan-save-btn[data-morph-state="loading"] {
+  width: 48px;
+  min-width: 48px;
+  padding: 0;
+  pointer-events: none;
+}
+
+.oneora-scan-save-btn[data-morph-state="loading"] .pastel-btn-content {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.oneora-scan-save-btn[data-morph-state="loading"] .pastel-btn-spinner {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.oneora-scan-save-btn[data-morph-state="success"] {
+  width: 48px;
+  min-width: 48px;
+  padding: 0;
+  background: #10B981 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 12px 24px -8px rgba(16, 185, 129, 0.65) !important;
+  animation: pastelBtnSuccessPop 460ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+  pointer-events: none;
+}
+
+.oneora-scan-save-btn[data-morph-state="success"] .pastel-btn-content,
+.oneora-scan-save-btn[data-morph-state="success"] .pastel-btn-spinner {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.oneora-scan-save-btn[data-morph-state="success"] .pastel-btn-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.oneora-scan-save-btn[data-morph-state="success"] .pastel-btn-check-path {
+  animation: pastelBtnCheckDraw 420ms 80ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) forwards;
+}
+
+.oneora-scan-save-btn[data-morph-state="error"] {
+  background: #E11D48 !important;
+  animation: pastelBtnErrorShake 380ms ease;
+}
+
+/* Low-End Device & Reduced Motion Fallbacks for Stage 6 */
+html.oneora-reduce-effects .oneora-cam-glass-btn,
+html.oneora-reduce-effects .oneora-cam-glass-pill,
+html.oneora-reduce-effects .oneora-cam-hint-pill,
+html.oneora-reduce-effects .oneora-cam-glass-strip,
+html.oneora-reduce-effects .oneora-cam-mode-bar,
+html.oneora-reduce-effects .oneora-cam-side-tile,
+html.oneora-reduce-effects .oneora-scan-shutter,
+html.oneora-reduce-effects .oneora-scan-stage-pill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.oneora-reduce-effects .oneora-cam-glass-btn,
+html.oneora-reduce-effects .oneora-cam-glass-pill,
+html.oneora-reduce-effects .oneora-cam-hint-pill,
+html.oneora-reduce-effects .oneora-cam-mode-bar,
+html.oneora-reduce-effects .oneora-cam-side-tile {
+  background: rgba(24, 19, 36, 0.84) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oneora-cam-thumb-badge.is-badge-bumping,
+  .oneora-cam-thumb-stack.is-badge-bumping,
+  .oneora-scan-save-btn[data-morph-state="success"],
+  .oneora-scan-save-btn[data-morph-state="error"] {
+    animation: none !important;
+  }
+  .oneora-shutter-ring-progress,
+  .oneora-scan-save-btn {
+    transition: none !important;
+  }
+}
+
+
+
+
+
 
 
 

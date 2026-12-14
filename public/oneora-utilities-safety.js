@@ -67,10 +67,7 @@
   }
 
   function haptic(ms) {
-    try {
-      if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(ms || 10);
-      else if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(ms || 10);
-    } catch (e) {}
+    if (typeof global.haptic === "function") global.haptic(ms || "light");
   }
 
   function toast(title, msg, type) {
@@ -474,6 +471,24 @@
     state.speedNetType = getConnectionLabel();
     render(root);
 
+    var apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+    if (global.OneoraConfig && typeof global.OneoraConfig.isApiConfigured === "function" && !global.OneoraConfig.isApiConfigured()) {
+      state.speedRunning = false;
+      state.speedStage = "error";
+      state.speedProgress = 0;
+      state.speedError = "Speed test backend is not set up yet. Configure ONEORA_API_BASE in oneora-config.js.";
+      render(root);
+      return;
+    }
+    if (typeof apiFetcher !== "function") {
+      state.speedRunning = false;
+      state.speedStage = "error";
+      state.speedProgress = 0;
+      state.speedError = "ONEORA API client is unavailable.";
+      render(root);
+      return;
+    }
+
     var pings = [];
     function probePing(idx) {
       if (idx >= 5) {
@@ -491,35 +506,35 @@
         return measureDownload();
       }
       var t0 = performance.now();
-      return fetch("/api/speedtest/ping?t=" + Date.now() + "_" + idx, { cache: "no-store" })
-        .then(function (r) {
-          if (!r.ok) throw new Error("Ping HTTP " + r.status);
-          return r.text();
-        })
-        .then(function () {
-          pings.push(Math.max(1, performance.now() - t0));
-          state.speedProgress = 12 + idx * 5;
-          return probePing(idx + 1);
-        });
+      return apiFetcher("/api/speedtest/ping?t=" + Date.now() + "_" + idx, {
+        responseType: "text",
+        retries: 0,
+        timeoutMs: 12000
+      }).then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || ("Ping HTTP " + (res ? res.status : 0)));
+        pings.push(Math.max(1, performance.now() - t0));
+        state.speedProgress = 12 + idx * 5;
+        return probePing(idx + 1);
+      });
     }
 
     function measureDownload() {
       var dlBytes = 1024 * 1024; // 1 MB payload
       var t0 = performance.now();
-      return fetch("/api/speedtest/download?bytes=" + dlBytes + "&t=" + Date.now(), { cache: "no-store" })
-        .then(function (r) {
-          if (!r.ok) throw new Error("Download HTTP " + r.status);
-          return r.arrayBuffer();
-        })
-        .then(function (buf) {
-          var sec = Math.max(0.01, (performance.now() - t0) / 1000);
-          var mbps = (buf.byteLength * 8) / sec / 1000000;
-          state.speedDown = Math.round(mbps * 100) / 100;
-          state.speedStage = "upload";
-          state.speedProgress = 72;
-          render(root);
-          return measureUpload();
-        });
+      return apiFetcher("/api/speedtest/download?bytes=" + dlBytes + "&t=" + Date.now(), {
+        responseType: "arrayBuffer",
+        retries: 0,
+        timeoutMs: 25000
+      }).then(function (res) {
+        if (!res || !res.ok || !res.data) throw new Error((res && res.error) || ("Download HTTP " + (res ? res.status : 0)));
+        var sec = Math.max(0.01, (performance.now() - t0) / 1000);
+        var mbps = (res.data.byteLength * 8) / sec / 1000000;
+        state.speedDown = Math.round(mbps * 100) / 100;
+        state.speedStage = "upload";
+        state.speedProgress = 72;
+        render(root);
+        return measureUpload();
+      });
     }
 
     function measureUpload() {
@@ -527,38 +542,35 @@
       var payload = new Uint8Array(upSize);
       for (var i = 0; i < upSize; i += 257) payload[i] = (i * 31) & 255;
       var t0 = performance.now();
-      return fetch("/api/speedtest/upload?t=" + Date.now(), {
+      return apiFetcher("/api/speedtest/upload?t=" + Date.now(), {
         method: "POST",
-        cache: "no-store",
         headers: { "Content-Type": "application/octet-stream" },
-        body: payload
-      })
-        .then(function (r) {
-          if (!r.ok) throw new Error("Upload HTTP " + r.status);
-          return r.json();
-        })
-        .then(function () {
-          var sec = Math.max(0.01, (performance.now() - t0) / 1000);
-          var upMbps = (upSize * 8) / sec / 1000000;
-          state.speedUp = Math.round(upMbps * 100) / 100;
-          state.speedStage = "done";
-          state.speedProgress = 100;
-          state.speedRunning = false;
+        body: payload,
+        retries: 0,
+        timeoutMs: 25000
+      }).then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || ("Upload HTTP " + (res ? res.status : 0)));
+        var sec = Math.max(0.01, (performance.now() - t0) / 1000);
+        var upMbps = (upSize * 8) / sec / 1000000;
+        state.speedUp = Math.round(upMbps * 100) / 100;
+        state.speedStage = "done";
+        state.speedProgress = 100;
+        state.speedRunning = false;
 
-          state.speedHistory.unshift({
-            id: uid("spd"),
-            ping: state.speedPing,
-            jitter: state.speedJitter,
-            down: state.speedDown,
-            up: state.speedUp,
-            net: state.speedNetType || "Network",
-            at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " + new Date().toLocaleDateString()
-          });
-          if (state.speedHistory.length > 10) state.speedHistory = state.speedHistory.slice(0, 10);
-          saveStorage();
-          render(root);
-          toast("Speed Test Done", "Down: " + state.speedDown + " Mbps · Up: " + state.speedUp + " Mbps");
+        state.speedHistory.unshift({
+          id: uid("spd"),
+          ping: state.speedPing,
+          jitter: state.speedJitter,
+          down: state.speedDown,
+          up: state.speedUp,
+          net: state.speedNetType || "Network",
+          at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " + new Date().toLocaleDateString()
         });
+        if (state.speedHistory.length > 10) state.speedHistory = state.speedHistory.slice(0, 10);
+        saveStorage();
+        render(root);
+        toast("Speed Test Done", "Down: " + state.speedDown + " Mbps · Up: " + state.speedUp + " Mbps");
+      });
     }
 
     probePing(0).catch(function (err) {
@@ -566,7 +578,7 @@
       state.speedStage = "error";
       state.speedProgress = 0;
       state.speedError = !navigator.onLine
-        ? "Offline — connect to Wi-Fi or Mobile Data to run the speed test."
+        ? "Needs internet — connect to Wi-Fi or Mobile Data to run the speed test."
         : "Could not complete speed test (" + (err && err.message ? err.message : "network error") + ").";
       render(root);
     });

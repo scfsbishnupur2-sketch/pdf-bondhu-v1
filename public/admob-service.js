@@ -1,7 +1,8 @@
 (function(global) {
-  const STORAGE_KEY = "oneora_consent_config_v2";
-  const defaultConfig = {
-    appVersion: "3.1.0",
+  "use strict";
+  var STORAGE_KEY = "oneora_consent_config_v2";
+  var defaultConfig = {
+    appVersion: "3.9.0",
     launchFreeMode: true,
     adsEnabled: false,
     personalizedAdsConsent: false,
@@ -15,52 +16,71 @@
       adFreeMode: { enabled: true, tier: "free_at_launch" }
     }
   };
-  function loadConfig() {
+
+  function isFlagEnabled() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      return Object.assign({}, defaultConfig, saved, { launchFreeMode: true, adsEnabled: false });
+      return Boolean(global.OneoraConfig && global.OneoraConfig.ADS && global.OneoraConfig.ADS.isAdsEnabled());
     } catch (e) {
-      return Object.assign({}, defaultConfig);
+      return false;
     }
   }
+
+  function loadConfig() {
+    var liveAds = isFlagEnabled();
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return Object.assign({}, defaultConfig, saved, {
+        appVersion: "3.9.0",
+        launchFreeMode: !liveAds,
+        adsEnabled: liveAds
+      });
+    } catch (e) {
+      return Object.assign({}, defaultConfig, { launchFreeMode: !liveAds, adsEnabled: liveAds });
+    }
+  }
+
   function saveConfig(patch) {
-    const next = Object.assign(loadConfig(), patch || {});
+    var next = Object.assign(loadConfig(), patch || {});
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch (e) {
-    }
+    } catch (e) {}
     return next;
   }
-  const OneoraAdService = {
+
+  var OneoraAdService = {
     getConfig: loadConfig,
-    setConsent(allowPersonalized) {
+    setConsent: function(allowPersonalized) {
       return saveConfig({
         personalizedAdsConsent: Boolean(allowPersonalized),
-        consentRecordedAt: (/* @__PURE__ */ new Date()).toISOString()
+        consentRecordedAt: new Date().toISOString()
       });
     },
     isProcessingSafeZone: false,
-    enterProcessingSafeZone() {
+    enterProcessingSafeZone: function() {
       this.isProcessingSafeZone = true;
       this.hideBannerSafe();
     },
-    exitProcessingSafeZone() {
+    exitProcessingSafeZone: function() {
       this.isProcessingSafeZone = false;
     },
-    hideBannerSafe() {
+    hideBannerSafe: function() {
       try {
-        if (global.AndroidBridge && typeof global.AndroidBridge.hideBannerAd === "function") {
+        if (global.OneoraNative && typeof global.OneoraNative.hideBannerAd === "function") {
+          global.OneoraNative.hideBannerAd();
+        } else if (global.AndroidBridge && typeof global.AndroidBridge.hideBannerAd === "function") {
           global.AndroidBridge.hideBannerAd();
         }
-      } catch (e) {
-      }
+      } catch (e) {}
     },
-    requestSafePlacement(slotName) {
-      const cfg = loadConfig();
+    requestSafePlacement: function(slotName) {
+      var cfg = loadConfig();
       if (cfg.launchFreeMode || !cfg.adsEnabled || this.isProcessingSafeZone) {
         return { shown: false, reason: "free_launch_or_processing_safe_zone", slot: slotName };
       }
-      return { shown: false, reason: "sdk_not_active", slot: slotName };
+      if (global.OneoraAds && typeof global.OneoraAds.canRenderSlot === "function") {
+        return global.OneoraAds.canRenderSlot(slotName);
+      }
+      return { shown: false, reason: "cmp_consent_required", slot: slotName };
     }
   };
   global.OneoraAdService = OneoraAdService;

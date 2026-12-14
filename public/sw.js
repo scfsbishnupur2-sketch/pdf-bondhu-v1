@@ -1,5 +1,5 @@
-const APP_SHELL_CACHE = 'oneora-shell-v44';
-const VENDOR_CACHE = 'oneora-vendor-v2';
+const APP_SHELL_CACHE = 'oneora-shell-v57';
+const VENDOR_CACHE = 'oneora-vendor-v3';
 const SHARE_TARGET_CACHE = 'oneora-share-target-v1';
 
 // 100% Local App Shell Assets (ZERO External CDNs, ZERO External Fonts)
@@ -9,9 +9,17 @@ const APP_SHELL_ASSETS = [
   './offline.html',
   './landing.html',
   './oneora-config.js',
+  './haptics.js',
   './oneora-compat.js',
+  './oneora-motion.js',
+  './oneora-sheets.js',
   './oneora-design-system.css',
   './vendor/cropper.min.css',
+  './fonts/inter-400.woff2',
+  './fonts/inter-500.woff2',
+  './fonts/inter-600.woff2',
+  './fonts/inter-700.woff2',
+  './fonts/inter-800.woff2',
   './fonts/plus-jakarta-sans-400.woff2',
   './fonts/plus-jakarta-sans-500.woff2',
   './fonts/plus-jakarta-sans-600.woff2',
@@ -28,6 +36,7 @@ const APP_SHELL_ASSETS = [
   './oneora-db.js',
   './admob-service.js',
   './oneora-monetization.js',
+  './oneora-ads.js',
   './oneora-planner.js',
   './oneora-money.js',
   './oneora-khata.js',
@@ -36,6 +45,13 @@ const APP_SHELL_ASSETS = [
   './oneora-voice-helper.js',
   './oneora-office-pro.js',
   './oneora-utilities-safety.js',
+  './oneora-measure.js',
+  './oneora-sensors.js',
+  './oneora-camtools.js',
+  './oneora-games.js',
+  './oneora-health.js',
+  './oneora-seo-directory.js',
+  './oneora-desktop.js',
   './oneora-ai-extras.js',
   './oneora-companion.js',
   './oneora-shell.js',
@@ -44,8 +60,10 @@ const APP_SHELL_ASSETS = [
   './oneora-profile.js',
   './manifest.json',
   './icon.svg',
+  './apple-touch-icon.png',
   './pwa-192x192.png',
-  './pwa-512x512.png'
+  './pwa-512x512.png',
+  './pwa-maskable-512x512.png'
 ];
 
 // Resilient per-asset precaching so one missing/transient file NEVER fails Service Worker install
@@ -157,10 +175,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never cache ANY /api requests (same-origin or external ONEORA_API_BASE) or version.json
+  const isApiPath = url.pathname.indexOf('/api/') === 0 || url.pathname.indexOf('/api/') !== -1;
+  if (isApiPath) {
+    if (request.method === 'GET') {
+      event.respondWith(
+        fetch(request, { cache: 'no-store' }).catch(
+          () => new Response(JSON.stringify({ error: 'Offline' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+        )
+      );
+    }
+    return;
+  }
+
   if (request.method !== 'GET') return;
 
-  // Never cache API calls or version.json
-  if (isSameOrigin && (url.pathname.indexOf('/api/') === 0 || url.pathname.slice(-12) === 'version.json')) {
+  if (isSameOrigin && url.pathname.slice(-12) === 'version.json') {
     event.respondWith(
       fetch(request, { cache: 'no-store' }).catch(
         () => new Response(JSON.stringify({ error: 'Offline' }), { status: 503, headers: { 'Content-Type': 'application/json' } })

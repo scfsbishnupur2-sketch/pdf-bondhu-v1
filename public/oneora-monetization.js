@@ -165,18 +165,21 @@
   }
   async function refreshFromServer() {
     if (!navigator.onLine) return { offline: true, config: remoteConfig, entitlement: currentEntitlement };
+    if (global.OneoraConfig && typeof global.OneoraConfig.isApiConfigured === "function" && !global.OneoraConfig.isApiConfigured()) {
+      return { offline: false, config: remoteConfig, entitlement: currentEntitlement };
+    }
     try {
+      const apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      if (typeof apiFetcher !== "function") return { offline: false, config: remoteConfig, entitlement: currentEntitlement };
       const [cfgRes, entRes] = await Promise.all([
-        fetch("/api/config/monetization", { cache: "no-store" }),
-        fetch("/api/entitlements/status", { cache: "no-store" })
+        apiFetcher("/api/config/monetization", { retries: 0 }),
+        apiFetcher("/api/entitlements/status", { retries: 0 })
       ]);
-      if (cfgRes.ok) {
-        const cfg = await cfgRes.json();
-        if (cfg && cfg.flags && cfg.catalog) remoteConfig = cfg;
+      if (cfgRes && cfgRes.ok && cfgRes.data && cfgRes.data.flags && cfgRes.data.catalog) {
+        remoteConfig = cfgRes.data;
       }
-      if (entRes.ok) {
-        const ent = await entRes.json();
-        if (ent && ent.plan) currentEntitlement = ent;
+      if (entRes && entRes.ok && entRes.data && entRes.data.plan) {
+        currentEntitlement = entRes.data;
       }
       updateProfileSummaryCard();
       document.dispatchEvent(new CustomEvent("oneora:entitlementchange", { detail: currentEntitlement }));
@@ -209,7 +212,8 @@
     };
   }
   function shouldShowAds(slotType = "banner", zoneName = "general") {
-    if (!remoteConfig.flags.MONETIZATION_ENABLED || !remoteConfig.flags.ADS_ENABLED) {
+    const localAdsFlag = Boolean(global.OneoraConfig && global.OneoraConfig.ADS && global.OneoraConfig.ADS.isAdsEnabled());
+    if (!localAdsFlag && (!remoteConfig.flags.MONETIZATION_ENABLED || !remoteConfig.flags.ADS_ENABLED)) {
       return { allowed: false, reason: "ads_disabled_in_config" };
     }
     if (currentEntitlement.adsDisabled || currentEntitlement.plan === "plus" || currentEntitlement.plan === "pro") {
@@ -223,6 +227,13 @@
     }
     if (slotType === "interstitial" && !remoteConfig.adPolicy.allowInterstitial) {
       return { allowed: false, reason: "interstitial_disabled" };
+    }
+    if (global.OneoraAds && typeof global.OneoraAds.getConsent === "function") {
+      const cmp = global.OneoraAds.getConsent();
+      if (cmp.status !== "accepted" && cmp.status !== "non_personalized") {
+        return { allowed: false, reason: "cmp_consent_required" };
+      }
+      return { allowed: true, reason: "eligible", slotType, personalized: cmp.personalized };
     }
     return { allowed: true, reason: "eligible", slotType, personalized: loadConsent().personalizedAdsAllowed };
   }
@@ -281,16 +292,16 @@
       return lastBillingFeedback;
     }
     try {
-      const resp = await fetch("/api/billing/web-checkout", {
+      const apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      const res = await apiFetcher("/api/billing/web-checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId, billingCycle: cycle })
       });
-      const data = await resp.json().catch(() => ({}));
+      const data = (res && res.data) || {};
       lastBillingFeedback = {
-        type: resp.ok ? "success" : "info",
-        title: resp.ok ? "Checkout Ready" : "Web Billing Not Active Yet",
-        message: data.error || data.message || "Web billing requires server payment provider credentials."
+        type: res && res.ok ? "success" : "info",
+        title: res && res.ok ? "Checkout Ready" : "Web Billing Not Active Yet",
+        message: (res && res.error) || data.error || data.message || "Web billing requires server payment provider credentials."
       };
     } catch (e) {
       lastBillingFeedback = {
@@ -319,16 +330,16 @@
       }
     }
     try {
-      const resp = await fetch("/api/billing/restore", {
+      const apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      const res = await apiFetcher("/api/billing/restore", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ platform: isAndroid ? "android" : "web" })
       });
-      const data = await resp.json().catch(() => ({}));
+      const data = (res && res.data) || {};
       lastBillingFeedback = {
-        type: "info",
+        type: res && res.ok ? "info" : "error",
         title: "Restore Purchases",
-        message: data.message || "Checked purchase status with server."
+        message: (res && !res.ok && res.error) ? res.error : (data.message || "Checked purchase status with server.")
       };
     } catch (e) {
       lastBillingFeedback = {
@@ -518,20 +529,26 @@
     const consent = loadConsent();
     return `
       <div class="space-y-4">
-        <div class="p-4 rounded-2xl bg-[#EEF2FF] dark:bg-[#1D2540] border border-[#D8DEFA] dark:border-[#2C375E] text-xs text-[#252B55] dark:text-[#CBD5E1] space-y-1">
-          <p class="font-bold">Strict Privacy Guarantee</p>
+        <div class="p-4 rounded-2xl bg-[#EEF2FF] dark:bg-[#1D2540] border border-[#D8DEFA] dark:border-[#2C375E] text-xs text-[#252B55] dark:text-[#CBD5E1] space-y-1.5">
+          <p class="font-bold">Strict Privacy &amp; Advertising Policy</p>
           <p>ONEORA never reads, uploads, or shares your private PDFs, vault files, notes, or financial records for advertising. All core tools run offline on your device.</p>
+          <p>When ads are enabled (Web AdSense / Android AdMob), ad scripts remain blocked until you give consent via our CMP banner. Ads only appear on Home, category lists, and result screens — never inside camera, scanner, sensors, or Vault.</p>
         </div>
 
         <!-- Consent Toggles -->
         <div class="space-y-2.5">
           <label class="flex items-center justify-between gap-4 p-4 rounded-2xl bg-[#F6F7FB] dark:bg-[#0C1020] border border-[#E8EAF2] dark:border-[#232C4A] cursor-pointer">
             <div>
-              <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC]">Personalized Ads Preference (Future AdMob)</p>
-              <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-0.5">Live ads are currently OFF. When disabled, only non-personalized ads can ever be requested if ads are later enabled.</p>
+              <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC]">Personalized Ads Preference (AdSense / AdMob)</p>
+              <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-0.5">Live ads are controlled by the ADS_ENABLED flag and CMP consent. When disabled, only non-personalized ads can ever be requested.</p>
             </div>
             <input type="checkbox" id="privacyPersonalizedAdsChk" ${consent.personalizedAdsAllowed ? "checked" : ""} class="w-5 h-5 accent-[#7457E8] shrink-0" />
           </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" id="privacyOpenCmpBtn" class="py-2.5 px-3.5 rounded-xl bg-white dark:bg-[#151B2F] border border-[#E8EAF2] dark:border-[#232C4A] text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] hover:border-[#7457E8] min-h-[44px]">Open Ad Consent Banner (CMP)</button>
+            <button type="button" id="privacyOpenRemoveAdsBtn" class="py-2.5 px-3.5 rounded-xl bg-[#EFEAFF] dark:bg-[#2F244D] text-xs font-bold text-[#3E26A0] dark:text-[#E5DBFF] min-h-[44px]">Remove Ads (Placeholder)</button>
+          </div>
 
           <label class="flex items-center justify-between gap-4 p-4 rounded-2xl bg-[#F6F7FB] dark:bg-[#0C1020] border border-[#E8EAF2] dark:border-[#232C4A] cursor-pointer">
             <div>
@@ -620,8 +637,29 @@
     (_b = modal.querySelector("#monetizationRestoreBtn")) == null ? void 0 : _b.addEventListener("click", () => restorePurchases());
     (_c = modal.querySelector("#privacyPersonalizedAdsChk")) == null ? void 0 : _c.addEventListener("change", (e) => {
       saveConsent({ personalizedAdsAllowed: Boolean(e.target.checked) });
-      toast("Preference Saved", e.target.checked ? "Personalized ad consent saved (live ads remain OFF)." : "Non-personalized ads only preference saved.", "success");
+      if (global.OneoraAds && typeof global.OneoraAds.saveConsent === "function") {
+        global.OneoraAds.saveConsent(e.target.checked ? "accepted" : "non_personalized");
+      }
+      toast("Preference Saved", e.target.checked ? "Personalized ad consent saved." : "Non-personalized ads only preference saved.", "success");
     });
+    const openCmpBtn = modal.querySelector("#privacyOpenCmpBtn");
+    if (openCmpBtn) {
+      openCmpBtn.addEventListener("click", () => {
+        closeModal();
+        if (global.OneoraAds && typeof global.OneoraAds.openConsentBanner === "function") {
+          global.OneoraAds.openConsentBanner();
+        }
+      });
+    }
+    const openRemoveAdsBtn = modal.querySelector("#privacyOpenRemoveAdsBtn");
+    if (openRemoveAdsBtn) {
+      openRemoveAdsBtn.addEventListener("click", () => {
+        closeModal();
+        if (global.OneoraAds && typeof global.OneoraAds.openRemoveAdsModal === "function") {
+          global.OneoraAds.openRemoveAdsModal();
+        }
+      });
+    }
     (_d = modal.querySelector("#privacyAiConsentChk")) == null ? void 0 : _d.addEventListener("change", (e) => {
       saveConsent({ aiDocumentContextConsent: Boolean(e.target.checked) });
       toast("AI Consent Updated", e.target.checked ? "Explicit document attachment to AI is enabled." : "Document attachment to AI is disabled.", "info");

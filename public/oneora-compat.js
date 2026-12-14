@@ -250,9 +250,7 @@
   };
 
   Capabilities.vibrate = function (pattern) {
-    try {
-      if (Capabilities.vibration) nav.vibrate(pattern || 12);
-    } catch (e) {}
+    if (typeof global.haptic === 'function') global.haptic(pattern || 'light');
   };
 
   Capabilities.copyText = function (text) {
@@ -730,6 +728,14 @@
       }).join('');
     }
 
+    var apiBaseEl = document.getElementById('oneoraDiagApiBaseText');
+    if (apiBaseEl) {
+      var cfg = global.OneoraConfig;
+      var base = cfg && typeof cfg.getApiBase === 'function' ? cfg.getApiBase() : '';
+      var configured = cfg && typeof cfg.isApiConfigured === 'function' ? cfg.isApiConfigured() : false;
+      apiBaseEl.textContent = base ? base : (configured ? 'Same-origin (Web)' : 'Not configured');
+    }
+
     if (!errors.length) {
       listEl.innerHTML = '<div class="pastel-inset-tile p-4 text-center text-xs font-semibold opacity-75">No errors recorded. Everything is running smoothly!</div>';
     } else {
@@ -748,6 +754,99 @@
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+  }
+
+  function showDiagAiResult(kind, text) {
+    var box = document.getElementById('oneoraDiagTestAiResult');
+    if (!box) return;
+    box.classList.remove('hidden');
+    if (kind === 'ok') {
+      box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]';
+    } else if (kind === 'loading') {
+      box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#E4D9FF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF]';
+    } else {
+      box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]';
+    }
+    box.textContent = text;
+  }
+
+  function runDiagnosticsAiTest() {
+    var btn = document.getElementById('oneoraDiagTestAiBtn');
+    var cfg = global.OneoraConfig;
+    var apiFetcher = global.apiFetch || (cfg && cfg.apiFetch);
+
+    if (!cfg || typeof apiFetcher !== 'function') {
+      showDiagAiResult('error', 'Failed — ONEORA API client (oneora-config.js) is not loaded.');
+      return;
+    }
+    if (typeof cfg.isApiConfigured === 'function' && !cfg.isApiConfigured()) {
+      showDiagAiResult('error', 'Failed — AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js to your deployed HTTPS backend URL.');
+      return;
+    }
+    if (nav && nav.onLine === false) {
+      showDiagAiResult('error', 'Failed — Needs internet. Connect to Wi-Fi or mobile data and try again.');
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Testing AI connection…';
+    }
+    showDiagAiResult('loading', 'Checking backend health and AI endpoint…');
+
+    var startedAt = Date.now();
+    apiFetcher('/api/health', { retries: 0, timeoutMs: 12000 })
+      .then(function (healthRes) {
+        if (!healthRes || !healthRes.ok) {
+          var reason = (healthRes && healthRes.error) ? healthRes.error : 'Backend health check failed.';
+          showDiagAiResult('error', 'Failed — ' + reason);
+          return null;
+        }
+        var healthData = healthRes.data || {};
+        if (healthData.aiConfigured === false) {
+          var hMs = Date.now() - startedAt;
+          showDiagAiResult('error', 'Failed — Backend reachable (' + hMs + ' ms), but GEMINI_API_KEY is not configured on the server.');
+          return null;
+        }
+        var aiTarget = (typeof cfg.getAiProxyUrl === 'function' && cfg.getAiProxyUrl()) || '/api/ai/chat';
+        return apiFetcher(aiTarget, {
+          method: 'POST',
+          retries: 0,
+          timeoutMs: 25000,
+          body: JSON.stringify({
+            message: 'Reply with OK only.',
+            language: 'en',
+            template: 'connection_test',
+            docContext: '',
+            docName: '',
+            imageBase64: '',
+            imageMimeType: '',
+            history: []
+          })
+        }).then(function (chatRes) {
+          var totalMs = Date.now() - startedAt;
+          if (!chatRes || !chatRes.ok) {
+            var chatReason = (chatRes && chatRes.error) ? chatRes.error : 'AI chat endpoint failed.';
+            showDiagAiResult('error', 'Failed — ' + chatReason);
+            return;
+          }
+          var reply = chatRes.data && typeof chatRes.data.reply === 'string' ? chatRes.data.reply.trim() : '';
+          if (!reply) {
+            showDiagAiResult('error', 'Failed — Server responded with an empty AI reply.');
+            return;
+          }
+          showDiagAiResult('ok', 'OK — Connected to ONEORA AI backend in ' + totalMs + ' ms.');
+        });
+      })
+      .catch(function (err) {
+        showDiagAiResult('error', 'Failed — ' + (err && err.message ? err.message : 'Unexpected network error.'));
+      })
+      .then(function () {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Test AI connection';
+        }
+      });
   }
 
   function closeDiagnosticsModal() {
@@ -844,6 +943,8 @@
     if (closeBtn) closeBtn.addEventListener('click', closeDiagnosticsModal);
     var backdrop = document.getElementById('oneoraDiagBackdrop');
     if (backdrop) backdrop.addEventListener('click', closeDiagnosticsModal);
+    var testAiBtn = document.getElementById('oneoraDiagTestAiBtn');
+    if (testAiBtn) testAiBtn.addEventListener('click', runDiagnosticsAiTest);
     var copyBtn = document.getElementById('oneoraDiagCopyBtn');
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
@@ -870,6 +971,7 @@
     clear: function () { saveErrorLog([]); },
     getReport: function () { return buildDiagnosticsReport(null); },
     openModal: renderDiagnosticsModal,
+    testAiConnection: runDiagnosticsAiTest,
     showCrashScreen: showCrashRecoveryScreen
   };
 })(window);

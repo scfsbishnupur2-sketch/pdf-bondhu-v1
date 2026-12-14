@@ -8,7 +8,7 @@
   }
   const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.oneora.app";
   const SUPPORT_EMAIL = "suman.pba@gmail.com";
-  const APP_VERSION = (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || "3.1.0";
+  const APP_VERSION = (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || "4.0.0";
   const REVIEW_TASK_THRESHOLD = 3;
   const SNOOZE_MS = 14 * 24 * 60 * 60 * 1e3;
   const KEY_CONTACT = "oneora_profile_contact";
@@ -323,9 +323,10 @@
     const endpoint = getFeedbackEndpoint();
     if (!endpoint || !navigator.onLine) return false;
     try {
-      const res = await fetch(endpoint, {
+      const apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      if (typeof apiFetcher !== "function") return false;
+      const res = await apiFetcher(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: item.id,
           type: item.type,
@@ -408,7 +409,7 @@
         ? "Your feedback has been delivered. You can track it below under My feedback."
         : isConfigured
           ? "Stored safely on your phone. You can also send it right now via WhatsApp or Email below."
-          : "Cloud feedback endpoint (FEEDBACK_ENDPOINT) is not configured yet. Your note is saved under My feedback — use WhatsApp or Email below to send it directly.";
+          : "Cloud backend (ONEORA_API_BASE / FEEDBACK_ENDPOINT) is not configured yet. Your note is saved under My feedback — use WhatsApp or Email below to send it directly.";
     }
     box.classList.remove("hidden");
     box.classList.remove("oneora-thanks-pop");

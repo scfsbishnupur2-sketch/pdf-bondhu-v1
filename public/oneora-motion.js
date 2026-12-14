@@ -1,0 +1,515 @@
+/* ==========================================================================
+   ONEORA — Stage 4 Design Foundation, Motion, Performance & Home Controller
+   - Auto-detects low-end devices (deviceMemory <= 3, hardwareConcurrency <= 4,
+     no backdrop-filter, prefers-reduced-transparency) + "Reduce effects" toggle
+   - Respects prefers-reduced-motion (disables 3D tilt, shine sweep, stagger)
+   - Wires Settings toggles: "Haptic feedback" & "Reduce effects"
+   - Smooth 480ms theme transition helper
+   - Home 36px large title -> collapsing frosted centred header on scroll
+   - Hero card subtle 3D tilt + shine sweep guard
+   - Home count-up stats from real local usage data
+   - Floating glass tab bar with ONE sliding glossy capsule + bouncing icon
+   - Home pull-to-refresh gesture with haptic threshold feedback
+   Target: ES2017, Android WebView compatible, 60 fps compositor-only animations
+   ========================================================================== */
+(function (global) {
+  "use strict";
+
+  var REDUCE_KEY = "oneora_reduce_effects_v1";
+
+  function fireHaptic(kind) {
+    if (typeof global.haptic === "function") {
+      global.haptic(kind);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     1. Device Capability Detection & "Reduce effects" / Reduced Motion
+     ------------------------------------------------------------------------ */
+  function detectBackdropSupport() {
+    try {
+      if (global.CSS && typeof global.CSS.supports === "function") {
+        return global.CSS.supports("backdrop-filter", "blur(4px)") ||
+          global.CSS.supports("-webkit-backdrop-filter", "blur(4px)");
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function detectReducedTransparency() {
+    try {
+      return Boolean(global.matchMedia && global.matchMedia("(prefers-reduced-transparency: reduce)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function detectReducedMotion() {
+    try {
+      return Boolean(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function detectLowEndDevice() {
+    var nav = global.navigator || {};
+    var mem = typeof nav.deviceMemory === "number" ? nav.deviceMemory : null;
+    var cores = typeof nav.hardwareConcurrency === "number" ? nav.hardwareConcurrency : null;
+    var lowMem = mem !== null && mem <= 3;
+    var lowCpu = cores !== null && cores <= 4;
+    var noBlur = !detectBackdropSupport();
+    var redTrans = detectReducedTransparency();
+    return {
+      isLowEnd: lowMem || lowCpu || noBlur || redTrans,
+      lowMem: lowMem,
+      lowCpu: lowCpu,
+      noBlur: noBlur,
+      redTrans: redTrans,
+      mem: mem,
+      cores: cores
+    };
+  }
+
+  var deviceProfile = detectLowEndDevice();
+
+  function getSavedReduceOverride() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(REDUCE_KEY);
+      if (raw === "1" || raw === "true") return true;
+      if (raw === "0" || raw === "false") return false;
+    } catch (e) {}
+    return null;
+  }
+
+  function isEffectsReduced() {
+    var saved = getSavedReduceOverride();
+    if (saved !== null) return saved;
+    return deviceProfile.isLowEnd;
+  }
+
+  function isMotionReduced() {
+    return detectReducedMotion() || isEffectsReduced();
+  }
+
+  function applyPerformanceClasses() {
+    var root = document.documentElement;
+    var reducedEffects = isEffectsReduced();
+    var reducedMotion = detectReducedMotion();
+    root.classList.toggle("oneora-reduce-effects", reducedEffects);
+    root.classList.toggle("oneora-reduced-motion", reducedMotion);
+
+    var toggle = document.getElementById("oneoraSettingReduceEffectsToggle");
+    if (toggle && toggle.checked !== reducedEffects) {
+      toggle.checked = reducedEffects;
+    }
+    var hint = document.getElementById("oneoraSettingReduceEffectsHint");
+    if (hint) {
+      var saved = getSavedReduceOverride();
+      if (saved === null && deviceProfile.isLowEnd) {
+        hint.textContent = "Auto-enabled for smooth 60 fps on this device (solid surfaces & shorter animations)";
+      } else if (reducedEffects) {
+        hint.textContent = "On · Solid surfaces, faster transitions, ambient orbs & tilt paused";
+      } else {
+        hint.textContent = "Off · Full frosted glass, glossy depth, 3D hero tilt & ambient motion";
+      }
+    }
+  }
+
+  function setReduceEffects(val) {
+    var next = Boolean(val);
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(REDUCE_KEY, next ? "1" : "0");
+      }
+    } catch (e) {}
+    applyPerformanceClasses();
+    fireHaptic("select");
+    return next;
+  }
+
+  // Apply immediately before first paint when possible
+  try {
+    applyPerformanceClasses();
+  } catch (e) {}
+
+  /* ------------------------------------------------------------------------
+     2. Smooth 480ms Theme Toggle Cross-Fade
+     ------------------------------------------------------------------------ */
+  var themeTransitionTimer = null;
+  function triggerThemeTransition() {
+    if (isMotionReduced()) return;
+    var root = document.documentElement;
+    root.classList.add("oneora-theme-transition");
+    if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = setTimeout(function () {
+      root.classList.remove("oneora-theme-transition");
+    }, 540);
+  }
+
+  /* ------------------------------------------------------------------------
+     3. Floating Glass Tab Bar — ONE Sliding Glossy Capsule + Bouncing Icon
+     ------------------------------------------------------------------------ */
+  var capsuleEl = null;
+  var navTabsEl = null;
+
+  function ensureNavCapsule() {
+    navTabsEl = document.getElementById("navTabs");
+    if (!navTabsEl) return null;
+    capsuleEl = document.getElementById("navSlidingCapsule");
+    if (!capsuleEl) {
+      capsuleEl = document.createElement("span");
+      capsuleEl.id = "navSlidingCapsule";
+      capsuleEl.className = "oneora-nav-capsule";
+      capsuleEl.setAttribute("aria-hidden", "true");
+      navTabsEl.style.position = "relative";
+      navTabsEl.insertBefore(capsuleEl, navTabsEl.firstChild);
+    }
+    return capsuleEl;
+  }
+
+  function positionNavCapsule(animateBounce) {
+    var cap = ensureNavCapsule();
+    if (!cap || !navTabsEl) return;
+    var activeBtn = navTabsEl.querySelector(".pb-nav-btn.pb-nav-active");
+    if (!activeBtn) {
+      cap.style.opacity = "0";
+      return;
+    }
+    var listRect = navTabsEl.getBoundingClientRect();
+    var btnRect = activeBtn.getBoundingClientRect();
+    if (listRect.width <= 0 || btnRect.width <= 0) return;
+
+    var dx = btnRect.left - listRect.left;
+    var dy = btnRect.top - listRect.top;
+    cap.style.width = Math.round(btnRect.width) + "px";
+    cap.style.height = Math.round(btnRect.height) + "px";
+    cap.style.opacity = "1";
+    cap.style.transform = "translate3d(" + Math.round(dx) + "px, " + Math.round(dy) + "px, 0)";
+
+    if (animateBounce && !isMotionReduced()) {
+      var iconWrap = activeBtn.querySelector(".pb-nav-icon-wrap");
+      if (iconWrap) {
+        iconWrap.classList.remove("is-tab-bouncing");
+        void iconWrap.offsetWidth;
+        iconWrap.classList.add("is-tab-bouncing");
+      }
+    }
+  }
+
+  function initSlidingTabCapsule() {
+    ensureNavCapsule();
+    positionNavCapsule(false);
+
+    if (navTabsEl) {
+      navTabsEl.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest(".pb-nav-btn") : null;
+        if (!btn) return;
+        fireHaptic("select");
+        requestAnimationFrame(function () {
+          positionNavCapsule(true);
+        });
+      });
+
+      // Observe class changes on nav buttons (e.g. programmatic openPdfBondhuTool)
+      if (typeof MutationObserver !== "undefined") {
+        var mo = new MutationObserver(function () {
+          requestAnimationFrame(function () {
+            positionNavCapsule(false);
+          });
+        });
+        navTabsEl.querySelectorAll(".pb-nav-btn").forEach(function (btn) {
+          mo.observe(btn, { attributes: true, attributeFilter: ["class"] });
+        });
+      }
+    }
+
+    var resizeTimer = null;
+    global.addEventListener("resize", function () {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        positionNavCapsule(false);
+      }, 90);
+    }, { passive: true });
+  }
+
+  /* ------------------------------------------------------------------------
+     4. Home 36px Large Title -> Collapsing Centred Frosted Header on Scroll
+     ------------------------------------------------------------------------ */
+  function initCollapsingHomeHeader() {
+    var header = document.querySelector(".oneora-header");
+    var collapsedTitle = document.getElementById("headerCollapsedTitle");
+    var homeSection = document.getElementById("homeDashboard");
+    var largeHeaderBlock = document.getElementById("homeLargeTitleBlock");
+    if (!header) return;
+
+    var rafPending = false;
+    function updateScrollState() {
+      rafPending = false;
+      var y = global.scrollY || global.pageYOffset || 0;
+      var homeVisible = homeSection && !homeSection.classList.contains("hidden");
+      var isScrolled = y > 18;
+      var isCollapsed = homeVisible && y > 54;
+
+      header.classList.toggle("is-scrolled", isScrolled);
+      if (collapsedTitle) {
+        collapsedTitle.classList.toggle("is-visible", isCollapsed);
+      }
+      if (largeHeaderBlock && homeVisible && !isMotionReduced()) {
+        var progress = Math.min(1, Math.max(0, y / 76));
+        largeHeaderBlock.style.opacity = String(1 - progress * 0.45);
+        largeHeaderBlock.style.transform = "translate3d(0, " + Math.round(-progress * 6) + "px, 0)";
+      } else if (largeHeaderBlock) {
+        largeHeaderBlock.style.opacity = "";
+        largeHeaderBlock.style.transform = "";
+      }
+    }
+
+    global.addEventListener("scroll", function () {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(updateScrollState);
+      }
+    }, { passive: true });
+
+    updateScrollState();
+  }
+
+  /* ------------------------------------------------------------------------
+     5. Hero Card Subtle 3D Tilt (Compositor Transform Only)
+     ------------------------------------------------------------------------ */
+  function initHero3DTilt() {
+    var hero = document.getElementById("homeHeroScanCard");
+    if (!hero) return;
+    var rafId = 0;
+
+    function resetTilt() {
+      if (rafId) cancelAnimationFrame(rafId);
+      hero.style.transform = "";
+      hero.classList.remove("is-tilting");
+    }
+
+    hero.addEventListener("pointermove", function (ev) {
+      if (isMotionReduced()) return;
+      if (ev.pointerType === "touch") return;
+      var rect = hero.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      var nx = (ev.clientX - rect.left) / rect.width - 0.5;
+      var ny = (ev.clientY - rect.top) / rect.height - 0.5;
+      var rotY = Math.max(-5, Math.min(5, nx * 9));
+      var rotX = Math.max(-4, Math.min(4, -ny * 7));
+
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(function () {
+        hero.classList.add("is-tilting");
+        hero.style.transform = "perspective(960px) rotateX(" + rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg) translate3d(0, -2px, 0)";
+      });
+    }, { passive: true });
+
+    hero.addEventListener("pointerleave", resetTilt, { passive: true });
+    hero.addEventListener("pointercancel", resetTilt, { passive: true });
+  }
+
+  /* ------------------------------------------------------------------------
+     6. Home Count-Up Stats (Real Local Data — Zero Fake Telemetry)
+     ------------------------------------------------------------------------ */
+  function readRealHomeStats() {
+    var filesProcessed = 0;
+    var daysStreak = 1;
+    var vaultSaved = 0;
+    try {
+      var taskCount = parseInt(global.localStorage.getItem("oneora_profile_task_count") || "0", 10) || 0;
+      var procCount = parseInt(global.localStorage.getItem("oneora_processed_count") || "0", 10) || 0;
+      var recents = JSON.parse(global.localStorage.getItem("oneora_recent_docs_v2") || "[]");
+      var recentLen = Array.isArray(recents) ? recents.length : 0;
+      filesProcessed = Math.max(taskCount, procCount, recentLen);
+
+      var days = JSON.parse(global.localStorage.getItem("oneora_profile_usage_days") || "[]");
+      if (Array.isArray(days) && days.length > 0) {
+        daysStreak = Math.max(1, days.length);
+      }
+
+      var vaultMeta = JSON.parse(global.localStorage.getItem("oneora_vault_docs_v2") || "[]");
+      if (Array.isArray(vaultMeta)) vaultSaved = vaultMeta.length;
+    } catch (e) {}
+    return {
+      toolsTotal: 85,
+      filesProcessed: filesProcessed,
+      daysUsed: daysStreak,
+      vaultSaved: vaultSaved
+    };
+  }
+
+  function animateCountUp(el, target, suffix) {
+    if (!el) return;
+    var endVal = Math.max(0, Number(target) || 0);
+    var suf = suffix || "";
+    if (isMotionReduced() || endVal === 0) {
+      el.textContent = String(endVal) + suf;
+      return;
+    }
+    var duration = 680;
+    var startAt = performance.now();
+    function step(now) {
+      var t = Math.min(1, (now - startAt) / duration);
+      var eased = 1 - Math.pow(1 - t, 3);
+      var current = Math.round(eased * endVal);
+      el.textContent = String(current) + suf;
+      if (t < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = String(endVal) + suf;
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function refreshHomeCountUpStats(animate) {
+    var stats = readRealHomeStats();
+    var elTools = document.getElementById("homeStatToolsCount");
+    var elFiles = document.getElementById("homeStatFilesCount");
+    var elDays = document.getElementById("homeStatDaysCount");
+
+    if (animate) {
+      animateCountUp(elTools, stats.toolsTotal, "+");
+      animateCountUp(elFiles, stats.filesProcessed, "");
+      animateCountUp(elDays, stats.daysUsed, stats.daysUsed === 1 ? "d" : "d");
+    } else {
+      if (elTools) elTools.textContent = stats.toolsTotal + "+";
+      if (elFiles) elFiles.textContent = String(stats.filesProcessed);
+      if (elDays) elDays.textContent = stats.daysUsed + "d";
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     7. Home Pull-to-Refresh Gesture (Passive Touch + Haptic Threshold)
+     ------------------------------------------------------------------------ */
+  function initHomePullToRefresh() {
+    var home = document.getElementById("homeDashboard");
+    var indicator = document.getElementById("homePullRefreshPill");
+    if (!home || !indicator) return;
+
+    var startY = 0;
+    var pulling = false;
+    var thresholdHit = false;
+    var THRESHOLD = 66;
+
+    home.addEventListener("touchstart", function (ev) {
+      if ((global.scrollY || 0) > 2 || !ev.touches || ev.touches.length !== 1) return;
+      startY = ev.touches[0].clientY;
+      pulling = true;
+      thresholdHit = false;
+    }, { passive: true });
+
+    home.addEventListener("touchmove", function (ev) {
+      if (!pulling || !ev.touches || ev.touches.length !== 1) return;
+      var dy = ev.touches[0].clientY - startY;
+      if (dy <= 6) {
+        indicator.classList.remove("is-pulling", "is-ready");
+        return;
+      }
+      var clamped = Math.min(90, dy * 0.55);
+      indicator.classList.add("is-pulling");
+      indicator.style.transform = "translate3d(-50%, " + Math.round(clamped) + "px, 0)";
+      if (dy >= THRESHOLD && !thresholdHit) {
+        thresholdHit = true;
+        indicator.classList.add("is-ready");
+        indicator.textContent = "Release to refresh";
+        fireHaptic("medium");
+      } else if (dy < THRESHOLD) {
+        indicator.classList.remove("is-ready");
+        indicator.textContent = "Pull to refresh";
+      }
+    }, { passive: true });
+
+    function endPull() {
+      if (!pulling) return;
+      pulling = false;
+      if (thresholdHit) {
+        indicator.textContent = "Updated";
+        fireHaptic("success");
+        refreshHomeCountUpStats(true);
+        document.dispatchEvent(new CustomEvent("oneora:homerefresh"));
+      }
+      setTimeout(function () {
+        indicator.classList.remove("is-pulling", "is-ready");
+        indicator.style.transform = "";
+        indicator.textContent = "Pull to refresh";
+      }, thresholdHit ? 420 : 120);
+    }
+
+    home.addEventListener("touchend", endPull, { passive: true });
+    home.addEventListener("touchcancel", endPull, { passive: true });
+  }
+
+  /* ------------------------------------------------------------------------
+     8. Wire Settings Toggles ("Haptic feedback" & "Reduce effects")
+     ------------------------------------------------------------------------ */
+  function initSettingsToggles() {
+    var hapticToggle = document.getElementById("oneoraSettingHapticsToggle");
+    if (hapticToggle) {
+      hapticToggle.checked = global.OneoraHaptics ? global.OneoraHaptics.isEnabled() : true;
+      hapticToggle.addEventListener("change", function () {
+        var on = Boolean(hapticToggle.checked);
+        if (global.OneoraHaptics) global.OneoraHaptics.setEnabled(on);
+        if (on) fireHaptic("select");
+      });
+    }
+
+    var reduceToggle = document.getElementById("oneoraSettingReduceEffectsToggle");
+    if (reduceToggle) {
+      reduceToggle.checked = isEffectsReduced();
+      reduceToggle.addEventListener("change", function () {
+        setReduceEffects(reduceToggle.checked);
+      });
+    }
+
+    // Listen to OS reduced-motion / reduced-transparency changes live
+    try {
+      if (global.matchMedia) {
+        var mqMotion = global.matchMedia("(prefers-reduced-motion: reduce)");
+        var mqTrans = global.matchMedia("(prefers-reduced-transparency: reduce)");
+        var onMediaChange = function () {
+          deviceProfile = detectLowEndDevice();
+          applyPerformanceClasses();
+        };
+        if (typeof mqMotion.addEventListener === "function") {
+          mqMotion.addEventListener("change", onMediaChange);
+          mqTrans.addEventListener("change", onMediaChange);
+        }
+      }
+    } catch (e) {}
+
+    applyPerformanceClasses();
+  }
+
+  /* ------------------------------------------------------------------------
+     9. Expose Public Controller & Boot on DOMContentLoaded
+     ------------------------------------------------------------------------ */
+  global.OneoraMotion = {
+    deviceProfile: deviceProfile,
+    isEffectsReduced: isEffectsReduced,
+    isMotionReduced: isMotionReduced,
+    setReduceEffects: setReduceEffects,
+    applyPerformanceClasses: applyPerformanceClasses,
+    triggerThemeTransition: triggerThemeTransition,
+    positionNavCapsule: positionNavCapsule,
+    refreshHomeCountUpStats: refreshHomeCountUpStats
+  };
+
+  function boot() {
+    applyPerformanceClasses();
+    initSettingsToggles();
+    initSlidingTabCapsule();
+    initCollapsingHomeHeader();
+    initHero3DTilt();
+    refreshHomeCountUpStats(true);
+    initHomePullToRefresh();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})(typeof window !== "undefined" ? window : this);

@@ -286,6 +286,7 @@
     voiceNoteTitle: "",
     voiceError: "",
     voiceSearch: "",
+    voicePolishing: false,
     // Letter Drafts state
     letterTplId: "leave_school",
     letterLang: "bn",
@@ -296,6 +297,8 @@
     letterReason: "",
     letterDate: todayKey(),
     letterBody: "",
+    letterPolishing: false,
+    letterAiError: "",
     // Quick Reminder form state
     remTitle: "",
     remDate: todayKey(),
@@ -366,6 +369,90 @@
 
   function getSpeechRecognitionCtor() {
     return global.SpeechRecognition || global.webkitSpeechRecognition || null;
+  }
+
+  async function polishTextWithAi(mode, root) {
+    var isLetter = mode === "letter";
+    var rawText = isLetter ? String(state.letterBody || "").trim() : String(state.voiceText || "").trim();
+    if (!rawText) {
+      notifyToast("Nothing to Polish", isLetter ? "Draft or type a letter first." : "Dictate or type some text first.", "info");
+      return;
+    }
+    if (isLetter) {
+      if (state.letterPolishing) return;
+      state.letterAiError = "";
+    } else {
+      if (state.voicePolishing) return;
+      state.voiceError = "";
+    }
+
+    var isCfg = global.OneoraConfig && typeof global.OneoraConfig.isAiConfigured === "function"
+      ? global.OneoraConfig.isAiConfigured()
+      : false;
+    if (!isCfg) {
+      var notCfgMsg = "AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js to enable AI polish — your offline templates & dictation still work.";
+      if (isLetter) state.letterAiError = notCfgMsg;
+      else state.voiceError = notCfgMsg;
+      render(root);
+      return;
+    }
+    if (!navigator.onLine) {
+      var offMsg = "Needs internet. Connect to polish with AI, or edit your text offline.";
+      if (isLetter) state.letterAiError = offMsg;
+      else state.voiceError = offMsg;
+      render(root);
+      return;
+    }
+
+    if (isLetter) state.letterPolishing = true;
+    else state.voicePolishing = true;
+    render(root);
+
+    var langCode = isLetter
+      ? (state.letterLang === "bn" ? "bn" : "en")
+      : (state.voiceLang.indexOf("bn") === 0 ? "bn" : state.voiceLang.indexOf("hi") === 0 ? "hi" : "en");
+    var prompt = isLetter
+      ? "Polish this formal letter/application for clarity, polite tone, and clean grammar in the same language. Return only the polished letter text:\n\n" + rawText
+      : "Clean up punctuation, spacing, and grammar in this dictated voice note while keeping the original language and meaning. Return only the cleaned text:\n\n" + rawText;
+
+    try {
+      var apiFetcher = global.apiFetch || (global.OneoraConfig && global.OneoraConfig.apiFetch);
+      var targetPath = (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function" && global.OneoraConfig.getAiProxyUrl()) || "/api/ai/chat";
+      var res = await apiFetcher(targetPath, {
+        method: "POST",
+        body: JSON.stringify({
+          message: prompt,
+          language: langCode,
+          template: isLetter ? "letter_polish" : "voice_polish",
+          docContext: "",
+          docName: "",
+          imageBase64: "",
+          imageMimeType: "",
+          history: []
+        })
+      });
+      if (!res || !res.ok) {
+        var msg = (res && res.error) || "Could not polish text right now.";
+        if (isLetter) state.letterAiError = msg;
+        else state.voiceError = msg;
+      } else {
+        var reply = String((res.data && res.data.reply) || "").trim();
+        if (reply) {
+          if (isLetter) state.letterBody = reply;
+          else state.voiceText = reply;
+          haptic(10);
+          notifyToast("Polished with AI", isLetter ? "Letter draft updated." : "Voice note polished.", "success");
+        }
+      }
+    } catch (err) {
+      var fallbackErr = !navigator.onLine ? "Needs internet." : (err && err.message ? err.message : "Could not polish right now.");
+      if (isLetter) state.letterAiError = fallbackErr;
+      else state.voiceError = fallbackErr;
+    } finally {
+      if (isLetter) state.letterPolishing = false;
+      else state.voicePolishing = false;
+      render(root);
+    }
   }
 
   /* -------------------- IndexedDB Storage (Voice Notes & Letter Drafts) -------------------- */
@@ -751,7 +838,8 @@
             '<button type="button" id="vhVoiceClearBtn" class="py-3 px-3 rounded-full bg-[var(--oneora-bg)] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold min-h-[44px]">Clear</button>' +
           "</div>" +
 
-          '<div class="grid grid-cols-2 gap-2">' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+            '<button type="button" id="vhVoicePolishBtn" ' + (state.voicePolishing ? "disabled" : "") + ' class="py-2.5 px-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.voicePolishing ? "Polishing with AI…" : "Polish with AI ✨") + "</button>" +
             '<button type="button" id="vhVoiceToLetterBtn" class="py-2.5 px-3 rounded-full bg-[#E4D9FF]/80 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">Use in Letter Draft →</button>' +
             '<button type="button" id="vhVoiceToRemBtn" class="py-2.5 px-3 rounded-full bg-[#E4D9FF]/80 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">Set as Reminder →</button>' +
           "</div>" +
@@ -833,7 +921,14 @@
             '<input type="text" id="vhLetReason" value="' + esc(state.letterReason) + '" placeholder="Main Reason / Request · মূল কারণ" class="pastel-pill-input text-xs font-semibold" />' +
           "</div>" +
 
-          '<button type="button" id="vhLetBuildBtn" class="w-full py-3 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[44px]">Apply Details to Draft · ড্রাফট আপডেট করুন</button>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
+            '<button type="button" id="vhLetBuildBtn" class="w-full py-3 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[44px]">Apply Details to Draft · ড্রাফট আপডেট করুন</button>' +
+            '<button type="button" id="vhLetPolishBtn" ' + (state.letterPolishing ? "disabled" : "") + ' class="w-full py-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.letterPolishing ? "Polishing with AI…" : "Polish Letter with AI ✨") + "</button>" +
+          "</div>" +
+
+          (state.letterAiError
+            ? '<p class="text-xs font-bold text-[#8E1B3B] dark:text-[#FDA4AF] bg-[#FFD6D6]/65 dark:bg-[#3D212B] p-3 rounded-[16px]">' + esc(state.letterAiError) + "</p>"
+            : "") +
 
           '<div>' +
             '<label for="vhLetBody" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">Editable Letter Preview · চিঠির খসড়া</label>' +
@@ -1043,9 +1138,16 @@
     var copyNoteBtn = root.querySelector("#vhVoiceCopyBtn");
     var speakBtn = root.querySelector("#vhVoiceSpeakBtn");
     var clearBtn = root.querySelector("#vhVoiceClearBtn");
+    var voicePolishBtn = root.querySelector("#vhVoicePolishBtn");
     var toLetterBtn = root.querySelector("#vhVoiceToLetterBtn");
     var toRemBtn = root.querySelector("#vhVoiceToRemBtn");
     var searchEl = root.querySelector("#vhVoiceSearch");
+
+    if (voicePolishBtn) {
+      voicePolishBtn.addEventListener("click", function() {
+        polishTextWithAi("voice", root);
+      });
+    }
 
     if (langSel) langSel.addEventListener("change", function() { state.voiceLang = langSel.value; });
     if (titleEl) titleEl.addEventListener("input", function() { state.voiceNoteTitle = titleEl.value; });
@@ -1203,6 +1305,7 @@
     }
 
     var letBuildBtn = root.querySelector("#vhLetBuildBtn");
+    var letPolishBtn = root.querySelector("#vhLetPolishBtn");
     var letBodyEl = root.querySelector("#vhLetBody");
     var letPdfBtn = root.querySelector("#vhLetPdfBtn");
     var letCopyBtn = root.querySelector("#vhLetCopyBtn");
@@ -1215,6 +1318,11 @@
         rebuildLetterFromTemplate();
         haptic(8);
         render(root);
+      });
+    }
+    if (letPolishBtn) {
+      letPolishBtn.addEventListener("click", function() {
+        polishTextWithAi("letter", root);
       });
     }
     if (letBodyEl) letBodyEl.addEventListener("input", function() { state.letterBody = letBodyEl.value; });
