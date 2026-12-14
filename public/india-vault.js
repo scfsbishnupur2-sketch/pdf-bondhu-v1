@@ -127,6 +127,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   let activeToolId = "homeDashboard";
   let activePastelCat = null;
   let toolOriginCat = null;
+  let toolOriginSection = null;
+  let lastToolOrigin = null;
   let sheetToolCtx = null;
   let activeCatFilter = "all";
   let catSkeletonTimer = null;
@@ -166,10 +168,15 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function syncCatViewToggleUi(mode = getCatViewMode()) {
     const isList = mode === "list";
-    const seg = document.getElementById("pastelCatViewSegment");
-    if (seg) {
+    const segPairs = [
+      ["pastelCatViewSegment", "pastelCatSegmentThumb"],
+      ["allToolsViewSegment", "allToolsSegmentThumb"]
+    ];
+    segPairs.forEach(function(pair) {
+      const seg = document.getElementById(pair[0]);
+      if (!seg) return;
       seg.setAttribute("data-active-view", isList ? "list" : "grid");
-      const thumb = document.getElementById("pastelCatSegmentThumb");
+      const thumb = document.getElementById(pair[1]);
       if (thumb) {
         thumb.style.transform = isList ? "translate3d(100%, 0, 0)" : "translate3d(0%, 0, 0)";
       }
@@ -178,7 +185,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         optBtn.classList.toggle("is-active", match);
         optBtn.setAttribute("aria-pressed", match ? "true" : "false");
       });
-    }
+    });
     const btn = document.getElementById("pastelCatViewToggleBtn");
     const gridIcon = document.getElementById("pastelCatIconGrid");
     const listIcon = document.getElementById("pastelCatIconList");
@@ -255,7 +262,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       label: "Smart Tools",
       subtitle: "Measure, 7 Sensors, GPS Map Cam, Color & Motion Cam",
       svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
-      match: (t) => t.cat === "smarttools"
+      match: (t) => t.cat === "smarttools" || t.cat === "ai"
     },
     games: {
       key: "games",
@@ -271,9 +278,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (tool.cat === "image") return "image";
     if (tool.cat === "office") return "office";
     if (tool.cat === "india") return "india";
-    if (tool.cat === "smarttools") return "smarttools";
+    if (tool.cat === "smarttools" || tool.cat === "ai") return "smarttools";
     if (tool.cat === "games") return "games";
-    if (tool.cat === "vault" || tool.cat === "ai") return "vault";
+    if (tool.cat === "vault") return "vault";
     if (tool.cat === "life" || tool.cat === "finance" || tool.cat === "lifestyle" || tool.cat === "daily") return "lifemoney";
     return "pdf";
   }
@@ -281,7 +288,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!cat) return "all";
     if (PASTEL_CATEGORIES[cat]) return cat;
     if (cat === "life" || cat === "finance" || cat === "lifestyle" || cat === "daily") return "lifemoney";
-    if (cat === "ai") return "vault";
+    if (cat === "ai") return "smarttools";
     return "all";
   }
   function loadJson(key, fb) {
@@ -463,9 +470,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     if (isTopTab) {
       toolOriginCat = null;
+      toolOriginSection = null;
       if (sectionId === "homeDashboard") activePastelCat = null;
     } else if (!isCategoryScreen) {
       toolOriginCat = options.fromCat || null;
+      toolOriginSection = options.originSection || (options.fromCat ? "pastelCategoryScreen" : null);
     }
     const backBar = document.getElementById("toolContextBackBar");
     const backTitle = document.getElementById("toolContextTitle");
@@ -501,7 +510,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           backPinBtn.classList.toggle("!text-[#5B3FD0]", isFav);
         }
         if (backLabel) {
-          backLabel.textContent = toolOriginCat && PASTEL_CATEGORIES[toolOriginCat] ? `Back to ${PASTEL_CATEGORIES[toolOriginCat].label}` : "Back";
+          if (toolOriginSection === "allToolsHub") {
+            backLabel.textContent = "Back to All Tools";
+          } else if (toolOriginSection === "homeDashboard") {
+            backLabel.textContent = "Back to Home";
+          } else if (toolOriginSection === "recentActivityTab") {
+            backLabel.textContent = "Back to Recent";
+          } else if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
+            backLabel.textContent = `Back to ${PASTEL_CATEGORIES[toolOriginCat].label}`;
+          } else {
+            backLabel.textContent = "Back";
+          }
         }
       }
     }
@@ -599,8 +618,24 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   global.getOneoraToolCatalog = function() {
     return TOOL_CATALOG.slice();
   };
-  function playSharedElementTransition(sourceEl, tool, catKey, openFn) {
-    if (!sourceEl || !tool || prefersReducedMotion()) {
+  function playSharedElementTransition(sourceEl, tool, catKey, openFn, originSection) {
+    const resolvedCat = catKey || getPastelCatForTool(tool);
+    const toolKey = tool ? (tool.sub ? `${tool.id}:${tool.sub}` : tool.id) : "";
+    if (sourceEl && tool) {
+      try {
+        const r = sourceEl.getBoundingClientRect();
+        if (r && r.width > 20 && r.height > 20) {
+          lastToolOrigin = {
+            tool,
+            toolKey,
+            catKey: resolvedCat,
+            originSection: originSection || activeToolId || "homeDashboard",
+            rect: { left: r.left, top: r.top, width: r.width, height: r.height }
+          };
+        }
+      } catch (e) {}
+    }
+    if (!sourceEl || !tool || isMotionSimplified()) {
       if (typeof openFn === "function") openFn();
       return;
     }
@@ -613,7 +648,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const vis = getToolVisual(tool);
       const ghost = document.createElement("div");
       ghost.className = "oneora-shared-ghost";
-      ghost.setAttribute("data-pastel-cat", catKey || getPastelCatForTool(tool));
+      ghost.setAttribute("data-pastel-cat", resolvedCat);
       ghost.style.width = `${rect.width}px`;
       ghost.style.height = `${rect.height}px`;
       ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1, 1)`;
@@ -646,10 +681,70 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
       };
       ghost.addEventListener("transitionend", removeGhost, { once: true });
-      setTimeout(removeGhost, 360);
+      setTimeout(removeGhost, 380);
     } catch (e) {
       if (typeof openFn === "function") openFn();
     }
+  }
+  function playSharedElementReverseTransition(navigateBackFn) {
+    const origin = lastToolOrigin;
+    const fromEl = document.getElementById("toolContextBackBar") || document.getElementById(activeToolId);
+    const fromRect = fromEl && !fromEl.classList.contains("hidden") && !isMotionSimplified() ? fromEl.getBoundingClientRect() : null;
+    if (typeof navigateBackFn === "function") navigateBackFn();
+    if (!origin || !origin.tool || !fromRect || fromRect.width < 40 || isMotionSimplified()) {
+      lastToolOrigin = null;
+      return;
+    }
+    try {
+      const vis = getToolVisual(origin.tool);
+      const ghost = document.createElement("div");
+      ghost.className = "oneora-shared-ghost";
+      ghost.setAttribute("data-pastel-cat", origin.catKey || getPastelCatForTool(origin.tool));
+      const startH = Math.min(fromRect.height, 92);
+      ghost.style.width = `${Math.round(fromRect.width)}px`;
+      ghost.style.height = `${Math.round(startH)}px`;
+      ghost.style.transform = `translate3d(${Math.round(fromRect.left)}px, ${Math.round(fromRect.top)}px, 0) scale(1, 1)`;
+      ghost.style.opacity = "0.96";
+      ghost.innerHTML = `
+        <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
+          <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-extrabold truncate">${escHtml(origin.tool.name)}</div>
+          <div class="text-xs opacity-75 truncate">${escHtml(origin.tool.desc)}</div>
+        </div>`;
+      document.body.appendChild(ghost);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const targetContainer = origin.originSection === "allToolsHub"
+            ? document.getElementById("allToolsHub")
+            : origin.originSection === "pastelCategoryScreen"
+              ? document.getElementById("pastelCategoryScreen")
+              : document.getElementById("homeDashboard");
+          const matchedCard = targetContainer && origin.toolKey
+            ? targetContainer.querySelector(`[data-longpress-fav="${origin.toolKey}"]`)
+            : null;
+          const mRect = matchedCard ? matchedCard.getBoundingClientRect() : null;
+          const toRect = mRect && mRect.width > 30 && mRect.height > 30 && mRect.bottom > 0 && mRect.top < window.innerHeight
+            ? mRect
+            : origin.rect;
+          if (!toRect) {
+            ghost.style.opacity = "0";
+            return;
+          }
+          const sx = Math.max(0.25, Math.min(1.5, toRect.width / fromRect.width));
+          const sy = Math.max(0.4, Math.min(2.2, toRect.height / Math.max(44, startH)));
+          ghost.style.transform = `translate3d(${Math.round(toRect.left)}px, ${Math.round(toRect.top)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+          ghost.style.opacity = "0";
+        });
+      });
+      const cleanup = () => {
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      };
+      ghost.addEventListener("transitionend", cleanup, { once: true });
+      setTimeout(cleanup, 380);
+    } catch (e) {}
+    lastToolOrigin = null;
   }
   function syncCatFilterChipsUi(activeFilter = activeCatFilter) {
     const wrap = document.getElementById("pastelCatFilterChips");
@@ -903,63 +998,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
       return;
     }
-    const badgeOfflineTxt = tr("badgeOffline", "Offline");
-    const badgeOnlineTxt = tr("badgeOnline", "Needs internet");
-    const isOddGrid = mode === "grid" && filtered.length % 2 === 1;
-    listEl.innerHTML = filtered.map((tool, idx) => {
-      const key = tool.sub ? `${tool.id}:${tool.sub}` : tool.id;
-      const isFav = favs.includes(key);
-      const vis = getToolVisual(tool);
-      const isOnline = Boolean(tool.needsInternet);
-      const badgeHtml = isOnline
-        ? `<span class="oneora-net-badge is-online"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOnlineTxt)}</span>`
-        : `<span class="oneora-net-badge is-offline"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOfflineTxt)}</span>`;
-      const staggerStyle = `--stagger-i:${Math.min(idx, 10)}`;
-      if (mode === "list") {
-        return `
-          <div class="pastel-tool-row pastel-stagger" style="${staggerStyle}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${cfg.key}" data-longpress-fav="${key}">
-            <button type="button" class="pastel-row-open text-left flex items-center gap-3.5 flex-1 min-w-0 focus:outline-none min-h-[44px]">
-              <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
-              </span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 min-w-0">
-                  <h3 class="text-sm sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(tool.name)}</h3>
-                  ${badgeHtml}
-                </div>
-                <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-2">${escHtml(tool.desc)}</p>
-              </div>
-            </button>
-            <button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-white/85 dark:bg-[#17131F]/60 shadow-xs" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/50 hover:text-[#5B3FD0]"}">
-              <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            </button>
-          </div>`;
-      }
-      const spanClass = isOddGrid && idx === filtered.length - 1 ? " is-span-full" : "";
-      return `
-        <div class="pastel-tool-card pastel-stagger${spanClass}" style="${staggerStyle}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${cfg.key}" data-longpress-fav="${key}">
-          <button type="button" class="pastel-row-open pastel-card-open focus:outline-none">
-            <div class="pastel-card-top w-full flex items-start justify-between mb-3 pr-9">
-              <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
-              </span>
-            </div>
-            <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-between gap-2">
-              <div class="min-w-0">
-                <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug truncate">${escHtml(tool.name)}</h3>
-                <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-relaxed line-clamp-2">${escHtml(tool.desc)}</p>
-              </div>
-              <div class="pt-1 flex items-center gap-1.5">
-                ${badgeHtml}
-              </div>
-            </div>
-          </button>
-          <button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn pastel-card-pin ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-[#EFEAFF]/80 dark:bg-[#17131F]/65" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/55 hover:text-[#5B3FD0]"}">
-            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          </button>
-        </div>`;
-    }).join("");
-    bindPastelSheetRows(listEl);
+    listEl.innerHTML = renderToolGrid(filtered, {
+      catKey: cfg.key,
+      mode,
+      originSection: "pastelCategoryScreen",
+      innerOnly: true
+    });
+    bindToolCards(listEl);
   }
   function openPastelToolSheet(tool, catKey) {
     const sheet = document.getElementById("pastelToolSheet");
@@ -1035,10 +1080,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (activePastelCat) renderPastelCategoryList(activePastelCat, catSearch.value);
       });
     }
-    const viewSeg = document.getElementById("pastelCatViewSegment");
-    if (viewSeg) {
+    const wireSegmentedViewControl = (segId) => {
+      const segEl = document.getElementById(segId);
+      if (!segEl) return;
       syncCatViewToggleUi();
-      viewSeg.addEventListener("click", (e) => {
+      segEl.addEventListener("click", (e) => {
         const opt = e.target && e.target.closest ? e.target.closest("[data-cat-view]") : null;
         if (!opt) return;
         const nextMode = opt.getAttribute("data-cat-view") === "list" ? "list" : "grid";
@@ -1049,8 +1095,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           const q = catSearch ? catSearch.value : "";
           renderPastelCategoryList(activePastelCat, q);
         }
+        renderAllToolsGrid(currentAllToolsCat);
+        renderHomeDynamicWidgets();
+        renderRecentActivityTab();
       });
-    }
+    };
+    wireSegmentedViewControl("pastelCatViewSegment");
+    wireSegmentedViewControl("allToolsViewSegment");
     const viewToggleBtn = document.getElementById("pastelCatViewToggleBtn");
     if (viewToggleBtn) {
       syncCatViewToggleUi();
@@ -1062,6 +1113,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           const q = catSearch ? catSearch.value : "";
           renderPastelCategoryList(activePastelCat, q);
         }
+        renderAllToolsGrid(currentAllToolsCat);
+        renderHomeDynamicWidgets();
+        renderRecentActivityTab();
       });
     }
     const filterWrap = document.getElementById("pastelCatFilterChips");
@@ -1127,15 +1181,25 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         openSection(btn.getAttribute("data-nav-target"));
       });
     });
-    const backBtn = document.getElementById("toolContextBackBtn");
-    if (backBtn) {
-      backBtn.addEventListener("click", () => {
-        if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
+    const navigateBackFromTool = () => {
+      oneoraHaptic("light");
+      playSharedElementReverseTransition(() => {
+        if (toolOriginSection === "allToolsHub") {
+          openSection("allToolsHub", { transition: "back" });
+        } else if (toolOriginSection === "homeDashboard") {
+          openSection("homeDashboard", { transition: "back" });
+        } else if (toolOriginSection === "recentActivityTab") {
+          openSection("recentActivityTab", { transition: "back" });
+        } else if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
           openPastelCategory(toolOriginCat, { transition: "back", instant: true });
         } else {
           openSection("homeDashboard", { transition: "back" });
         }
       });
+    };
+    const backBtn = document.getElementById("toolContextBackBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", navigateBackFromTool);
     }
     const backPinBtn = document.getElementById("toolContextPinBtn");
     if (backPinBtn) {
@@ -1190,8 +1254,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         closePastelCategoryToHome();
         return true;
       }
-      if (activeToolId !== "homeDashboard" && activeToolId !== "pastelCategoryScreen" && toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
-        openPastelCategory(toolOriginCat, { transition: "back", instant: true });
+      if (activeToolId !== "homeDashboard" && activeToolId !== "pastelCategoryScreen" && activeToolId !== "allToolsHub" && (toolOriginSection || (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]))) {
+        navigateBackFromTool();
         return true;
       }
       if (activeToolId !== "homeDashboard") {
@@ -1417,34 +1481,115 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const grad = vis.grad || (vis.bg && TOOL_GRAD_MAP[vis.bg]) || TONE_GRAD_MAP[tone] || TONE_GRAD_MAP["tone-violet"];
     return { svg: vis.svg, tone, grad };
   }
-  function renderToolMiniCard(tool, showStar = true, explicitCat = "") {
+  /* ==========================================================================
+     SHARED ToolCard & ToolGrid COMPONENT
+     Used identically everywhere: Category screens, All Tools, Search,
+     Pinned Favourites, Popular Tools, and Recent Activity.
+     ========================================================================== */
+  function renderToolCard(tool, options) {
+    const opts = options || {};
+    const mode = opts.mode || getCatViewMode();
+    const variant = opts.variant || "default";
+    const resolvedCat = opts.catKey && PASTEL_CATEGORIES[opts.catKey] ? opts.catKey : getPastelCatForTool(tool);
     const key = tool.sub ? `${tool.id}:${tool.sub}` : tool.id;
-    const isFav = getFavourites().includes(key);
+    const favs = Array.isArray(opts.favs) ? opts.favs : getFavourites();
+    const isFav = favs.includes(key);
+    const showStar = opts.showStar !== false;
     const vis = getToolVisual(tool);
-    const catKey = explicitCat || getPastelCatForTool(tool);
+    const isOnline = Boolean(tool.needsInternet);
+    const badgeOfflineTxt = tr("badgeOffline", "Offline");
+    const badgeOnlineTxt = tr("badgeOnline", "Needs internet");
+    const badgeHtml = isOnline
+      ? `<span class="oneora-net-badge is-online"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOnlineTxt)}</span>`
+      : `<span class="oneora-net-badge is-offline"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOfflineTxt)}</span>`;
+    const idx = typeof opts.index === "number" ? opts.index : 0;
+    const staggerStyle = `--stagger-i:${Math.min(idx, 10)}`;
+    const originAttr = opts.originSection ? ` data-sheet-origin="${escHtml(opts.originSection)}"` : "";
+    const starBtnList = showStar
+      ? `<button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-white/85 dark:bg-[#17131F]/60 shadow-xs" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/50 hover:text-[#5B3FD0]"}">
+           <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+         </button>`
+      : "";
+    if (mode === "list" && variant !== "carousel") {
+      return `
+        <div class="pastel-tool-row pastel-stagger" style="${staggerStyle}" data-pastel-cat="${resolvedCat}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${resolvedCat}" data-longpress-fav="${key}"${originAttr}>
+          <button type="button" class="pastel-row-open text-left flex items-center gap-3.5 flex-1 min-w-0 focus:outline-none min-h-[44px]">
+            <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                <h3 class="text-sm sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2">${escHtml(tool.name)}</h3>
+                ${badgeHtml}
+              </div>
+              <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-2">${escHtml(tool.desc)}</p>
+            </div>
+          </button>
+          ${starBtnList}
+        </div>`;
+    }
+    const spanClass = opts.isSpanFull ? " is-span-full" : "";
+    const carouselClass = variant === "carousel" ? " is-fav-carousel-card" : "";
+    const starBtnCard = showStar
+      ? `<button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn pastel-card-pin ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-[#EFEAFF]/80 dark:bg-[#17131F]/65" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/55 hover:text-[#5B3FD0]"}">
+           <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+         </button>`
+      : "";
     return `
-      <div data-pastel-cat="${catKey}" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${catKey}" data-longpress-fav="${key}" class="pastel-tool-row group relative">
-        <button type="button" class="pastel-row-open text-left flex items-center gap-3 flex-1 min-w-0 focus:outline-none min-h-[44px]">
-          <span class="pastel-tool-row-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
-          </span>
-          <div class="min-w-0 flex-1">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] group-hover:text-[#5B3FD0] dark:group-hover:text-[#CBBBFF] transition-colors truncate">${escHtml(tool.name)}</h4>
-            <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-1">${escHtml(tool.desc)}</p>
+      <div class="pastel-tool-card pastel-stagger${spanClass}${carouselClass}" style="${staggerStyle}" data-pastel-cat="${resolvedCat}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${resolvedCat}" data-longpress-fav="${key}"${originAttr}>
+        <button type="button" class="pastel-row-open pastel-card-open focus:outline-none">
+          <div class="pastel-card-top w-full flex items-start justify-between mb-3 pr-9">
+            <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
+            </span>
+          </div>
+          <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2">${escHtml(tool.name)}</h3>
+              <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-relaxed line-clamp-2">${escHtml(tool.desc)}</p>
+            </div>
+            <div class="pt-1 flex items-center gap-1.5">
+              ${badgeHtml}
+            </div>
           </div>
         </button>
-        ${showStar ? `<button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF]" : "text-[#5C506B]/50 dark:text-[#C5B9DA]/45 hover:text-[#5B3FD0]"}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        </button>` : `<span class="text-[#5C506B] font-bold text-sm pr-1">›</span>`}
-      </div>
-    `;
+        ${starBtnCard}
+      </div>`;
   }
-  function bindPastelSheetRows(container) {
+  function renderToolGrid(tools, options) {
+    const opts = options || {};
+    const list = Array.isArray(tools) ? tools : [];
+    const variant = opts.variant || "default";
+    const mode = variant === "carousel" ? "grid" : (opts.mode || getCatViewMode());
+    const favs = getFavourites();
+    const isOddGrid = mode === "grid" && variant !== "carousel" && list.length % 2 === 1;
+    const staggerBase = typeof opts.staggerBase === "number" ? opts.staggerBase : 0;
+    const cardsHtml = list.map((tool, idx) => renderToolCard(tool, {
+      mode,
+      variant,
+      catKey: opts.catKey || "",
+      index: staggerBase + idx,
+      isSpanFull: isOddGrid && idx === list.length - 1,
+      showStar: opts.showStar !== false,
+      originSection: opts.originSection || "",
+      favs
+    })).join("");
+    if (opts.innerOnly) return cardsHtml;
+    const wrapperClass = variant === "carousel"
+      ? "oneora-fav-carousel hide-scrollbar pb-1.5"
+      : (mode === "list" ? "pastel-cat-list" : "pastel-cat-grid");
+    return `<div class="${wrapperClass}">${cardsHtml}</div>`;
+  }
+  function bindPastelSheetRows(container, bindOpts) {
     if (!container) return;
+    const opts = bindOpts || {};
     container.querySelectorAll("[data-sheet-tool]").forEach((row) => {
+      if (row.getAttribute("data-tool-bound") === "1") return;
+      row.setAttribute("data-tool-bound", "1");
       const toolId = row.getAttribute("data-sheet-tool");
       const sub = row.getAttribute("data-sheet-sub") || "";
       const catKey = row.getAttribute("data-sheet-cat") || "";
+      const originSec = row.getAttribute("data-sheet-origin") || "";
       const directOpen = row.getAttribute("data-cat-direct-open") === "1";
       const favKey = row.getAttribute("data-longpress-fav") || (sub ? `${toolId}:${sub}` : toolId);
       const openBtn = row.querySelector(".pastel-row-open");
@@ -1472,14 +1617,26 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           }
           const tool = TOOL_CATALOG.find((t) => t.id === toolId && (!sub || t.sub === sub)) || TOOL_CATALOG.find((t) => t.id === toolId);
           if (!tool) return;
+          if (typeof opts.onBeforeOpen === "function") opts.onBeforeOpen(tool, row);
           if (tool.id === "pdfScanner") {
-            openSection("pdfScanner", { fromCat: catKey || "pdf", instantCamera: true });
+            oneoraHaptic("medium");
+            openSection("pdfScanner", {
+              fromCat: catKey || "pdf",
+              originSection: originSec || activeToolId,
+              instantCamera: true
+            });
             return;
           }
           if (directOpen) {
+            oneoraHaptic("light");
             playSharedElementTransition(row, tool, catKey, () => {
-              openSection(tool.id, { sub: tool.sub || "", fromCat: catKey || "", transition: "forward" });
-            });
+              openSection(tool.id, {
+                sub: tool.sub || "",
+                fromCat: catKey || "",
+                originSection: originSec || activeToolId,
+                transition: "forward"
+              });
+            }, originSec || activeToolId);
             return;
           }
           openPastelToolSheet(tool, catKey);
@@ -1487,21 +1644,33 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
     });
     container.querySelectorAll(".pb-fav-btn").forEach((btn) => {
+      if (btn.getAttribute("data-fav-bound") === "1") return;
+      btn.setAttribute("data-fav-bound", "1");
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         toggleFavourite(btn.getAttribute("data-fav-key"), true);
       });
     });
   }
-  function bindToolCards(container) {
+  function bindToolCards(container, bindOpts) {
     if (!container) return;
-    bindPastelSheetRows(container);
+    bindPastelSheetRows(container, bindOpts);
     container.querySelectorAll("[data-open-tool]").forEach((btn) => {
+      if (btn.getAttribute("data-open-bound") === "1") return;
+      btn.setAttribute("data-open-bound", "1");
       btn.addEventListener("click", () => {
+        oneoraHaptic("light");
         openSection(btn.getAttribute("data-open-tool"), { sub: btn.getAttribute("data-open-sub") || "" });
       });
     });
   }
+  global.OneoraToolGrid = {
+    renderCard: renderToolCard,
+    renderGrid: renderToolGrid,
+    bind: bindToolCards,
+    getMode: getCatViewMode,
+    setMode: setCatViewMode
+  };
   function syncHomeCategoryCardCounts() {
     const hints = {
       pdf: "Reader & Studio",
@@ -1524,17 +1693,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     syncHomeCategoryCardCounts();
     const favWrap = document.getElementById("homeFavToolsRow");
     if (favWrap) {
-      const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 6);
-      favWrap.innerHTML = favTools.map((t) => {
-        const vis = getToolVisual(t);
-        return `
-          <button type="button" data-open-tool="${t.id}" data-open-sub="${t.sub || ""}" class="pl-2 pr-3.5 py-1.5 rounded-xl bg-white dark:bg-[#151B2F] border border-[#E8EAF2] dark:border-[#232C4A] hover:border-[#7457E8] text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC] whitespace-nowrap shrink-0 transition min-h-[42px] flex items-center gap-2">
-            <span class="oneora-icon-well ${vis.tone} !w-7 !h-7 !rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${vis.svg}</svg>
-            </span>
-            ${escHtml(t.name)}
-          </button>`;
-      }).join("");
+      const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 8);
+      favWrap.innerHTML = renderToolGrid(favTools, { variant: "carousel", originSection: "homeDashboard", innerOnly: true });
       bindToolCards(favWrap);
     }
     const recWrap = document.getElementById("homeRecentToolsRow");
@@ -1557,7 +1717,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const popGrid = document.getElementById("homePopularToolsGrid");
     if (popGrid) {
       const popular = TOOL_CATALOG.filter((t) => t.popular).slice(0, 6);
-      popGrid.innerHTML = popular.map((t) => renderToolMiniCard(t, true)).join("");
+      popGrid.innerHTML = renderToolGrid(popular, { originSection: "homeDashboard", innerOnly: true });
       bindToolCards(popGrid);
     }
     const docsList = document.getElementById("homeRecentDocsList");
@@ -1645,33 +1805,15 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         resultsEl.innerHTML = `<div class="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">${escHtml(emptyMsg)}</div>`;
         return;
       }
-      resultsEl.innerHTML = scored.map(
-        ({ tool }) => {
-          var _a;
-          const pCat = getPastelCatForTool(tool);
-          const vis = getToolVisual(tool);
-          const label = ((_a = PASTEL_CATEGORIES[pCat]) == null ? void 0 : _a.label) || tool.cat;
-          return `
-            <button type="button" data-open-tool="${tool.id}" data-open-sub="${tool.sub || ""}" data-pastel-cat="${pCat}" class="w-full text-left px-4 py-3 hover:bg-[#FFF7EE] dark:hover:bg-[#2B233B] flex items-center justify-between gap-3 border-b last:border-b-0 border-[var(--oneora-border)] min-h-[54px] transition">
-              <div class="flex items-center gap-3 min-w-0">
-                <span class="pastel-tool-row-icon !w-9 !h-9 !rounded-xl shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">${vis.svg}</svg>
-                </span>
-                <div class="min-w-0">
-                  <div class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(tool.name)}</div>
-                  <div class="text-xs text-[#5C506B] dark:text-[#C5B9DA] truncate">${escHtml(tool.desc)}</div>
-                </div>
-              </div>
-              <span class="text-[11px] font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] shrink-0">${escHtml(label)}</span>
-            </button>`;
-        }
-      ).join("");
-      resultsEl.querySelectorAll("[data-open-tool]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+      resultsEl.innerHTML = renderToolGrid(
+        scored.map((x) => x.tool),
+        { originSection: "homeDashboard" }
+      );
+      bindToolCards(resultsEl, {
+        onBeforeOpen: () => {
           saveSearchTerm(input.value);
           panel.classList.add("hidden");
-          openSection(btn.getAttribute("data-open-tool"), { sub: btn.getAttribute("data-open-sub") || "" });
-        });
+        }
       });
     }
     input.addEventListener("input", () => runSearch(input.value));
@@ -1692,42 +1834,42 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   let currentAllToolsCat = "all";
   const ALL_TOOLS_PASTEL_GROUPS = [
-    { key: "pdf", label: "PDF Studio" },
-    { key: "image", label: "Image & Photo Studio" },
-    { key: "office", label: "Office & Spreadsheets" },
+    { key: "pdf", label: "PDF" },
+    { key: "image", label: "Image" },
+    { key: "office", label: "Office" },
     { key: "lifemoney", label: "Life & Money" },
-    { key: "india", label: "India Essentials" },
-    { key: "vault", label: "Vault & Security" }
+    { key: "india", label: "India" },
+    { key: "vault", label: "Vault" },
+    { key: "smarttools", label: "Smart Tools" },
+    { key: "games", label: "Games & Fun" }
   ];
   function renderAllToolsFavourites() {
     const block = document.getElementById("allToolsFavBlock");
     const row = document.getElementById("allToolsFavRow");
     if (!block || !row) return;
-    const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 8);
+    const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 12);
     block.classList.toggle("hidden", favTools.length === 0);
-    row.innerHTML = favTools.map((t) => {
-      const pCat = getPastelCatForTool(t);
-      const vis = getToolVisual(t);
-      return `
-          <button type="button" data-open-tool="${t.id}" data-open-sub="${t.sub || ""}" data-pastel-cat="${pCat}" class="pl-2 pr-4 py-1.5 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] hover:border-[#5B3FD0] text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] whitespace-nowrap shrink-0 transition min-h-[44px] flex items-center gap-2 shadow-xs">
-            <span class="pastel-tool-row-icon !w-7 !h-7 !rounded-full">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">${vis.svg}</svg>
-            </span>
-            <span>${escHtml(t.name)}</span>
-          </button>`;
-    }).join("");
+    row.innerHTML = renderToolGrid(favTools, {
+      variant: "carousel",
+      originSection: "allToolsHub",
+      innerOnly: true
+    });
     bindToolCards(row);
   }
   function renderAllToolsGrid(filterCat = currentAllToolsCat) {
     var _a;
     currentAllToolsCat = normalizePastelCat(filterCat);
+    syncCatViewToggleUi();
     const grid = document.getElementById("allToolsHubGrid");
     const searchVal = (((_a = document.getElementById("allToolsSearchInput")) == null ? void 0 : _a.value) || "").trim().toLowerCase();
     renderAllToolsFavourites();
     if (!grid) return;
     document.querySelectorAll(".alltools-cat-btn").forEach((btn) => {
       const act = btn.getAttribute("data-cat") === currentAllToolsCat;
-      btn.className = act ? "alltools-cat-btn px-4 py-2 rounded-full text-xs font-extrabold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px] shadow-sm transition" : "alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA] bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] hover:border-[#5B3FD0] whitespace-nowrap min-h-[44px] transition";
+      btn.setAttribute("aria-pressed", act ? "true" : "false");
+      btn.className = act
+        ? "alltools-cat-btn px-4 py-2 rounded-full text-xs font-extrabold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px] shadow-sm transition"
+        : "alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA] bg-white/90 dark:bg-[#221C2E]/90 border border-[var(--oneora-border)] hover:border-[#5B3FD0] whitespace-nowrap min-h-[44px] transition";
     });
     const catCfg = PASTEL_CATEGORIES[currentAllToolsCat];
     const filtered = TOOL_CATALOG.filter((t) => {
@@ -1743,6 +1885,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         </div>`;
       return;
     }
+    const viewMode = getCatViewMode();
     if (currentAllToolsCat === "all" && !searchVal) {
       grid.innerHTML = ALL_TOOLS_PASTEL_GROUPS.map((grp) => {
         const cfg = PASTEL_CATEGORIES[grp.key];
@@ -1750,30 +1893,32 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (!items.length) return "";
         return `
           <div class="space-y-3" data-pastel-cat="${grp.key}">
-            <div class="flex items-center justify-between px-1">
-              <div class="flex items-center gap-2.5">
+            <div class="flex items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-2.5 min-w-0">
                 <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:var(--cat-bg);border:1.5px solid var(--cat-accent);"></span>
-                <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${grp.label}</h3>
+                <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(grp.label)}</h3>
+                <span class="text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-lg bg-white/80 dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA] border border-[var(--oneora-border)]">${items.length}</span>
               </div>
-              <button type="button" data-open-pastel-cat-inline="${grp.key}" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[36px] px-2 flex items-center">${items.length} tools →</button>
+              <button type="button" data-open-pastel-cat-inline="${grp.key}" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[44px] px-2 flex items-center whitespace-nowrap hover:underline">See all →</button>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              ${items.map((t) => renderToolMiniCard(t, true, grp.key)).join("")}
-            </div>
+            ${renderToolGrid(items, { catKey: grp.key, mode: viewMode, originSection: "allToolsHub" })}
           </div>
         `;
       }).join("");
     } else {
       const explicitCat = currentAllToolsCat === "all" ? "" : currentAllToolsCat;
-      grid.innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${filtered.map((t) => renderToolMiniCard(t, true, explicitCat)).join("")}
-        </div>
-      `;
+      grid.innerHTML = renderToolGrid(filtered, {
+        catKey: explicitCat,
+        mode: viewMode,
+        originSection: "allToolsHub"
+      });
     }
     bindToolCards(grid);
     grid.querySelectorAll("[data-open-pastel-cat-inline]").forEach((b) => {
-      b.addEventListener("click", () => openPastelCategory(b.getAttribute("data-open-pastel-cat-inline")));
+      b.addEventListener("click", () => {
+        oneoraHaptic("medium");
+        openPastelCategory(b.getAttribute("data-open-pastel-cat-inline"), { sourceEl: b.closest("[data-pastel-cat]") || b });
+      });
     });
   }
   global.openAllToolsCategory = (cat) => {
@@ -1903,7 +2048,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const docsWrap = document.getElementById("recentTabDocsList");
     if (toolsWrap) {
       const rec = loadJson(RECENT_TOOLS_KEY, []).map(findToolByKey).filter(Boolean);
-      toolsWrap.innerHTML = rec.length ? rec.map((t) => renderToolMiniCard(t, true)).join("") : `<div class="col-span-full pastel-empty-state">
+      const mode = getCatViewMode();
+      toolsWrap.className = rec.length ? (mode === "list" ? "pastel-cat-list" : "pastel-cat-grid") : "";
+      toolsWrap.innerHTML = rec.length
+        ? renderToolGrid(rec, { mode, originSection: "recentActivityTab", innerOnly: true })
+        : `<div class="col-span-full pastel-empty-state">
             <span class="pastel-white-tile !w-12 !h-12 !rounded-[18px] !text-[#5B3FD0] dark:!text-[#CBBBFF]">
               <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </span>
@@ -3375,7 +3524,7 @@ ${msg}`;
     initFeedbackComposer();
     document.querySelectorAll(".alltools-cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        oneoraHaptic(8);
+        oneoraHaptic("select");
         renderAllToolsGrid(btn.getAttribute("data-cat"));
       });
     });

@@ -4122,6 +4122,46 @@ html.dark .pastel-tool-row {
     0 12px 24px -16px rgba(0, 0, 0, 0.58);
 }
 
+/* Unified All Tools: Sticky Frosted Category Chips & Glossy Favourites Horizontal Row */
+.oneora-alltools-sticky-chips {
+  position: sticky;
+  top: 56px;
+  z-index: 25;
+  margin-left: -4px;
+  margin-right: -4px;
+  padding: 6px 4px;
+  border-radius: 20px;
+  background: rgba(255, 247, 238, 0.78);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+}
+
+html.dark .oneora-alltools-sticky-chips {
+  background: rgba(17, 13, 27, 0.80);
+}
+
+html.oneora-reduce-effects .oneora-alltools-sticky-chips {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--oneora-bg) !important;
+}
+
+.oneora-fav-carousel {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 2px 2px 6px;
+}
+
+.pastel-tool-card.is-fav-carousel-card {
+  flex: 0 0 176px;
+  width: 176px;
+  min-height: 152px;
+  scroll-snap-align: start;
+}
+
 /* 4. Spring Bottom Sheets (Managed by oneora-sheets.js) */
 .oneora-sheet-managed .pastel-sheet-panel,
 .oneora-sheet-managed .oneora-scan-sheet {

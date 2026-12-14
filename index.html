@@ -487,7 +487,7 @@
 
             <!-- Instant Search Results Dropdown -->
             <div id="smartSearchDropdown" class="hidden absolute left-0 right-0 top-[62px] z-30 bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] rounded-[28px] shadow-2xl overflow-hidden">
-              <div id="smartSearchResults" class="max-h-80 overflow-y-auto"></div>
+              <div id="smartSearchResults" class="max-h-[60vh] overflow-y-auto p-2.5"></div>
             </div>
           </div>
 
@@ -2413,15 +2413,29 @@
         <!-- PDF BONDHU 2.0 — ALL TOOLS, VAULT, RECENT, PROFILE & PRO TOOLS -->
         <!-- =============================================================== -->
 
-        <!-- TAB: All Tools Directory Hub (Pastel Style) -->
+        <!-- TAB: All Tools Directory Hub (Unified Pastel Glossy Card Grid) -->
         <section id="allToolsHub" class="tab-content hidden animate-fade-in flex-col w-full max-w-4xl mx-auto space-y-5">
           <div class="space-y-4">
             <div class="flex items-end justify-between gap-3">
-              <div>
+              <div class="min-w-0">
                 <p class="text-xs font-bold text-[#5B3FD0] dark:text-[#CBBBFF]">Offline-First Library</p>
                 <h2 class="oneora-pastel-heading mt-0.5" data-i18n="nav_tools">All Tools</h2>
               </div>
-              <button type="button" onclick="(window.openOneoraTool || window.openPdfBondhuTool) && (window.openOneoraTool || window.openPdfBondhuTool)('recentActivityTab')" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:underline min-h-[44px] flex items-center">Recent Files →</button>
+              <div class="flex items-center gap-2 shrink-0">
+                <!-- Unified Global Grid / List Segmented Control (Sliding Glossy Thumb) -->
+                <div id="allToolsViewSegment" data-active-view="grid" role="group" aria-label="All Tools layout view" class="oneora-seg-control">
+                  <span id="allToolsSegmentThumb" class="oneora-seg-thumb" aria-hidden="true"></span>
+                  <button type="button" data-cat-view="grid" aria-label="Grid view" aria-pressed="true" title="Grid view" class="oneora-seg-btn is-active">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                    <span class="hidden sm:inline">Grid</span>
+                  </button>
+                  <button type="button" data-cat-view="list" aria-label="List view" aria-pressed="false" title="List view" class="oneora-seg-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+                    <span class="hidden sm:inline">List</span>
+                  </button>
+                </div>
+                <button type="button" onclick="(window.openOneoraTool || window.openPdfBondhuTool) && (window.openOneoraTool || window.openPdfBondhuTool)('recentActivityTab')" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:underline min-h-[44px] px-1 flex items-center whitespace-nowrap">Recent →</button>
+              </div>
             </div>
 
             <!-- Pill Search -->
@@ -2430,17 +2444,19 @@
               <input type="search" id="allToolsSearchInput" placeholder="Search any tool (Resume, Compress, EMI, Vault...)" class="pastel-search-pill w-full pr-5 py-3.5 text-sm font-semibold outline-none" style="padding-left: 3.1rem;" />
             </div>
 
-            <!-- Pinned Favourites Row (Accessible without cluttering Home) -->
-            <div id="allToolsFavBlock" class="space-y-2">
+            <!-- Pinned Favourites Horizontal Glossy Card Row -->
+            <div id="allToolsFavBlock" class="space-y-2.5">
               <div class="flex items-center justify-between px-1">
-                <h3 class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Pinned Favourites</h3>
-                <span class="text-[11px] font-medium text-[#5C506B] dark:text-[#C5B9DA]">Long-press any tool to pin</span>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#5C506B] dark:text-[#C5B9DA]">Pinned Favourites</h3>
+                <span class="text-[11px] font-medium text-[#5C506B] dark:text-[#C5B9DA]">Tap ★ or long-press to pin</span>
               </div>
-              <div id="allToolsFavRow" class="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1"></div>
+              <div id="allToolsFavRow" class="oneora-fav-carousel hide-scrollbar pb-1.5"></div>
             </div>
+          </div>
 
-            <!-- Category Filter Buttons -->
-            <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+          <!-- Sticky Category Filter Chips (All 9 Categories) -->
+          <div id="allToolsStickyChips" class="oneora-alltools-sticky-chips">
+            <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar py-1">
               <button type="button" data-cat="all" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-extrabold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px] transition">All</button>
               <button type="button" data-cat="pdf" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition" data-i18n="cat_pdf">PDF</button>
               <button type="button" data-cat="image" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition" data-i18n="cat_image">Image</button>
@@ -2448,6 +2464,8 @@
               <button type="button" data-cat="lifemoney" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition">Life &amp; Money</button>
               <button type="button" data-cat="india" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition" data-i18n="cat_india">India</button>
               <button type="button" data-cat="vault" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition">Vault</button>
+              <button type="button" data-cat="smarttools" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition">Smart Tools</button>
+              <button type="button" data-cat="games" class="alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap min-h-[44px] transition">Games &amp; Fun</button>
             </div>
           </div>
 
