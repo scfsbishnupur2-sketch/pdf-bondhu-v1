@@ -98,6 +98,9 @@
     var reducedMotion = detectReducedMotion();
     root.classList.toggle("oneora-reduce-effects", reducedEffects);
     root.classList.toggle("oneora-reduced-motion", reducedMotion);
+    var isNativeAndroid = Boolean(global.AndroidBridge) ||
+      (global.location && global.location.hostname === "appassets.androidplatform.net");
+    root.classList.toggle("oneora-native-android", isNativeAndroid);
 
     var toggle = document.getElementById("oneoraSettingReduceEffectsToggle");
     if (toggle && toggle.checked !== reducedEffects) {

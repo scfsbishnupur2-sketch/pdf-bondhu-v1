@@ -3357,18 +3357,25 @@ html.dark .oneora-orb-3 {
   100% { transform: translate3d(-28px, -34px, 0) scale(1.09); }
 }
 
-/* Keep main workspace above ambient orbs */
-.oneora-header,
-body.oneora-app-body > div {
+/* Keep main workspace above ambient orbs without overriding fixed overlays, pull-pill, or sticky header */
+body.oneora-app-body > div:not(.fixed):not(.oneora-ambient-orbs):not(.oneora-pull-pill):not(#pastelStickyActionBar):not([role="dialog"]) {
   position: relative;
   z-index: 1;
 }
 
 /* 2. Collapsing Centred Frosted Header on Scroll (blur 26px, saturate 1.8) */
 .oneora-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   background: rgba(255, 247, 238, 0.52);
   border-bottom-color: transparent;
   transition: background-color var(--dur-fade) var(--ease-spring), border-color var(--dur-fade) var(--ease-spring), box-shadow var(--dur-fade) var(--ease-spring);
+}
+
+/* Android WebView already applies native WindowInsets top padding on the container — avoid double gap */
+html.oneora-native-android .oneora-header {
+  padding-top: 0;
 }
 
 .oneora-header.is-scrolled {
