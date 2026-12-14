@@ -54,8 +54,24 @@
     const pad = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
-  function haptic(ms = 10) {
-    if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(ms);
+  function haptic(kindOrMs = 10) {
+    try {
+      let kind = "light";
+      if (typeof kindOrMs === "string" && kindOrMs) {
+        kind = kindOrMs;
+      } else if (typeof kindOrMs === "number") {
+        kind = kindOrMs >= 14 ? "success" : kindOrMs <= 8 ? "select" : "light";
+      }
+      if (typeof global.haptic === "function") {
+        global.haptic(kind);
+        return;
+      }
+      if (global.OneoraHaptics && typeof global.OneoraHaptics.trigger === "function") {
+        global.OneoraHaptics.trigger(kind);
+        return;
+      }
+      if (typeof global.oneoraHaptic === "function") global.oneoraHaptic(kindOrMs);
+    } catch (e) {}
   }
   function toast(title, msg, type = "success") {
     if (global.utils && typeof global.utils.showToast === "function") {
@@ -517,11 +533,12 @@
   function openChangelogSheet() {
     var _a;
     (_a = document.getElementById("oneoraChangelogSheet")) == null ? void 0 : _a.classList.remove("hidden");
-    haptic(8);
+    haptic("medium");
   }
   function closeChangelogSheet() {
     var _a;
     (_a = document.getElementById("oneoraChangelogSheet")) == null ? void 0 : _a.classList.add("hidden");
+    haptic("light");
   }
   function initProfileController() {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
@@ -548,6 +565,7 @@
     if (saveBtn) {
       saveBtn.addEventListener("click", () => {
         saveLocalContact();
+        haptic("success");
       });
     }
     if (contactInput) {

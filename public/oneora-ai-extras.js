@@ -11,6 +11,15 @@
       global.utils.showToast(title, msg, type);
     }
   }
+  function fireHaptic(kind) {
+    try {
+      if (typeof global.haptic === "function") {
+        global.haptic(kind || "light");
+      } else if (global.OneoraHaptics && typeof global.OneoraHaptics.trigger === "function") {
+        global.OneoraHaptics.trigger(kind || "light");
+      }
+    } catch (e) {}
+  }
   let aiLang = localStorage.getItem("oneora_lang_v2") || localStorage.getItem("pdfBondhuLang_v2") || "en";
   function getAiEndpoint() {
     if (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function") {
@@ -145,9 +154,10 @@
     toast("File Attached", `${name} attached for AI Q&A.`, "success");
   }
   function pushOfflineTemplateToChat(label, kind) {
+    fireHaptic("select");
     const t = nowTimeLabel();
     memHistory.push({ role: "user", text: "Offline Template: " + label, at: t });
-    memHistory.push({ role: "assistant", text: buildOfflineTemplateReply(kind), at: t });
+    memHistory.push({ role: "assistant", text: buildOfflineTemplateReply(kind), at: t, isNew: true });
     saveAiHistory(memHistory);
     renderAi();
     const box = document.getElementById("oneoraAiMessages");
@@ -158,33 +168,37 @@
     if (!clean || aiSending) return;
     const configured = isAiConfigured();
     if (!configured) {
+      fireHaptic("error");
       const notCfgMsg = aiLang === "bn"
         ? "AI এখনো সেট আপ করা হয়নি (AI is not set up yet)। ইনস্টল করা অ্যাপে AI চালু করতে oneora-config.js ফাইলে ONEORA_API_BASE সেট করুন। নিচের অফলাইন টেমপ্লেটগুলো এখনই ব্যবহার করতে পারেন।"
         : "AI is not set up yet. Set ONEORA_API_BASE in oneora-config.js to connect your backend server. You can use the Offline Templates above right away!";
       memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
-      memHistory.push({ role: "error", text: notCfgMsg, at: nowTimeLabel() });
+      memHistory.push({ role: "error", text: notCfgMsg, at: nowTimeLabel(), isNew: true });
       saveAiHistory(memHistory);
       toast("AI is not set up yet", "Set ONEORA_API_BASE in oneora-config.js, or use offline templates.", "info");
       renderAi();
       return;
     }
     if (!navigator.onLine) {
+      fireHaptic("error");
       const offlineMsg = aiLang === "bn"
         ? "ইন্টারনেট প্রয়োজন (Needs internet)। আপনি এখন অফলাইনে আছেন — অনলাইন AI-এর জন্য ইন্টারনেট দরকার, তবে অফলাইন টেমপ্লেট ও বাকি সব টুলস কাজ করছে।"
         : "Needs internet. You are currently offline — connect to Wi-Fi or mobile data to chat with ONEORA AI, or use the Offline Templates above.";
       memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
-      memHistory.push({ role: "error", text: offlineMsg, at: nowTimeLabel() });
+      memHistory.push({ role: "error", text: offlineMsg, at: nowTimeLabel(), isNew: true });
       saveAiHistory(memHistory);
       toast("Needs internet", "Connect to the internet to reach ONEORA AI.", "info");
       renderAi();
       return;
     }
+    fireHaptic("medium");
     const priorHistory = memHistory
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && m.text)
       .slice(-8)
       .map((m) => ({ role: m.role, text: m.text }));
     aiSending = true;
-    memHistory.push({ role: "user", text: clean, at: nowTimeLabel() });
+    memHistory.forEach((m) => { if (m && m.isNew) m.isNew = false; });
+    memHistory.push({ role: "user", text: clean, at: nowTimeLabel(), isNew: true });
     saveAiHistory(memHistory);
     renderAi();
     const msgBox = document.getElementById("oneoraAiMessages");
@@ -210,25 +224,29 @@
         body: JSON.stringify(payload)
       });
       if (!res || !res.ok) {
+        fireHaptic("error");
         const errText = (res && res.error) ? res.error : "Could not reach ONEORA AI right now.";
-        memHistory.push({ role: "error", text: errText, at: nowTimeLabel() });
+        memHistory.push({ role: "error", text: errText, at: nowTimeLabel(), isNew: true });
         saveAiHistory(memHistory);
       } else {
+        fireHaptic("success");
         const replyText = res.data && typeof res.data.reply === "string" && res.data.reply.trim()
           ? res.data.reply
           : "No response generated.";
         memHistory.push({
           role: "assistant",
           text: replyText,
-          at: nowTimeLabel()
+          at: nowTimeLabel(),
+          isNew: true
         });
         saveAiHistory(memHistory);
       }
     } catch (err) {
+      fireHaptic("error");
       const errMsg = !navigator.onLine
         ? "Needs internet. You are currently offline — all offline PDF, Planner, Finance, and Utility tools still work."
         : (err instanceof Error ? err.message : "Could not reach ONEORA AI right now.");
-      memHistory.push({ role: "error", text: errMsg, at: nowTimeLabel() });
+      memHistory.push({ role: "error", text: errMsg, at: nowTimeLabel(), isNew: true });
       saveAiHistory(memHistory);
     } finally {
       aiSending = false;
@@ -265,12 +283,21 @@
       { label: "Expense Snapshot", kind: "expenses" },
       { label: "Daily Plan", kind: "planner" }
     ];
+    const followUpChips = [
+      { label: "Make it shorter", prompt: "Please make your previous reply shorter and crisper." },
+      { label: "Translate to বাংলা", prompt: "Translate your previous reply into clear, natural Bengali." },
+      { label: "Bullet points", prompt: "Rewrite your previous reply as clean bullet points." },
+      { label: "More formal tone", prompt: "Rewrite your previous reply in a polite, formal tone." }
+    ];
+    const lastMsg = memHistory.length ? memHistory[memHistory.length - 1] : null;
+    const showFollowUps = Boolean(lastMsg && lastMsg.role === "assistant" && !aiSending);
+
     root.innerHTML = `
-      <div class="pastel-stage3-card !rounded-[30px] overflow-hidden flex flex-col">
+      <div class="oneora-ai-shell pastel-stage3-card !rounded-[30px] overflow-hidden flex flex-col">
         <!-- Lavender Pastel Header (#CBBBFF / #2F244D) -->
-        <div class="pastel-hero-card !rounded-none !shadow-none p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3">
+        <div class="oneora-ai-header pastel-hero-card !rounded-none !shadow-none p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3.5 relative z-10">
-            <div class="w-12 h-12 rounded-2xl bg-white dark:bg-[#221C2E] p-1.5 shadow-sm flex items-center justify-center shrink-0">
+            <div class="oneora-icon-tile w-12 h-12 rounded-[18px] p-1.5 flex items-center justify-center shrink-0">
               <img src="./icon.svg" alt="ONEORA" class="w-full h-full rounded-xl object-contain" />
             </div>
             <div>
@@ -282,20 +309,20 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2 relative z-10">
-            <select id="aiLangSelect" aria-label="AI language" class="px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-[#2B2236] dark:text-[#F5EEFF] text-xs font-extrabold min-h-[44px]">
+            <select id="aiLangSelect" aria-label="AI language" class="oneora-ai-control-pill px-3.5 py-2 rounded-full text-xs font-extrabold min-h-[44px]">
               <option value="en" ${aiLang === "en" ? "selected" : ""}>English</option>
               <option value="bn" ${aiLang === "bn" ? "selected" : ""}>বাংলা (Bengali)</option>
               <option value="hi" ${aiLang === "hi" ? "selected" : ""}>हिन्दी (Hindi)</option>
             </select>
-            <button type="button" id="aiPrivacyToggleBtn" class="px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 hover:bg-white border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-[#2B2236] dark:text-[#F5EEFF] text-xs font-extrabold min-h-[44px] transition">${saveOn ? "History: On" : "Private Mode"}</button>
+            <button type="button" id="aiPrivacyToggleBtn" class="oneora-ai-control-pill px-3.5 py-2 rounded-full text-xs font-extrabold min-h-[44px] transition">${saveOn ? "History: On" : "Private Mode"}</button>
             <button type="button" id="aiClearChatBtn" class="px-3.5 py-2 rounded-full bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold min-h-[44px] transition">Clear</button>
           </div>
         </div>
 
-        <!-- 1-Tap Template Pills -->
-        <div class="px-4 py-3 border-b border-[#2B2236]/8 dark:border-[#F5EEFF]/10 bg-[#FFF7EE] dark:bg-[#17131F] flex items-center gap-2 overflow-x-auto hide-scrollbar">
+        <!-- 1-Tap Glossy Suggestion Chips -->
+        <div class="oneora-ai-chips-bar px-4 py-3 border-b border-[var(--oneora-border)] flex items-center gap-2 overflow-x-auto hide-scrollbar" role="list" aria-label="Quick AI suggestions">
           ${templates.map((t, i) => `
-            <button type="button" data-ai-tpl="${i}" class="px-4 py-2 rounded-full bg-white dark:bg-[#221C2E] border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold whitespace-nowrap hover:border-[#5B3FD0] hover:text-[#5B3FD0] dark:hover:text-[#CBBBFF] min-h-[44px] shadow-xs transition">${esc(t.label)}</button>
+            <button type="button" data-ai-tpl="${i}" class="oneora-ai-chip" role="listitem">${esc(t.label)}</button>
           `).join("")}
         </div>
 
@@ -308,7 +335,7 @@
             </div>
             <div class="flex flex-wrap gap-1.5">
               ${offlineQuickTemplates.map((ot) => `
-                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-[11px] font-extrabold min-h-[36px] shadow-xs">${esc(ot.label)}</button>
+                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="oneora-ai-chip !min-h-[38px] !py-1.5 !text-[11px]">${esc(ot.label)}</button>
               `).join("")}
             </div>
           </div>
@@ -320,7 +347,7 @@
             </div>
             <div class="flex flex-wrap gap-1.5">
               ${offlineQuickTemplates.map((ot) => `
-                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="px-3 py-1.5 rounded-full bg-white/90 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-[11px] font-extrabold min-h-[36px] shadow-xs">${esc(ot.label)}</button>
+                <button type="button" data-ai-offline-tpl="${esc(ot.kind)}" data-ai-offline-label="${esc(ot.label)}" class="oneora-ai-chip !min-h-[38px] !py-1.5 !text-[11px]">${esc(ot.label)}</button>
               `).join("")}
             </div>
           </div>
@@ -330,38 +357,59 @@
         ${aiDocName || aiImageName ? `
           <div class="px-4 py-2.5 bg-[#CFF3E2] dark:bg-[#1B362E] border-b border-[#115E42]/15 flex items-center justify-between gap-2 text-xs">
             <span class="font-extrabold text-[#115E42] dark:text-[#A7F3D0] truncate">Attached: ${esc(aiDocName || aiImageName)}</span>
-            <button type="button" id="aiClearContextBtn" class="px-3 py-1 rounded-full bg-white/80 dark:bg-[#17131F]/70 text-[#8E1B3B] dark:text-[#FDA4AF] font-extrabold shrink-0 min-h-[36px]">Remove ✕</button>
+            <button type="button" id="aiClearContextBtn" class="px-3 py-1 rounded-full bg-white/85 dark:bg-[#17131F]/80 text-[#8E1B3B] dark:text-[#FDA4AF] font-extrabold shrink-0 min-h-[36px]">Remove ✕</button>
           </div>
         ` : ""}
 
-        <!-- Chat Messages -->
-        <div id="oneoraAiMessages" class="p-4 sm:p-5 space-y-3 min-h-[320px] max-h-[52vh] overflow-y-auto bg-[#FFF7EE] dark:bg-[#17131F]">
-          ${memHistory.length ? memHistory.map((m, idx) => `
-            <div class="flex ${m.role === "user" ? "justify-end" : "justify-start"}">
-              <div class="max-w-[88%] px-4 py-3.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${m.role === "user" ? "rounded-[24px] rounded-br-md bg-[#5B3FD0] text-white shadow-sm" : m.role === "error" ? "rounded-[24px] rounded-bl-md bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] font-semibold" : "rounded-[24px] rounded-bl-md bg-white dark:bg-[#221C2E] border border-[#2B2236]/8 dark:border-[#F5EEFF]/10 text-[#2B2236] dark:text-[#F5EEFF] shadow-xs"}">
-                <div>${esc(m.text)}</div>
-                <div class="flex items-center justify-between gap-3 mt-2 text-[11px] opacity-80">
-                  <span class="tabular-nums">${esc(m.at || "")}</span>
-                  ${m.role === "assistant" ? `<div class="flex items-center gap-2"><button type="button" data-ai-copy="${idx}" class="px-2.5 py-1 rounded-full bg-[#E4D9FF]/60 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] font-extrabold">Copy</button><button type="button" data-ai-speak="${idx}" class="px-2.5 py-1 rounded-full bg-[#CFF3E2]/70 dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] font-extrabold">Speak</button></div>` : ""}
+        <!-- Chat Messages (Rounded Glossy Bubbles + Animated Typing Indicator) -->
+        <div id="oneoraAiMessages" class="oneora-ai-messages p-4 sm:p-5 space-y-3.5 min-h-[320px] max-h-[54vh] overflow-y-auto">
+          ${memHistory.length ? memHistory.map((m, idx) => {
+            const isLast = idx === memHistory.length - 1;
+            const enterCls = isLast && m.isNew ? " oneora-ai-bubble-enter" : "";
+            const bubbleCls = m.role === "user"
+              ? "oneora-ai-bubble oneora-ai-bubble-user"
+              : m.role === "error"
+                ? "oneora-ai-bubble oneora-ai-bubble-err"
+                : "oneora-ai-bubble oneora-ai-bubble-bot";
+            return `
+              <div class="flex ${m.role === "user" ? "justify-end" : "justify-start"}${enterCls}">
+                <div class="${bubbleCls}">
+                  <div class="whitespace-pre-wrap break-words">${esc(m.text)}</div>
+                  <div class="flex items-center justify-between gap-3 mt-2.5 text-[11px] opacity-80">
+                    <span class="tabular-nums font-semibold">${esc(m.at || "")}</span>
+                    ${m.role === "assistant" ? `<div class="flex items-center gap-1.5"><button type="button" data-ai-copy="${idx}" class="oneora-ai-msg-action px-2.5 py-1 rounded-full bg-[#E4D9FF]/75 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] font-extrabold min-h-[30px]">Copy</button><button type="button" data-ai-speak="${idx}" class="oneora-ai-msg-action px-2.5 py-1 rounded-full bg-[#CFF3E2]/80 dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] font-extrabold min-h-[30px]">Speak</button></div>` : ""}
+                  </div>
                 </div>
               </div>
-            </div>
-          `).join("") : `
+            `;
+          }).join("") : `
             <div class="pastel-empty-state my-4 max-w-md mx-auto">
-              <div class="w-16 h-16 rounded-[22px] bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] flex items-center justify-center shadow-sm">
+              <div class="oneora-icon-tile w-16 h-16 rounded-[22px] text-[#3E26A0] dark:text-[#E4D9FF] flex items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
               </div>
               <p class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Ask ONEORA AI anything</p>
               <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Attach a PDF, Word doc, or photo to summarize, translate between বাংলা, English &amp; हिन्दी, analyze monthly spending, or draft formal letters.</p>
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+                ${templates.slice(0, 4).map((t, i) => `
+                  <button type="button" data-ai-tpl="${i}" class="oneora-ai-followup-chip">${esc(t.label)}</button>
+                `).join("")}
+              </div>
             </div>
           `}
+          ${showFollowUps ? `
+            <div class="oneora-ai-followup-row flex flex-wrap items-center gap-1.5 pt-1" aria-label="Suggested follow-ups">
+              ${followUpChips.map((fc, fi) => `
+                <button type="button" data-ai-followup="${fi}" class="oneora-ai-followup-chip">${esc(fc.label)}</button>
+              `).join("")}
+            </div>
+          ` : ""}
           ${aiSending ? `
-            <div id="oneoraAiTypingIndicator" class="flex justify-start" aria-live="polite">
-              <div class="px-4 py-3 rounded-[24px] rounded-bl-md bg-white dark:bg-[#221C2E] border border-[#2B2236]/8 dark:border-[#F5EEFF]/10 text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold inline-flex items-center gap-2.5 shadow-xs">
-                <span class="inline-flex items-center gap-1" aria-hidden="true">
-                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:0ms"></span>
-                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:140ms"></span>
-                  <span class="w-2 h-2 rounded-full bg-[#5B3FD0] dark:bg-[#CBBBFF] animate-bounce" style="animation-delay:280ms"></span>
+            <div id="oneoraAiTypingIndicator" class="flex justify-start oneora-ai-bubble-enter" aria-live="polite">
+              <div class="oneora-ai-typing-bubble">
+                <span class="oneora-ai-typing-dots" aria-hidden="true">
+                  <span class="oneora-ai-dot"></span>
+                  <span class="oneora-ai-dot"></span>
+                  <span class="oneora-ai-dot"></span>
                 </span>
                 <span>ONEORA AI is typing…</span>
               </div>
@@ -369,26 +417,28 @@
           ` : ""}
         </div>
 
-        <!-- Pill Composer -->
-        <form id="oneoraAiForm" class="p-3 sm:p-4 bg-white dark:bg-[#221C2E] border-t border-[#2B2236]/8 dark:border-[#F5EEFF]/10 flex flex-col gap-2">
+        <!-- Frosted Pill Composer -->
+        <form id="oneoraAiForm" class="oneora-ai-composer p-3 sm:p-4 border-t border-[var(--oneora-border)] flex flex-col gap-2">
           <div class="flex items-center gap-2">
-            <label class="cursor-pointer w-11 h-11 rounded-full bg-[#FFF7EE] dark:bg-[#17131F] border border-[#2B2236]/12 dark:border-[#F5EEFF]/12 hover:border-[#5B3FD0] text-[#2B2236] dark:text-[#F5EEFF] flex items-center justify-center shrink-0 transition" title="Attach PDF, DOCX, TXT, or Image">
+            <label class="oneora-ai-icon-btn cursor-pointer w-11 h-11 rounded-full flex items-center justify-center shrink-0" title="Attach PDF, DOCX, TXT, or Image">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
               <input type="file" id="aiAttachFileInput" accept=".pdf,.docx,.txt,.csv,image/*" class="hidden" />
             </label>
-            <button type="button" id="aiVoiceInputBtn" class="w-11 h-11 rounded-full bg-[#FFF7EE] dark:bg-[#17131F] border border-[#2B2236]/12 dark:border-[#F5EEFF]/12 hover:border-[#5B3FD0] text-[#2B2236] dark:text-[#F5EEFF] flex items-center justify-center shrink-0 transition" title="Voice Input">
+            <button type="button" id="aiVoiceInputBtn" class="oneora-ai-icon-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0" title="Voice Input" aria-label="Voice Input">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
             </button>
             <input type="text" id="aiPromptInput" autocomplete="off" maxlength="4000" placeholder="Ask in English, বাংলা, or हिन्दी..." class="pastel-pill-input !rounded-full flex-1 min-w-0 text-sm font-medium" />
-            <button type="submit" ${aiSending ? "disabled" : ""} class="px-5 h-11 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold shrink-0 disabled:opacity-50 shadow-sm transition">Send</button>
+            <button type="submit" ${aiSending ? "disabled" : ""} class="oneora-ai-send-btn px-5 h-11 rounded-full text-white text-xs font-extrabold shrink-0 disabled:opacity-50">Send</button>
           </div>
         </form>
       </div>
     `;
     (_a = root.querySelector("#aiLangSelect")) == null ? void 0 : _a.addEventListener("change", (e) => {
       aiLang = e.target.value;
+      fireHaptic("select");
     });
     (_b = root.querySelector("#aiPrivacyToggleBtn")) == null ? void 0 : _b.addEventListener("click", () => {
+      fireHaptic("select");
       const next = !getAiSaveEnabled();
       localStorage.setItem(AI_PRIVACY_KEY, String(next));
       if (!next) localStorage.removeItem(AI_HISTORY_KEY);
@@ -396,11 +446,13 @@
       toast("Privacy Updated", next ? "Chat history saving enabled locally." : "Private mode enabled — chat history will not be stored.", "info");
     });
     (_c = root.querySelector("#aiClearChatBtn")) == null ? void 0 : _c.addEventListener("click", () => {
+      fireHaptic("medium");
       memHistory = [];
       localStorage.removeItem(AI_HISTORY_KEY);
       renderAi();
     });
     (_d = root.querySelector("#aiClearContextBtn")) == null ? void 0 : _d.addEventListener("click", () => {
+      fireHaptic("light");
       aiDocContext = "";
       aiDocName = "";
       aiImageBase64 = "";
@@ -411,14 +463,22 @@
     (_e = root.querySelector("#aiAttachFileInput")) == null ? void 0 : _e.addEventListener("change", (e) => {
       var _a2;
       const f = (_a2 = e.target.files) == null ? void 0 : _a2[0];
-      if (f) extractFileForAi(f).catch((err) => toast("Attach Error", err.message, "error"));
+      if (f) {
+        fireHaptic("light");
+        extractFileForAi(f).then(() => fireHaptic("success")).catch((err) => {
+          fireHaptic("error");
+          toast("Attach Error", err.message, "error");
+        });
+      }
     });
     (_f = root.querySelector("#aiVoiceInputBtn")) == null ? void 0 : _f.addEventListener("click", () => {
       const SpeechRec = global.SpeechRecognition || global.webkitSpeechRecognition;
       if (!SpeechRec) {
+        fireHaptic("error");
         toast("Voice Input", "Speech recognition not available in this browser.", "info");
         return;
       }
+      fireHaptic("medium");
       const rec = new SpeechRec();
       rec.lang = aiLang === "bn" ? "bn-IN" : aiLang === "hi" ? "hi-IN" : "en-IN";
       rec.onresult = (ev) => {
@@ -428,6 +488,7 @@
         if (inp) {
           inp.value = txt;
           inp.focus();
+          fireHaptic("success");
         }
       };
       rec.start();
@@ -439,10 +500,19 @@
         pushOfflineTemplateToChat(label, kind);
       });
     });
+    root.querySelectorAll("[data-ai-followup]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fc = followUpChips[Number(btn.getAttribute("data-ai-followup"))];
+        if (!fc) return;
+        fireHaptic("select");
+        sendAiPrompt(fc.prompt, "Follow-up");
+      });
+    });
     root.querySelectorAll("[data-ai-tpl]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const tpl = templates[Number(btn.getAttribute("data-ai-tpl"))];
         if (!tpl) return;
+        fireHaptic("select");
         const inp = root.querySelector("#aiPromptInput");
         if ((!isAiConfigured() || !navigator.onLine) && tpl.offlineKind) {
           pushOfflineTemplateToChat(tpl.label, tpl.offlineKind);
@@ -466,7 +536,10 @@
       btn.addEventListener("click", () => {
         const item = memHistory[Number(btn.getAttribute("data-ai-copy"))];
         if (item && navigator.clipboard) {
-          navigator.clipboard.writeText(item.text).then(() => toast("Copied", "AI response copied to clipboard.", "success"));
+          navigator.clipboard.writeText(item.text).then(() => {
+            fireHaptic("success");
+            toast("Copied", "AI response copied to clipboard.", "success");
+          });
         }
       });
     });
@@ -474,6 +547,7 @@
       btn.addEventListener("click", () => {
         const item = memHistory[Number(btn.getAttribute("data-ai-speak"))];
         if (item && "speechSynthesis" in global) {
+          fireHaptic("light");
           global.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(item.text.slice(0, 1200));
           u.lang = aiLang === "bn" ? "bn-IN" : aiLang === "hi" ? "hi-IN" : "en-IN";
@@ -540,14 +614,14 @@
     ];
     root.innerHTML = `
       <div class="space-y-5">
-        <div class="bg-white dark:bg-[#151B2F] rounded-[24px] border border-[#E8EAF2] dark:border-slate-800 p-5 shadow-sm space-y-4">
+        <div class="pastel-stage3-card p-5 space-y-4">
           <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-[#7457E8] dark:text-[#648BFF]">ONEORA Pro Offline Tools</p>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-[#171B2C] dark:text-[#F5F6FC] tracking-tight mt-0.5">Extra Privacy, Image &amp; Smart Utilities</h2>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#5B3FD0] dark:text-[#CBBBFF]">ONEORA Pro Offline Tools</p>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight mt-0.5">Extra Privacy, Image &amp; Smart Utilities</h2>
           </div>
-          <div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">
+          <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar">
             ${tabs.map((t) => `
-              <button type="button" data-extra-tab="${t.id}" class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap min-h-[40px] transition ${extraSubTab === t.id ? "bg-[#7457E8] text-white shadow-sm" : "bg-[#F6F7FB] dark:bg-[#1D2540] text-[#777F91] dark:text-[#A5ADC2] hover:text-[#171B2C] dark:hover:text-white"}">${t.label}</button>
+              <button type="button" data-extra-tab="${t.id}" class="pastel-pill-tab ${extraSubTab === t.id ? "is-active" : ""}">${t.label}</button>
             `).join("")}
           </div>
         </div>

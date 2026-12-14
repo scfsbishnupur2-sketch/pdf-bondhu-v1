@@ -484,7 +484,115 @@
   }
 
   /* ------------------------------------------------------------------------
-     9. Expose Public Controller & Boot on DOMContentLoaded
+     9. Stage 7: Remaining Screens Motion, Staggered Entrances, Dark Mode
+        Transition & Delegated Haptics (Reader, Vault, Money, AI, Profile,
+        Settings & All Tool Lists)
+     ------------------------------------------------------------------------ */
+  function animateSectionEntrance(sectionId) {
+    if (!sectionId || sectionId === "dashboardTab" || isMotionReduced()) return;
+    var sec = document.getElementById(sectionId);
+    if (!sec) return;
+
+    var selector = [
+      ".pastel-stage3-card",
+      ".pastel-kpi-tile",
+      ".oneora-profile-row",
+      ".pastel-hero-card",
+      ".oneora-cat-card",
+      ".oneora-tool-card",
+      "[data-open-tool]",
+      "#vaultFilesList > div",
+      "#recentFilesList > div"
+    ].join(", ");
+
+    var nodes = sec.querySelectorAll(selector);
+    if (!nodes || !nodes.length) return;
+
+    var count = 0;
+    for (var i = 0; i < nodes.length && count < 8; i++) {
+      var el = nodes[i];
+      if (!el || el.offsetParent === null) continue;
+      // Avoid animating nested child if ancestor is already queued
+      if (el.parentElement && el.parentElement.closest && el.parentElement.closest(".oneora-stagger-in")) {
+        continue;
+      }
+      el.classList.remove("oneora-stagger-in");
+      el.style.setProperty("--stagger-idx", String(count));
+      void el.offsetWidth;
+      el.classList.add("oneora-stagger-in");
+      count++;
+      (function (targetEl, delayMs) {
+        setTimeout(function () {
+          targetEl.classList.remove("oneora-stagger-in");
+          targetEl.style.removeProperty("--stagger-idx");
+        }, delayMs + 520);
+      })(el, count * 60);
+    }
+  }
+
+  function animateProfileStatsCountUp() {
+    var ids = ["oneoraStatFilesProcessed", "oneoraStatDaysUsed"];
+    ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var raw = String(el.textContent || "").replace(/[^0-9]/g, "");
+      var target = parseInt(raw, 10);
+      if (isNaN(target) || target <= 0) return;
+      animateCountUp(el, target, "");
+    });
+  }
+
+  var activeSectionForBattery = "dashboardTab";
+  function syncAmbientBatteryPause() {
+    var root = document.documentElement;
+    var hidden = Boolean(document.hidden);
+    var offHome = activeSectionForBattery !== "dashboardTab" && activeSectionForBattery !== "homeDashboard";
+    root.classList.toggle("oneora-bg-paused", hidden || offHome);
+  }
+
+  function initRemainingScreensMotionAndHaptics() {
+    // 0. Battery Saver: pause infinite ambient orbs & hero shine when backgrounded or off Home
+    document.addEventListener("visibilitychange", syncAmbientBatteryPause);
+    syncAmbientBatteryPause();
+
+    // 1. Staggered entrance on every screen change + Profile stats count-up + battery pause sync
+    document.addEventListener("oneora:sectionchange", function (ev) {
+      var secId = ev && ev.detail ? ev.detail.sectionId : "";
+      if (!secId) return;
+      activeSectionForBattery = secId;
+      syncAmbientBatteryPause();
+      requestAnimationFrame(function () {
+        animateSectionEntrance(secId);
+        if (secId === "profileSettingsTab") {
+          setTimeout(animateProfileStatsCountUp, 80);
+        }
+      });
+    });
+
+    // 2. Smooth 480ms dark-mode cross-fade + haptics on Theme, Language, Font, Persona & Tool Lists
+    document.addEventListener("click", function (ev) {
+      var target = ev.target && ev.target.closest ? ev.target.closest(
+        "[data-theme-mode], #themeToggle, #headerThemeToggle, [data-set-lang], [data-font-scale], [data-set-persona], .pastel-pill-tab, .pb-doc-format-btn, .oneora-profile-row, .oneora-fb-chip, [data-extra-tab], [data-info-doc]"
+      ) : null;
+      if (!target) return;
+
+      if (target.matches("[data-theme-mode], #themeToggle, #headerThemeToggle")) {
+        triggerThemeTransition();
+        fireHaptic("select");
+        return;
+      }
+      if (target.matches("[data-set-lang], [data-font-scale], [data-set-persona], .pastel-pill-tab, .pb-doc-format-btn, .oneora-fb-chip, [data-extra-tab]")) {
+        fireHaptic("select");
+        return;
+      }
+      if (target.matches(".oneora-profile-row, [data-info-doc]")) {
+        fireHaptic("light");
+      }
+    }, true);
+  }
+
+  /* ------------------------------------------------------------------------
+     10. Expose Public Controller & Boot on DOMContentLoaded
      ------------------------------------------------------------------------ */
   global.OneoraMotion = {
     deviceProfile: deviceProfile,
@@ -494,7 +602,8 @@
     applyPerformanceClasses: applyPerformanceClasses,
     triggerThemeTransition: triggerThemeTransition,
     positionNavCapsule: positionNavCapsule,
-    refreshHomeCountUpStats: refreshHomeCountUpStats
+    refreshHomeCountUpStats: refreshHomeCountUpStats,
+    animateSectionEntrance: animateSectionEntrance
   };
 
   function boot() {
@@ -505,6 +614,7 @@
     initHero3DTilt();
     refreshHomeCountUpStats(true);
     initHomePullToRefresh();
+    initRemainingScreensMotionAndHaptics();
   }
 
   if (document.readyState === "loading") {

@@ -764,9 +764,16 @@ var __objRest = (source, exclude) => {
       </div>
     `;
   }
+  function moneyHaptic(kind) {
+    try {
+      if (typeof global.haptic === "function") global.haptic(kind || "light");
+      else if (global.OneoraHaptics && typeof global.OneoraHaptics.trigger === "function") global.OneoraHaptics.trigger(kind || "light");
+    } catch (e) {}
+  }
   function bindEvents(root) {
     root.querySelectorAll("[data-money-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        moneyHaptic("select");
         activeSubTab = btn.getAttribute("data-money-tab") || "overview";
         render();
       });
@@ -774,9 +781,9 @@ var __objRest = (source, exclude) => {
     const expPdf = root.querySelector("#moneyQuickExportPdf");
     const expXlsx = root.querySelector("#moneyQuickExportXlsx");
     const expCsv = root.querySelector("#moneyQuickExportCsv");
-    if (expPdf) expPdf.addEventListener("click", exportPdf);
-    if (expXlsx) expXlsx.addEventListener("click", exportExcel);
-    if (expCsv) expCsv.addEventListener("click", exportCsv);
+    if (expPdf) expPdf.addEventListener("click", () => { moneyHaptic("medium"); exportPdf(); });
+    if (expXlsx) expXlsx.addEventListener("click", () => { moneyHaptic("medium"); exportExcel(); });
+    if (expCsv) expCsv.addEventListener("click", () => { moneyHaptic("medium"); exportCsv(); });
     const typeSel = root.querySelector("#moneyTxType");
     const catSel = root.querySelector("#moneyTxCategory");
     if (typeSel && catSel) {
@@ -823,9 +830,10 @@ var __objRest = (source, exclude) => {
         const paymentMethod = root.querySelector("#moneyTxMethod").value;
         const dateKey = root.querySelector("#moneyTxDate").value || todayKey();
         const notes = root.querySelector("#moneyTxNotes").value.trim();
-        if (!title || amount <= 0) return;
+        if (!title || amount <= 0) { moneyHaptic("error"); return; }
         addRecord({ recordType, amount, title, category, paymentMethod, dateKey, notes, receiptThumb: pendingReceiptDataUrl });
         pendingReceiptDataUrl = "";
+        moneyHaptic("success");
         notifyToast("Saved", `${recordType === "income" ? "Income" : "Expense"} of ${fmtMoney(amount)} recorded.`, "success");
         render();
       });
@@ -844,6 +852,7 @@ var __objRest = (source, exclude) => {
     }
     root.querySelectorAll("[data-tx-filter]").forEach((b) => {
       b.addEventListener("click", () => {
+        moneyHaptic("select");
         txFilterType = b.getAttribute("data-tx-filter") || "all";
         render();
       });
@@ -854,10 +863,11 @@ var __objRest = (source, exclude) => {
         e.preventDefault();
         const category = root.querySelector("#budgetCatInput").value;
         const amount = Number(root.querySelector("#budgetLimitInput").value || 0);
-        if (amount <= 0) return;
+        if (amount <= 0) { moneyHaptic("error"); return; }
         const existing = loadRecords().find((r) => r.recordType === "budget" && r.category === category);
         if (existing) updateRecord(existing.id, () => ({ amount }));
         else addRecord({ recordType: "budget", title: `${category} Budget`, category, amount });
+        moneyHaptic("success");
         notifyToast("Budget Saved", `${category} limit set to ${fmtMoney(amount)}.`, "success");
         render();
       });
@@ -868,8 +878,9 @@ var __objRest = (source, exclude) => {
         e.preventDefault();
         const title = root.querySelector("#goalTitleInput").value.trim();
         const targetAmount = Number(root.querySelector("#goalTargetInput").value || 0);
-        if (!title || targetAmount <= 0) return;
+        if (!title || targetAmount <= 0) { moneyHaptic("error"); return; }
         addRecord({ recordType: "goal", title, category: "Savings Goal", amount: 0, targetAmount });
+        moneyHaptic("success");
         render();
       });
     }
@@ -878,6 +889,7 @@ var __objRest = (source, exclude) => {
         const id = b.getAttribute("data-goal-add");
         const step = Number(b.getAttribute("data-goal-step") || 500);
         updateRecord(id, (cur) => ({ amount: Number(cur.amount || 0) + step }));
+        moneyHaptic("success");
         render();
       });
     });
@@ -888,8 +900,9 @@ var __objRest = (source, exclude) => {
         const title = root.querySelector("#billTitleInput").value.trim();
         const amount = Number(root.querySelector("#billAmtInput").value || 0);
         const dueDay = Math.max(1, Math.min(31, Number(root.querySelector("#billDueDayInput").value || 5)));
-        if (!title || amount <= 0) return;
+        if (!title || amount <= 0) { moneyHaptic("error"); return; }
         addRecord({ recordType: "bill", title, category: "Bills & Utilities", amount, dueDay, recurring: true });
+        moneyHaptic("success");
         render();
       });
     }
@@ -897,6 +910,7 @@ var __objRest = (source, exclude) => {
       b.addEventListener("click", () => {
         const id = b.getAttribute("data-bill-pay");
         updateRecord(id, (cur) => ({ status: cur.status === "paid" ? "active" : "paid" }));
+        moneyHaptic("success");
         render();
       });
     });
@@ -907,19 +921,22 @@ var __objRest = (source, exclude) => {
         const counterparty = root.querySelector("#debtPersonInput").value.trim();
         const amount = Number(root.querySelector("#debtAmtInput").value || 0);
         const category = root.querySelector("#debtDirInput").value;
-        if (!counterparty || amount <= 0) return;
+        if (!counterparty || amount <= 0) { moneyHaptic("error"); return; }
         addRecord({ recordType: "debt", title: `${category}: ${counterparty}`, counterparty, category, amount });
+        moneyHaptic("success");
         render();
       });
     }
     root.querySelectorAll("[data-debt-settle]").forEach((b) => {
       b.addEventListener("click", () => {
         updateRecord(b.getAttribute("data-debt-settle"), () => ({ status: "settled" }));
+        moneyHaptic("success");
         render();
       });
     });
     root.querySelectorAll("[data-fin-del]").forEach((b) => {
       b.addEventListener("click", () => {
+        moneyHaptic("medium");
         deleteRecord(b.getAttribute("data-fin-del"));
         render();
       });

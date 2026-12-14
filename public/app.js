@@ -2702,8 +2702,8 @@ function initPdfScanner() {
     const natW = img.naturalWidth || img.width || 0;
     const natH = img.naturalHeight || img.height || 0;
     const caps = window.OneoraCapabilities;
-    // Preserve full-resolution still up to safe device memory cap
-    const maxEdge = (caps && caps.isLowRam) ? 2800 : 4096;
+    // Preserve full-resolution still up to safe device memory cap (2048px on 3 GB RAM phones for 20-page stability)
+    const maxEdge = (caps && caps.isLowRam) ? 2048 : 3600;
     if (natW <= maxEdge && natH <= maxEdge) {
       return Promise.resolve(img);
     }
@@ -2717,12 +2717,32 @@ function initPdfScanner() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
+    const dataUrl = c.toDataURL("image/jpeg", 0.94);
+    c.width = 0;
+    c.height = 0;
     return new Promise((resolve) => {
       const safeImg = new Image();
       safeImg.onload = () => resolve(safeImg);
       safeImg.onerror = () => resolve(img);
-      safeImg.src = c.toDataURL("image/jpeg", 0.95);
+      safeImg.src = dataUrl;
     });
+  }
+  function releaseCanvasMemory(c) {
+    if (!c) return;
+    try {
+      c.width = 0;
+      c.height = 0;
+    } catch (e) {}
+  }
+  function evictInactiveScanCanvases(keepTarget) {
+    if (!Array.isArray(pages) || pages.length <= 1) return;
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      if (!p || !p.warpedCanvas) continue;
+      if (p === keepTarget || i === keepTarget) continue;
+      releaseCanvasMemory(p.warpedCanvas);
+      p.warpedCanvas = null;
+    }
   }
   function rotateCanvas90(srcCanvas, times = 1) {
     const steps = (times % 4 + 4) % 4;
@@ -2952,12 +2972,16 @@ function initPdfScanner() {
   }
   async function refreshPagePreview(page) {
     cachedExportResult = null;
-    const previewCanvas = await renderPageCanvasAsync(page, 1600);
+    const caps = window.OneoraCapabilities;
+    const isLowRam = Boolean(caps && caps.isLowRam);
+    const previewCap = isLowRam ? 1200 : 1600;
+    const origCompareCap = isLowRam ? 1024 : 1400;
+    const previewCanvas = await renderPageCanvasAsync(page, previewCap);
     page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.92);
     if (page.warpedCanvas) {
       const origRotated = rotateCanvas90(page.warpedCanvas, page.rotationSteps || 0);
       const origSmall = document.createElement("canvas");
-      const oRatio = Math.min(1, 1400 / Math.max(origRotated.width, origRotated.height));
+      const oRatio = Math.min(1, origCompareCap / Math.max(origRotated.width, origRotated.height));
       origSmall.width = Math.max(64, Math.round(origRotated.width * oRatio));
       origSmall.height = Math.max(64, Math.round(origRotated.height * oRatio));
       const oCtx = origSmall.getContext("2d");
@@ -2966,6 +2990,8 @@ function initPdfScanner() {
       oCtx.drawImage(origRotated, 0, 0, origSmall.width, origSmall.height);
       applyCleanupStrokesToCanvas(origSmall, page.cleanupStrokes);
       page.croppedOriginalDataUrl = origSmall.toDataURL("image/jpeg", 0.88);
+      releaseCanvasMemory(origSmall);
+      if (origRotated !== page.warpedCanvas) releaseCanvasMemory(origRotated);
       buildFilterThumbnailsForPage(page);
     }
     const thumbCanvas = document.createElement("canvas");
@@ -2975,6 +3001,10 @@ function initPdfScanner() {
     const tCtx = thumbCanvas.getContext("2d");
     tCtx.drawImage(previewCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
     page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.82);
+    releaseCanvasMemory(thumbCanvas);
+    if (previewCanvas !== page.warpedCanvas) releaseCanvasMemory(previewCanvas);
+    // Keep only the active page's uncompressed warpedCanvas in GPU RAM for 20-page 3 GB phone stability
+    evictInactiveScanCanvases(page);
   }
   function closeDrawers() {
     if (adjustDrawer && !adjustDrawer.classList.contains("hidden")) {
@@ -3063,6 +3093,7 @@ function initPdfScanner() {
     }
     if (activeIndex < 0) activeIndex = 0;
     if (activeIndex >= pages.length) activeIndex = pages.length - 1;
+    evictInactiveScanCanvases(activeIndex);
     emptyState.classList.add("hidden");
     studioWorkspace.classList.remove("hidden");
     bottomDock.classList.remove("hidden");
@@ -5332,32 +5363,33 @@ function initPdfScanner() {
       c.width = W;
       c.height = H;
       const ctx = c.getContext("2d", { willReadFrequently: true });
-      if (sampleId === "dim") {
-        // Dim indoor desk + underexposed dark paper
-        ctx.fillStyle = "#2b2520";
+      if (sampleId === "dark_table") {
+        // White page on dark wood/slate table
+        ctx.fillStyle = "#261e1a";
         ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = "#8a877d";
-        ctx.fillRect(58, 62, W - 116, H - 124);
-        drawDocumentTextBlock(ctx, 58, 62, W - 116, H - 124, "#242424", false);
-        const vig = ctx.createRadialGradient(W * 0.5, H * 0.45, 60, W * 0.5, H * 0.5, 480);
-        vig.addColorStop(0, "rgba(0,0,0,0.08)");
-        vig.addColorStop(1, "rgba(0,0,0,0.44)");
-        ctx.fillStyle = vig;
+        ctx.fillStyle = "#f2f0ea";
+        ctx.fillRect(72, 72, W - 144, H - 144);
+        drawDocumentTextBlock(ctx, 72, 72, W - 144, H - 144, "#1e222a", false);
+      } else if (sampleId === "white_cloth") {
+        // White/ivory woven cloth background around bright cool-white page
+        ctx.fillStyle = "#e7e0d2";
         ctx.fillRect(0, 0, W, H);
-      } else if (sampleId === "shadow") {
-        // Dark table + bright page + harsh diagonal shadow band
-        ctx.fillStyle = "#362b22";
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = "#f2eee4";
-        ctx.fillRect(54, 58, W - 108, H - 116);
-        drawDocumentTextBlock(ctx, 54, 58, W - 108, H - 116, "#1f2430", false);
-        const sh = ctx.createLinearGradient(0, 0, W, H * 0.85);
-        sh.addColorStop(0, "rgba(18, 22, 34, 0.62)");
-        sh.addColorStop(0.45, "rgba(18, 22, 34, 0.54)");
-        sh.addColorStop(0.58, "rgba(18, 22, 34, 0.04)");
-        sh.addColorStop(1, "rgba(18, 22, 34, 0.0)");
-        ctx.fillStyle = sh;
-        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = "rgba(182, 168, 146, 0.35)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 10) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y < H; y += 10) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(95, 86, 72, 0.16)";
+        ctx.fillRect(72, 74, W - 134, H - 138);
+        ctx.fillStyle = "#f4f7fc";
+        ctx.fillRect(66, 68, W - 132, H - 136);
+        ctx.strokeStyle = "rgba(140, 148, 166, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(66, 68, W - 132, H - 136);
+        drawDocumentTextBlock(ctx, 66, 68, W - 132, H - 136, "#18202c", true);
       } else if (sampleId === "tilted") {
         // Wooden desk + tilted perspective sheet
         ctx.fillStyle = "#4b3524";
@@ -5379,6 +5411,27 @@ function initPdfScanner() {
         ctx.shadowBlur = 0;
         drawDocumentTextBlock(ctx, -pw / 2, -ph / 2, pw, ph, "#1f232b", false);
         ctx.restore();
+      } else if (sampleId === "shadow") {
+        // Dark table + bright page + harsh diagonal shadow band
+        ctx.fillStyle = "#362b22";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#f2eee4";
+        ctx.fillRect(54, 58, W - 108, H - 116);
+        drawDocumentTextBlock(ctx, 54, 58, W - 108, H - 116, "#1f2430", false);
+        const sh = ctx.createLinearGradient(0, 0, W, H * 0.85);
+        sh.addColorStop(0, "rgba(18, 22, 34, 0.62)");
+        sh.addColorStop(0.45, "rgba(18, 22, 34, 0.54)");
+        sh.addColorStop(0.58, "rgba(18, 22, 34, 0.04)");
+        sh.addColorStop(1, "rgba(18, 22, 34, 0.0)");
+        ctx.fillStyle = sh;
+        ctx.fillRect(0, 0, W, H);
+      } else if (sampleId === "full_frame") {
+        // Page filling almost the entire frame
+        ctx.fillStyle = "#201e24";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#f0f0ec";
+        ctx.fillRect(12, 16, W - 24, H - 32);
+        drawDocumentTextBlock(ctx, 18, 22, W - 36, H - 44, "#1a1f28", false);
       } else if (sampleId === "color_ink") {
         // Warm lamp lighting + black text + green signature + blue note + red stamp
         ctx.fillStyle = "#2f3340";
@@ -5389,26 +5442,50 @@ function initPdfScanner() {
         ctx.fillStyle = pageGrad;
         ctx.fillRect(54, 58, W - 108, H - 116);
         drawDocumentTextBlock(ctx, 54, 58, W - 108, H - 116, "#1f232b", true);
-      } else {
-        // White/ivory woven cloth background around bright cool-white page
-        ctx.fillStyle = "#e7e0d2";
+      } else if (sampleId === "dim") {
+        // Dim indoor desk + underexposed dark paper
+        ctx.fillStyle = "#2b2520";
         ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = "rgba(182, 168, 146, 0.35)";
-        ctx.lineWidth = 1;
-        for (let x = 0; x < W; x += 10) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        ctx.fillStyle = "#8a877d";
+        ctx.fillRect(58, 62, W - 116, H - 124);
+        drawDocumentTextBlock(ctx, 58, 62, W - 116, H - 124, "#242424", false);
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.45, 60, W * 0.5, H * 0.5, 480);
+        vig.addColorStop(0, "rgba(0,0,0,0.08)");
+        vig.addColorStop(1, "rgba(0,0,0,0.44)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      } else if (sampleId === "partial_corner") {
+        // Partial page with left edge extending off-frame
+        ctx.fillStyle = "#28242c";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#eeece6";
+        ctx.fillRect(0, 80, W - 84, H - 144);
+        drawDocumentTextBlock(ctx, 18, 84, W - 106, H - 152, "#1f232b", false);
+      } else if (sampleId === "narrow_receipt") {
+        // Tall narrow thermal receipt on warm wood desk
+        ctx.fillStyle = "#4c3424";
+        ctx.fillRect(0, 0, W, H);
+        for (let gx = 0; gx < W; gx += 16) {
+          ctx.fillStyle = gx % 32 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
+          ctx.fillRect(gx, 0, 6, H);
         }
-        for (let y = 0; y < H; y += 10) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-        }
-        ctx.fillStyle = "rgba(95, 86, 72, 0.16)";
-        ctx.fillRect(72, 74, W - 134, H - 138);
-        ctx.fillStyle = "#f4f7fc";
-        ctx.fillRect(66, 68, W - 132, H - 136);
-        ctx.strokeStyle = "rgba(140, 148, 166, 0.45)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(66, 68, W - 132, H - 136);
-        drawDocumentTextBlock(ctx, 66, 68, W - 132, H - 136, "#18202c", true);
+        ctx.fillStyle = "#eceef0";
+        ctx.fillRect(150, 64, 300, H - 128);
+        drawDocumentTextBlock(ctx, 150, 64, 300, H - 128, "#22262e", false);
+      } else {
+        // Cluttered desk with warm lamp gradient & coloured ink
+        ctx.fillStyle = "#36302c";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#784830";
+        ctx.fillRect(0, 0, 48, 280);
+        ctx.fillStyle = "#344a60";
+        ctx.fillRect(W - 54, H - 300, 54, 300);
+        const warmGrad = ctx.createLinearGradient(84, 80, W - 78, H - 80);
+        warmGrad.addColorStop(0, "#f4ecda");
+        warmGrad.addColorStop(1, "#e4d8be");
+        ctx.fillStyle = warmGrad;
+        ctx.fillRect(84, 80, W - 162, H - 160);
+        drawDocumentTextBlock(ctx, 84, 80, W - 162, H - 160, "#1c2028", true);
       }
       return c;
     }
@@ -5452,25 +5529,34 @@ function initPdfScanner() {
         }
         ctx.restore();
       }
-      return out.toDataURL("image/jpeg", 0.85);
+      const url = out.toDataURL("image/jpeg", 0.85);
+      releaseCanvasMemory(out);
+      return url;
     }
     async function runAllDebugSamples() {
       if (isRunning) return;
       isRunning = true;
       const selectedMode = (modeSelect && modeSelect.value) || "magic";
       const samples = [
-        { id: "dim", title: "1. Dim Indoor Lighting", desc: "Underexposed paper & dark room vignette", checkGreen: false },
-        { id: "shadow", title: "2. Heavy Diagonal Shadow", desc: "Strong shadow across half the page", checkGreen: false },
-        { id: "tilted", title: "3. Tilted Perspective", desc: "Angled page on dark wooden desk", checkGreen: false },
-        { id: "color_ink", title: "4. Coloured Ink & Green Signature", desc: "Green signature + blue note + red stamp", checkGreen: true },
-        { id: "white_cloth", title: "5. White Cloth Around Page", desc: "Low luminance contrast against cloth", checkGreen: true }
+        { id: "dark_table", title: "1. White Page on Dark Table", desc: "High-contrast dark desk background", checkGreen: false },
+        { id: "white_cloth", title: "2. Page on White/Ivory Cloth", desc: "Low luminance contrast against woven cloth", checkGreen: true },
+        { id: "tilted", title: "3. Tilted Perspective", desc: "Angled sheet on wooden desk", checkGreen: false },
+        { id: "shadow", title: "4. Heavy Diagonal Shadow", desc: "Harsh shadow band across half the page", checkGreen: false },
+        { id: "full_frame", title: "5. Page Filling the Frame", desc: "Tight border margins (~2% frame gap)", checkGreen: false },
+        { id: "color_ink", title: "6. Coloured Ink & Green Signature", desc: "Green signature + blue note + red stamp", checkGreen: true },
+        { id: "dim", title: "7. Low Light Dim Room", desc: "Underexposed paper & dark room vignette", checkGreen: false },
+        { id: "partial_corner", title: "8. Partial Page (Clipped Edge)", desc: "Left side exits frame -> partial-page prompt", checkGreen: false },
+        { id: "narrow_receipt", title: "9. Narrow Receipt on Wood", desc: "Tall narrow aspect ratio bill", checkGreen: false },
+        { id: "cluttered_desk", title: "10. Cluttered Desk + Warm Light", desc: "Objects near edges + warm lamp cast", checkGreen: true }
       ];
       if (runAllBtn) {
         runAllBtn.disabled = true;
         runAllBtn.textContent = "Running…";
       }
-      if (statusText) statusText.textContent = `Running Stage 2 + Stage 3 pipeline (${filterLabels[selectedMode] || selectedMode}) on 5 sample photos…`;
+      if (statusText) statusText.textContent = `Running Stage 2 + Stage 3 pipeline (${filterLabels[selectedMode] || selectedMode}) on 10 sample photos…`;
       resultsGrid.innerHTML = "";
+      let passedSamples = 0;
+      let totalMs = 0;
       try {
         for (let sIdx = 0; sIdx < samples.length; sIdx++) {
           const s = samples[sIdx];
@@ -5491,13 +5577,20 @@ function initPdfScanner() {
             autoRotate: false
           });
           const tEnhance = Math.round(performance.now() - t1);
+          totalMs += (tDetect + tEnhance);
           const stats = analyzeEnhancedCanvas(outCanvas, s.checkGreen);
           const beforeUrl = renderBeforeWithQuad(srcCanvas, det.corners);
           const afterUrl = outCanvas.toDataURL("image/jpeg", 0.92);
+          releaseCanvasMemory(srcCanvas);
+          releaseCanvasMemory(outCanvas);
           const confPct = Math.round((det.confidence || 0) * 100);
+          if (confPct >= 55) passedSamples++;
           const greenBadge = stats.greenKept === null ? "" : stats.greenKept
             ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">Green Signature Kept</span>'
             : '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Chroma Low (' + (filterLabels[selectedMode] || selectedMode) + ')</span>';
+          const partialBadge = det.partialPage
+            ? '<span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-700 font-bold">Partial Page Flagged</span>'
+            : "";
           const card = document.createElement("div");
           card.className = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 space-y-2.5";
           card.innerHTML = `
@@ -5524,11 +5617,13 @@ function initPdfScanner() {
               <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Paper White ${stats.whitePct}%</span>
               <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${det.strategy || "auto"} · ${det.engine || "purejs"}</span>
               ${greenBadge}
+              ${partialBadge}
             </div>
           `;
           resultsGrid.appendChild(card);
         }
-        if (statusText) statusText.textContent = `Completed all 5 samples in ${filterLabels[selectedMode] || selectedMode} mode.`;
+        const avgMs = Math.round(totalMs / samples.length);
+        if (statusText) statusText.textContent = `Done: ${passedSamples}/10 locked (${Math.round(passedSamples * 10)}%) · avg ${avgMs}ms/page · ${filterLabels[selectedMode] || selectedMode}`;
       } catch (err) {
         console.error("Debug lab failed:", err);
         if (statusText) statusText.textContent = "Pipeline test encountered an error. Please retry.";
@@ -5536,7 +5631,7 @@ function initPdfScanner() {
         isRunning = false;
         if (runAllBtn) {
           runAllBtn.disabled = false;
-          runAllBtn.textContent = "Run All 5 Samples";
+          runAllBtn.textContent = "Run All 10 Samples";
         }
       }
     }

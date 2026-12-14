@@ -3814,6 +3814,12 @@ html.oneora-reduce-effects .oneora-hero-shine {
   display: none !important;
 }
 
+/* Stage 8 Battery Saver: pause infinite ambient animations when app is backgrounded or off Home */
+html.oneora-bg-paused .oneora-orb,
+html.oneora-bg-paused .oneora-hero-shine {
+  animation-play-state: paused !important;
+}
+
 html.oneora-reduce-effects .oneora-header,
 html.oneora-reduce-effects .oneora-header.is-scrolled,
 html.oneora-reduce-effects .pb-nav-surface,
@@ -5035,10 +5041,475 @@ html.oneora-reduce-effects .oneora-cam-side-tile {
   }
 }
 
+/* ==========================================================================
+   STAGE 7: REMAINING SCREENS — AI CHAT, READER, VAULT, MONEY, PROFILE,
+   SETTINGS, DEEP VIOLET-BLACK DARK MODE & ALL TOOL LISTS
+   ========================================================================== */
 
+/* 1. Staggered Entrance (60ms steps, transform + opacity only) */
+@keyframes oneoraStaggerIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
 
+.oneora-stagger-in {
+  animation: oneoraStaggerIn 420ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) both;
+  animation-delay: calc(var(--stagger-idx, 0) * 60ms);
+  will-change: transform, opacity;
+}
 
+/* 2. ONEORA AI Chat: Rounded Glossy Bubbles, Animated Typing Indicator & Suggestion Chips */
+.oneora-ai-shell {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 20px 44px -24px rgba(91, 63, 208, 0.28);
+}
 
+html.dark .oneora-ai-shell {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px -20px rgba(0, 0, 0, 0.68);
+}
 
+.oneora-ai-control-pill {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  color: #2B2236;
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 14px -8px rgba(43, 34, 54, 0.2);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
 
+.oneora-ai-control-pill:active {
+  transform: scale(0.95);
+}
 
+html.dark .oneora-ai-control-pill {
+  background: rgba(24, 19, 36, 0.84);
+  border-color: rgba(203, 187, 255, 0.18);
+  color: #F5EEFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.oneora-ai-chips-bar {
+  background: linear-gradient(180deg, rgba(255, 247, 238, 0.96) 0%, rgba(255, 243, 232, 0.9) 100%);
+}
+
+html.dark .oneora-ai-chips-bar {
+  background: #171224;
+}
+
+.oneora-ai-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #2B2236;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBF8FF 100%);
+  border: 1px solid rgba(91, 63, 208, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(91, 63, 208, 0.06),
+    0 6px 14px -8px rgba(91, 63, 208, 0.24);
+  transition:
+    transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)),
+    border-color 220ms ease,
+    color 220ms ease;
+}
+
+.oneora-ai-chip:hover {
+  border-color: rgba(91, 63, 208, 0.42);
+  color: #5B3FD0;
+}
+
+.oneora-ai-chip:active {
+  transform: scale(0.95);
+}
+
+html.dark .oneora-ai-chip {
+  color: #F5EEFF;
+  background: #231C35;
+  border-color: rgba(203, 187, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 8px 18px -12px rgba(0, 0, 0, 0.65);
+}
+
+html.dark .oneora-ai-chip:hover {
+  border-color: rgba(203, 187, 255, 0.42);
+  color: #DDD0FF;
+}
+
+.oneora-ai-messages {
+  background: radial-gradient(circle at 20% 0%, #FFF9F2 0%, #FFF7EE 60%, #FCF3FF 100%);
+}
+
+html.dark .oneora-ai-messages {
+  background: radial-gradient(circle at 20% 0%, #1C152B 0%, #141020 68%, #100C1A 100%);
+}
+
+@keyframes oneoraBubblePop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.oneora-ai-bubble-enter {
+  animation: oneoraBubblePop 340ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) both;
+}
+
+.oneora-ai-bubble {
+  max-width: 88%;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  border-radius: 26px;
+}
+
+.oneora-ai-bubble-user {
+  border-bottom-right-radius: 8px;
+  color: #FFFFFF;
+  background: linear-gradient(180deg, #6A4EE0 0%, #563AC8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 12px 24px -12px rgba(91, 63, 208, 0.52);
+}
+
+.oneora-ai-bubble-bot {
+  border-bottom-left-radius: 8px;
+  color: #2B2236;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCF9FF 100%);
+  border: 1px solid rgba(43, 34, 54, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.04),
+    0 10px 22px -14px rgba(43, 34, 54, 0.22);
+}
+
+html.dark .oneora-ai-bubble-bot {
+  color: #F5EEFF;
+  background: #221B33;
+  border-color: rgba(203, 187, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 24px -14px rgba(0, 0, 0, 0.65);
+}
+
+.oneora-ai-bubble-err {
+  border-bottom-left-radius: 8px;
+  color: #8E1B3B;
+  font-weight: 700;
+  background: linear-gradient(180deg, #FFE2E2 0%, #FFD6D6 100%);
+  border: 1px solid rgba(142, 27, 59, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+html.dark .oneora-ai-bubble-err {
+  color: #FDA4AF;
+  background: #381D27;
+  border-color: rgba(253, 164, 175, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.oneora-ai-msg-action {
+  transition: transform 220ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-ai-msg-action:active {
+  transform: scale(0.94);
+}
+
+/* Contextual Follow-Up Suggestion Chips */
+.oneora-ai-followup-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #3E26A0;
+  background: rgba(228, 217, 255, 0.72);
+  border: 1px solid rgba(91, 63, 208, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-ai-followup-chip:active {
+  transform: scale(0.94);
+}
+
+html.dark .oneora-ai-followup-chip {
+  color: #E4D9FF;
+  background: rgba(52, 38, 86, 0.85);
+  border-color: rgba(203, 187, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Animated Typing Indicator Bubble */
+.oneora-ai-typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 24px;
+  border-bottom-left-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #3E26A0;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F2FF 100%);
+  border: 1px solid rgba(91, 63, 208, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 10px 20px -12px rgba(91, 63, 208, 0.26);
+}
+
+html.dark .oneora-ai-typing-bubble {
+  color: #E4D9FF;
+  background: #231C35;
+  border-color: rgba(203, 187, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.oneora-ai-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.oneora-ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #5B3FD0;
+  animation: oneoraTypingWave 1.1s ease-in-out infinite;
+}
+
+html.dark .oneora-ai-dot {
+  background: #CBBBFF;
+}
+
+.oneora-ai-dot:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.oneora-ai-dot:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes oneoraTypingWave {
+  0%, 60%, 100% {
+    transform: translateY(0) scale(0.86);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-5px) scale(1.1);
+    opacity: 1;
+  }
+}
+
+/* Frosted Pill Composer */
+.oneora-ai-composer {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+}
+
+html.dark .oneora-ai-composer {
+  background: rgba(28, 22, 43, 0.9);
+  border-top-color: rgba(203, 187, 255, 0.14);
+}
+
+.oneora-ai-icon-btn {
+  background: #FFF7EE;
+  border: 1px solid rgba(43, 34, 54, 0.12);
+  color: #2B2236;
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), border-color 200ms ease;
+}
+
+.oneora-ai-icon-btn:active {
+  transform: scale(0.94);
+}
+
+html.dark .oneora-ai-icon-btn {
+  background: #171224;
+  border-color: rgba(203, 187, 255, 0.16);
+  color: #F5EEFF;
+}
+
+.oneora-ai-send-btn {
+  background: linear-gradient(180deg, #6B4FE2 0%, #5437C6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 10px 20px -10px rgba(91, 63, 208, 0.62);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-ai-send-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* 3. Glossy Polish Across Reader, Vault, Money, Profile, Settings & All Tool Lists */
+#pdfReaderTool .pastel-stage3-card,
+#vaultMainContent .pastel-stage3-card,
+#oneoraMoneyTab .pastel-stage3-card,
+#profileSettingsTab .pastel-stage3-card,
+#dailyUtilitiesHub .pastel-stage3-card,
+#indiaEssentials .pastel-stage3-card,
+#recentActivityTab .pastel-stage3-card,
+#oneoraExtrasTab .pastel-stage3-card,
+#oneoraPlannerTab .pastel-stage3-card {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 44%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(43, 34, 54, 0.04),
+    0 14px 32px -22px rgba(43, 34, 54, 0.22);
+}
+
+html.dark #pdfReaderTool .pastel-stage3-card,
+html.dark #vaultMainContent .pastel-stage3-card,
+html.dark #oneoraMoneyTab .pastel-stage3-card,
+html.dark #profileSettingsTab .pastel-stage3-card,
+html.dark #dailyUtilitiesHub .pastel-stage3-card,
+html.dark #indiaEssentials .pastel-stage3-card,
+html.dark #recentActivityTab .pastel-stage3-card,
+html.dark #oneoraExtrasTab .pastel-stage3-card,
+html.dark #oneoraPlannerTab .pastel-stage3-card {
+  background-image: none;
+  background-color: #1F1830;
+  border-color: rgba(203, 187, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 36px -18px rgba(0, 0, 0, 0.65);
+}
+
+/* Money KPI Tiles & Reader Format Pills Gloss + Dark Rim Lights */
+#oneoraMoneyTab .pastel-kpi-tile {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 52%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 10px 22px -16px rgba(43, 34, 54, 0.22);
+  transition: transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+#oneoraMoneyTab .pastel-kpi-tile:active {
+  transform: scale(0.96);
+}
+
+html.dark #oneoraMoneyTab .pastel-kpi-tile {
+  background-image: none;
+  border: 1px solid rgba(203, 187, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 24px -16px rgba(0, 0, 0, 0.6);
+}
+
+/* Profile Rows, Settings Controls, Reader & Vault Buttons Tactile Press Scale */
+.oneora-profile-row,
+.oneora-switch-row,
+.pb-doc-format-btn,
+.pastel-pill-tab,
+#profileSettingsTab [data-theme-mode],
+#profileSettingsTab [data-set-lang],
+#profileSettingsTab [data-font-scale],
+#profileSettingsTab [data-set-persona],
+#vaultMainContent button,
+#pdfReaderTool button,
+#oneoraMoneyTab button,
+#dailyUtilitiesHub [data-open-tool],
+#indiaEssentials [data-open-tool] {
+  transition:
+    transform 240ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.oneora-profile-row:active,
+.pb-doc-format-btn:active,
+.pastel-pill-tab:active,
+#profileSettingsTab [data-theme-mode]:active,
+#profileSettingsTab [data-set-lang]:active,
+#profileSettingsTab [data-font-scale]:active,
+#profileSettingsTab [data-set-persona]:active,
+#dailyUtilitiesHub [data-open-tool]:active,
+#indiaEssentials [data-open-tool]:active {
+  transform: scale(0.96);
+}
+
+/* Dark Mode Rim Lights on Rows, Inset Tiles & Diagnostics Sheet */
+html.dark .oneora-profile-row,
+html.dark .oneora-switch-row,
+html.dark .pastel-inset-tile {
+  background-color: #1A1429;
+  border-color: rgba(203, 187, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+html.dark #oneoraDiagnosticsModal > div:last-child,
+html.dark #oneoraRateSheet > div:last-child,
+html.dark #oneoraChangelogSheet > div:last-child,
+html.dark #vaultExpirySheet > div:last-child {
+  background-color: #1E172F;
+  border-color: rgba(203, 187, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 -18px 44px -14px rgba(0, 0, 0, 0.78);
+}
+
+/* Universal Tool Lists Glossy Interactive Surface */
+#dailyUtilitiesHub [data-open-tool],
+#indiaEssentials [data-open-tool],
+#vaultFilesList > div,
+#recentFilesList > div {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 22px -16px rgba(43, 34, 54, 0.18);
+}
+
+html.dark #dailyUtilitiesHub [data-open-tool],
+html.dark #indiaEssentials [data-open-tool],
+html.dark #vaultFilesList > div,
+html.dark #recentFilesList > div {
+  border-color: rgba(203, 187, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 24px -16px rgba(0, 0, 0, 0.62);
+}
+
+/* 4. Low-End Device & Reduced Motion Fallbacks for Stage 7 */
+html.oneora-reduce-effects .oneora-ai-control-pill,
+html.oneora-reduce-effects .oneora-ai-composer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.oneora-reduce-effects .oneora-stagger-in,
+html.oneora-reduce-effects .oneora-ai-bubble-enter {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oneora-stagger-in,
+  .oneora-ai-bubble-enter,
+  .oneora-ai-dot {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

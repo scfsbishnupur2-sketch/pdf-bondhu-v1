@@ -754,6 +754,14 @@
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+    diagHaptic('medium');
+  }
+
+  function diagHaptic(kind) {
+    try {
+      if (typeof global.haptic === 'function') global.haptic(kind || 'light');
+      else if (global.OneoraHaptics && typeof global.OneoraHaptics.trigger === 'function') global.OneoraHaptics.trigger(kind || 'light');
+    } catch (e) {}
   }
 
   function showDiagAiResult(kind, text) {
@@ -762,10 +770,13 @@
     box.classList.remove('hidden');
     if (kind === 'ok') {
       box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]';
+      diagHaptic('success');
     } else if (kind === 'loading') {
       box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#E4D9FF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF]';
+      diagHaptic('light');
     } else {
       box.className = 'rounded-[16px] px-3.5 py-2.5 text-xs font-bold leading-snug bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]';
+      diagHaptic('error');
     }
     box.textContent = text;
   }
@@ -949,6 +960,7 @@
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         Capabilities.copyText(buildDiagnosticsReport(null)).then(function (ok) {
+          diagHaptic(ok ? 'success' : 'error');
           if (global.utils && global.utils.showToast) {
             global.utils.showToast(ok ? 'Copied' : 'Copy Failed', ok ? 'Diagnostics report copied to clipboard.' : 'Clipboard unavailable.', ok ? 'success' : 'error');
           }
@@ -958,6 +970,7 @@
     var clearBtn = document.getElementById('oneoraDiagClearBtn');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
+        diagHaptic('medium');
         saveErrorLog([]);
         renderDiagnosticsModal();
       });

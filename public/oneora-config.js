@@ -9,7 +9,7 @@
 //     var ONEORA_API_BASE = "https://YOUR-BACKEND.vercel.app";
 // - Leave empty ("") to use same-origin on the website.
 // - Never put any AI provider key (Gemini/OpenAI) in this file — provider keys stay on the server only.
-var ONEORA_API_BASE = ""; // Placeholder: "https://YOUR-BACKEND.vercel.app"
+var ONEORA_API_BASE = "https://pdf-bondhu-v1.vercel.app";
 var ONEORA_APP_KEY = "";  // Optional app header sent as X-Oneora-Key
 
 // Optional explicit overrides (left empty to derive automatically from ONEORA_API_BASE)
@@ -35,7 +35,7 @@ var ADMOB_SLOTS = {
   "use strict";
 
   var APP_NAME = "ONEORA";
-  var APP_VERSION = "4.0.0";
+  var APP_VERSION = "4.7.0";
   var DEFAULT_TIMEOUT_MS = 25000;
 
   // Legacy -> ONEORA localStorage key map (one-time non-destructive migration)
@@ -118,13 +118,24 @@ var ADMOB_SLOTS = {
     return false;
   }
 
+  function isLocalPreviewHost() {
+    try {
+      if (isInstalledAppContext()) return false;
+      var host = global.location && global.location.hostname ? String(global.location.hostname).toLowerCase() : "";
+      if (!host) return false;
+      return host === "localhost" || host === "127.0.0.1" || host.slice(-8) === ".run.app";
+    } catch (e) {}
+    return false;
+  }
+
   function getApiBase() {
-    var configured = cleanEndpointUrl(ONEORA_API_BASE);
-    if (configured) return configured;
     try {
       var stored = cleanEndpointUrl(global.localStorage && global.localStorage.getItem("oneora_api_base"));
       if (stored) return stored;
     } catch (e) {}
+    if (isLocalPreviewHost()) return "";
+    var configured = cleanEndpointUrl(ONEORA_API_BASE);
+    if (configured) return configured;
     return "";
   }
 

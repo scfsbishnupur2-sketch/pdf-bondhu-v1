@@ -94,10 +94,23 @@
       }
     });
   }
-  function haptic(ms) {
-    if (global.OneoraCapabilities && global.OneoraCapabilities.vibrate) {
-      global.OneoraCapabilities.vibrate(ms || 10);
-    }
+  function haptic(kindOrMs) {
+    try {
+      var kind = "light";
+      if (typeof kindOrMs === "string" && kindOrMs) {
+        kind = kindOrMs;
+      } else if (typeof kindOrMs === "number") {
+        kind = kindOrMs >= 20 ? "medium" : kindOrMs <= 8 ? "select" : "light";
+      }
+      if (typeof global.haptic === "function") {
+        global.haptic(kind);
+        return;
+      }
+      if (global.OneoraHaptics && typeof global.OneoraHaptics.trigger === "function") {
+        global.OneoraHaptics.trigger(kind);
+        return;
+      }
+    } catch (e) {}
   }
   function showToast(title, msg, type) {
     if (global.utils && typeof global.utils.showToast === "function") {
