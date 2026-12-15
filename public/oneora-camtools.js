@@ -586,6 +586,18 @@
 
   function openAndroidOrGuideLocationSettings() {
     try {
+      if (gpsState.locStatus === "gps_off" && global.AndroidBridge && typeof global.AndroidBridge.openLocationSettings === "function") {
+        global.AndroidBridge.openLocationSettings();
+        return;
+      }
+      if (gpsState.locStatus === "apk_update") {
+        showToast(
+          "Update ONEORA APK Required",
+          "Your installed APK does not include Android Location permission yet. Download and install the latest ONEORA APK from GitHub Releases.",
+          "warning"
+        );
+        return;
+      }
       if (global.AndroidBridge && typeof global.AndroidBridge.openAppSettings === "function") {
         global.AndroidBridge.openAppSettings();
         return;
@@ -601,6 +613,40 @@
       "info"
     );
   }
+
+  function applyGpsFix(lat, lon, alt, accuracy, heading) {
+    if (lat == null || lon == null || !isFinite(Number(lat)) || !isFinite(Number(lon))) return;
+    gpsState.locStatus = "ready";
+    gpsState.locError = "";
+    gpsState.lat = Number(lat);
+    gpsState.lon = Number(lon);
+    if (alt != null && isFinite(Number(alt))) gpsState.alt = Number(alt);
+    if (accuracy != null && isFinite(Number(accuracy))) gpsState.accuracy = Number(accuracy);
+    if (heading != null && isFinite(Number(heading))) gpsState.heading = Number(heading);
+    updateGpsStatusPills();
+    updateGpsOverlay();
+    reverseGeocodeCached(gpsState.lat, gpsState.lon);
+    loadMapThumbnail(gpsState.lat, gpsState.lon);
+  }
+
+  global.onOneoraNativeLocation = function(loc) {
+    if (!loc || typeof loc !== "object") return;
+    applyGpsFix(loc.lat, loc.lon, loc.altitude, loc.accuracy, loc.heading);
+  };
+
+  global.onOneoraNativeLocationResult = function(granted) {
+    if (granted) {
+      gpsState.locStatus = "waiting";
+      gpsState.locError = "";
+      updateGpsStatusPills();
+      startGpsLocation();
+    } else {
+      gpsState.locStatus = "denied";
+      gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Tap to open Settings.");
+      updateGpsStatusPills();
+      updateGpsOverlay();
+    }
+  };
 
   function stopGpsCam() {
     if (gpsState.countdownTimer) {
@@ -620,6 +666,11 @@
       try { navigator.geolocation.clearWatch(gpsState.watchId); } catch (e) {}
       gpsState.watchId = null;
     }
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.stopNativeLocationUpdates === "function") {
+        global.AndroidBridge.stopNativeLocationUpdates();
+      }
+    } catch (e) {}
     if (gpsState.orientHandler) {
       global.removeEventListener("deviceorientationabsolute", gpsState.orientHandler, true);
       global.removeEventListener("deviceorientation", gpsState.orientHandler, true);
@@ -640,45 +691,107 @@
     document.body.style.overflow = "";
   }
 
-  function startGpsLocation() {
-    if (!navigator || !navigator.geolocation) {
-      gpsState.locStatus = "unsupported";
-      gpsState.locError = tr("gpsUnsupported", "Geolocation is not supported on this device/browser.");
-      updateGpsStatusPills();
-      return;
-    }
-    if (gpsState.watchId !== null) {
+  function startGpsLocation(fromUserTap) {
+    if (gpsState.watchId !== null && navigator && navigator.geolocation) {
       try { navigator.geolocation.clearWatch(gpsState.watchId); } catch (e) {}
       gpsState.watchId = null;
     }
+
+    var bridge = global.AndroidBridge || null;
+    var isLegacyApkWithoutLoc = !!(bridge && typeof bridge.hasLocationPermission !== "function");
 
     gpsState.locStatus = "waiting";
     gpsState.locError = "";
     updateGpsStatusPills();
     updateGpsOverlay();
 
+    // 1. Native Android LocationManager path (fast, reliable on all Android WebViews)
+    if (bridge && typeof bridge.hasLocationPermission === "function") {
+      var hasPerm = false;
+      try { hasPerm = !!bridge.hasLocationPermission(); } catch (e) {}
+
+      if (!hasPerm) {
+        if (typeof bridge.requestLocationPermission === "function") {
+          try {
+            if (!gpsState._nativePermAsked || fromUserTap) {
+              gpsState._nativePermAsked = true;
+              bridge.requestLocationPermission();
+              return;
+            }
+          } catch (e) {}
+        }
+        gpsState.locStatus = "denied";
+        gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Tap to open Settings.");
+        updateGpsStatusPills();
+        updateGpsOverlay();
+        return;
+      }
+
+      // Permission granted: check if Phone GPS / Location toggle is ON
+      if (typeof bridge.isDeviceLocationEnabled === "function") {
+        try {
+          if (!bridge.isDeviceLocationEnabled()) {
+            gpsState.locStatus = "gps_off";
+            gpsState.locError = "Phone Location/GPS is turned off. Tap to enable.";
+            updateGpsStatusPills();
+            updateGpsOverlay();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      // Immediately read cached native location for instant coordinates
+      if (typeof bridge.getNativeLocationJson === "function") {
+        try {
+          var rawLoc = bridge.getNativeLocationJson();
+          if (rawLoc) {
+            var parsed = JSON.parse(rawLoc);
+            if (parsed && parsed.lat != null && parsed.lon != null) {
+              applyGpsFix(parsed.lat, parsed.lon, parsed.altitude, parsed.accuracy, parsed.heading);
+            }
+          }
+        } catch (e) {}
+      }
+
+      // Subscribe to live native GPS + Network + Fused updates
+      if (typeof bridge.startNativeLocationUpdates === "function") {
+        try { bridge.startNativeLocationUpdates(); } catch (e) {}
+      }
+    }
+
+    // 2. Standard browser Geolocation API (runs in web browsers & as secondary source in WebView)
+    if (!navigator || !navigator.geolocation) {
+      if (gpsState.lat == null) {
+        gpsState.locStatus = "unsupported";
+        gpsState.locError = tr("gpsUnsupported", "Geolocation is not supported on this device/browser.");
+        updateGpsStatusPills();
+      }
+      return;
+    }
+
     gpsState.watchId = navigator.geolocation.watchPosition(
       function(pos) {
         if (!pos || !pos.coords) return;
-        gpsState.locStatus = "ready";
-        gpsState.locError = "";
-        gpsState.lat = pos.coords.latitude;
-        gpsState.lon = pos.coords.longitude;
-        gpsState.alt = pos.coords.altitude;
-        gpsState.accuracy = pos.coords.accuracy;
-        if (pos.coords.heading != null && isFinite(pos.coords.heading)) {
-          gpsState.heading = pos.coords.heading;
-        }
-        updateGpsStatusPills();
-        updateGpsOverlay();
-        reverseGeocodeCached(gpsState.lat, gpsState.lon);
-        loadMapThumbnail(gpsState.lat, gpsState.lon);
+        applyGpsFix(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.altitude,
+          pos.coords.accuracy,
+          pos.coords.heading
+        );
       },
       function(err) {
+        // If native Android LocationManager already gave a valid fix, ignore WebView geolocation errors
+        if (gpsState.lat != null && gpsState.lon != null) return;
         var code = err ? err.code : 0;
         if (code === 1) {
-          gpsState.locStatus = "denied";
-          gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Tap to open Settings.");
+          if (isLegacyApkWithoutLoc) {
+            gpsState.locStatus = "apk_update";
+            gpsState.locError = "Install latest ONEORA APK for Location permission.";
+          } else {
+            gpsState.locStatus = "denied";
+            gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Tap to open Settings.");
+          }
         } else if (code === 2) {
           gpsState.locStatus = "waiting";
           gpsState.locError = tr("gpsUnavailableMsg", "Searching for GPS signal…");
@@ -780,10 +893,15 @@
     var dot = document.getElementById("oneoraGpsPillDot");
     var lbl = document.getElementById("oneoraGpsPillText");
     if (!dot || !lbl) return;
-    dot.className = "oneora-gps-dot" + (gpsState.locStatus === "ready" ? " is-ready" : gpsState.locStatus === "denied" ? " is-denied" : "");
+    var isErr = gpsState.locStatus === "denied" || gpsState.locStatus === "gps_off" || gpsState.locStatus === "apk_update";
+    dot.className = "oneora-gps-dot" + (gpsState.locStatus === "ready" ? " is-ready" : isErr ? " is-denied" : "");
     if (gpsState.locStatus === "ready") {
       var accTxt = gpsState.accuracy != null && isFinite(gpsState.accuracy) ? (" ±" + Math.round(gpsState.accuracy) + "m") : "";
       lbl.textContent = "GPS" + accTxt;
+    } else if (gpsState.locStatus === "gps_off") {
+      lbl.textContent = "GPS Off · Tap";
+    } else if (gpsState.locStatus === "apk_update") {
+      lbl.textContent = "Update APK · GPS";
     } else if (gpsState.locStatus === "denied") {
       lbl.textContent = "Location off · Tap";
     } else if (gpsState.locStatus === "unsupported") {
@@ -1395,10 +1513,17 @@
     var statusPillBtn = document.getElementById("oneoraGpsStatusPillBtn");
     if (statusPillBtn) statusPillBtn.addEventListener("click", function() {
       haptic("light");
-      if (gpsState.locStatus === "denied") {
+      if (gpsState.locStatus === "gps_off" || gpsState.locStatus === "apk_update") {
         openAndroidOrGuideLocationSettings();
+      } else if (gpsState.locStatus === "denied") {
+        if (global.AndroidBridge && typeof global.AndroidBridge.requestLocationPermission === "function" && !gpsState._reprompted) {
+          gpsState._reprompted = true;
+          startGpsLocation(true);
+        } else {
+          openAndroidOrGuideLocationSettings();
+        }
       } else {
-        startGpsLocation();
+        startGpsLocation(true);
       }
     });
 
@@ -2738,9 +2863,15 @@
       stopStream(gpsState.stream);
       gpsState.stream = null;
       gpsState.track = null;
+      try {
+        if (global.AndroidBridge && typeof global.AndroidBridge.stopNativeLocationUpdates === "function") {
+          global.AndroidBridge.stopNativeLocationUpdates();
+        }
+      } catch (e) {}
     } else {
       if (!gpsState.stream) startGpsCameraStream();
-      if (gpsState.locStatus === "denied" || gpsState.lat == null) startGpsLocation();
+      gpsState._reprompted = false;
+      startGpsLocation(false);
     }
   });
 

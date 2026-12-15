@@ -869,17 +869,21 @@
 
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <label for="pdfIncTargetVal" class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Target File Size (Tolerance ±1 KB)</label>
+                <label for="pdfIncTargetVal" class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Target File Size (Up to 50 MB · ±1 KB)</label>
                 <div class="flex flex-wrap gap-1.5">
                   <button type="button" data-val="100" data-unit="KB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">100 KB</button>
                   <button type="button" data-val="200" data-unit="KB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">200 KB</button>
                   <button type="button" data-val="500" data-unit="KB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">500 KB</button>
                   <button type="button" data-val="1" data-unit="MB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">1 MB</button>
+                  <button type="button" data-val="5" data-unit="MB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">5 MB</button>
+                  <button type="button" data-val="10" data-unit="MB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">10 MB</button>
+                  <button type="button" data-val="25" data-unit="MB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">25 MB</button>
+                  <button type="button" data-val="50" data-unit="MB" class="pdf-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">50 MB</button>
                 </div>
               </div>
 
               <div class="flex items-center gap-2.5">
-                <input type="number" id="pdfIncTargetVal" value="500" min="1" max="100000" step="any" placeholder="Custom target" class="pastel-pill-input flex-1 text-base font-extrabold tabular-nums" />
+                <input type="number" id="pdfIncTargetVal" value="500" min="1" max="51200" step="any" placeholder="Custom target (max 50 MB)" class="pastel-pill-input flex-1 text-base font-extrabold tabular-nums" />
                 <select id="pdfIncTargetUnit" aria-label="Target size unit" class="pastel-pill-input w-28 text-sm font-extrabold">
                   <option value="KB" selected>KB</option>
                   <option value="MB">MB</option>
@@ -1891,17 +1895,21 @@
 
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <label for="imgIncTargetVal" class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Target File Size</label>
+                <label for="imgIncTargetVal" class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Target File Size (Up to 50 MB)</label>
                 <div class="flex flex-wrap gap-1.5">
                   <button type="button" data-val="100" data-unit="KB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">100 KB</button>
                   <button type="button" data-val="200" data-unit="KB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">200 KB</button>
                   <button type="button" data-val="500" data-unit="KB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">500 KB</button>
                   <button type="button" data-val="1" data-unit="MB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">1 MB</button>
+                  <button type="button" data-val="5" data-unit="MB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">5 MB</button>
+                  <button type="button" data-val="10" data-unit="MB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">10 MB</button>
+                  <button type="button" data-val="25" data-unit="MB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">25 MB</button>
+                  <button type="button" data-val="50" data-unit="MB" class="img-inc-preset px-3 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C2E] text-xs font-extrabold tabular-nums min-h-[36px]">50 MB</button>
                 </div>
               </div>
 
               <div class="flex items-center gap-2.5">
-                <input type="number" id="imgIncTargetVal" value="200" min="1" max="50000" step="any" placeholder="Custom target" class="pastel-pill-input flex-1 text-base font-extrabold tabular-nums" />
+                <input type="number" id="imgIncTargetVal" value="200" min="1" max="51200" step="any" placeholder="Custom target (max 50 MB)" class="pastel-pill-input flex-1 text-base font-extrabold tabular-nums" />
                 <select id="imgIncTargetUnit" aria-label="Target image size unit" class="pastel-pill-input w-28 text-sm font-extrabold">
                   <option value="KB" selected>KB</option>
                   <option value="MB">MB</option>

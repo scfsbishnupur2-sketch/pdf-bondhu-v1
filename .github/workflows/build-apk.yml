@@ -20,15 +20,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configure Android SDK 35
+      - name: Configure Android SDK 36
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "Using Android SDK at: $SDK_DIR"
@@ -37,16 +37,16 @@ jobs:
           SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMANAGER" ]; then
             (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0"
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36" "build-tools;36.0.0"
           else
             mkdir -p "$SDK_DIR/licenses"
             printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_DIR/licenses/android-sdk-license"
           fi
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       - name: Restore Cached Fallback Signing Keystore (when Secrets not set)
         uses: actions/cache@v4
@@ -62,7 +62,7 @@ jobs:
           SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p android/keystore
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASS" ] && [ -n "$SECRET_KEY_ALIAS" ] && [ -n "$SECRET_KEY_PASS" ]; then
             KEYSTORE_FILE="${{ github.workspace }}/android/keystore/oneora-release.jks"
             echo "Using permanent signing keystore from GitHub Secrets (seamless upgrades enabled)."
             printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
@@ -92,7 +92,7 @@ jobs:
           fi
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
 
@@ -112,13 +112,30 @@ jobs:
 
       - name: Build Signed Release APK & Play Store AAB
         working-directory: android
+        env:
+          ADMOB_APP_ID_RELEASE: ${{ secrets.ADMOB_APP_ID_RELEASE }}
+          ADMOB_BANNER_UNIT_ID_RELEASE: ${{ secrets.ADMOB_BANNER_UNIT_ID_RELEASE }}
+          ADMOB_NATIVE_UNIT_ID_RELEASE: ${{ secrets.ADMOB_NATIVE_UNIT_ID_RELEASE }}
+          ADMOB_REWARDED_UNIT_ID_RELEASE: ${{ secrets.ADMOB_REWARDED_UNIT_ID_RELEASE }}
         run: |
+          GRADLE_PROPS=(-PGITHUB_REPO="${{ github.repository }}")
           APP_URL_INPUT="${{ github.event.inputs.app_url }}"
           if [ -n "$APP_URL_INPUT" ]; then
-            gradle assembleRelease bundleRelease -PAPP_URL="$APP_URL_INPUT" -PGITHUB_REPO="${{ github.repository }}" --no-daemon
-          else
-            gradle assembleRelease bundleRelease -PGITHUB_REPO="${{ github.repository }}" --no-daemon
+            GRADLE_PROPS+=(-PAPP_URL="$APP_URL_INPUT")
           fi
+          if [ -n "$ADMOB_APP_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_APP_ID_RELEASE="$ADMOB_APP_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_BANNER_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_BANNER_UNIT_ID_RELEASE="$ADMOB_BANNER_UNIT_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_NATIVE_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_NATIVE_UNIT_ID_RELEASE="$ADMOB_NATIVE_UNIT_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_REWARDED_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_REWARDED_UNIT_ID_RELEASE="$ADMOB_REWARDED_UNIT_ID_RELEASE")
+          fi
+          gradle assembleRelease bundleRelease "${GRADLE_PROPS[@]}" --no-daemon
 
       - name: Verify APK Signature & Prepare Release Artifacts
         run: |
@@ -150,10 +167,10 @@ jobs:
         continue-on-error: true
         with:
           tag_name: v3.0-latest
-          name: ONEORA 3.0 (APK & Play Store AAB)
+          name: ONEORA 3.1 (APK & Play Store AAB)
           body: |
-            **ONEORA 3.0 — One App, More Possibilities**
-            - Download `ONEORA-3.0.apk` to install directly on Android phones.
+            **ONEORA — One App, More Possibilities**
+            - Download `ONEORA-3.0.apk` to install directly on Android phones (`com.oneora.app`).
             - Future web/UI updates arrive automatically inside the app via OTA (no reinstall needed).
             - Upload `ONEORA-3.0.aab` to Google Play Console for Play Store release.
           files: |

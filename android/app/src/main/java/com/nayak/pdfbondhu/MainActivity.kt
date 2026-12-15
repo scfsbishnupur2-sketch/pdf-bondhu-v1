@@ -15,6 +15,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.ExifInterface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -22,6 +25,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Looper
 import android.os.PowerManager
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -111,6 +115,8 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingShortcutTool: String? = null
     @Volatile private var pendingRecoveredScanUrl: String? = null
     private var isFlashlightOn = false
+    private var nativeLocationListener: LocationListener? = null
+    private val chunkedSaveFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -308,6 +314,17 @@ class MainActivity : AppCompatActivity() {
                 hasCoarseLocationPermission()
             runCatching {
                 callback?.invoke(origin, anyGranted, false)
+            }
+            runOnUiThread {
+                if (anyGranted) {
+                    startNativeLocationUpdatesInternal()
+                }
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "window.onOneoraNativeLocationResult && window.onOneoraNativeLocationResult($anyGranted);",
+                        null
+                    )
+                }
             }
         }
 
@@ -912,27 +929,29 @@ class MainActivity : AppCompatActivity() {
             ) {
                 if (callback == null) return
                 val safeOrigin = origin ?: ""
-                if (hasFineLocationPermission()) {
-                    callback.invoke(safeOrigin, true, false)
-                    return
-                }
-                pendingGeolocationCallback?.let { previous ->
-                    val previousOrigin = pendingGeolocationOrigin ?: ""
-                    runCatching { previous.invoke(previousOrigin, false, false) }
-                }
-                pendingGeolocationOrigin = safeOrigin
-                pendingGeolocationCallback = callback
-                runCatching {
-                    locationPermissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
+                runOnUiThread {
+                    if (hasFineLocationPermission() || hasCoarseLocationPermission()) {
+                        callback.invoke(safeOrigin, true, false)
+                        return@runOnUiThread
+                    }
+                    pendingGeolocationCallback?.let { previous ->
+                        val previousOrigin = pendingGeolocationOrigin ?: ""
+                        runCatching { previous.invoke(previousOrigin, false, false) }
+                    }
+                    pendingGeolocationOrigin = safeOrigin
+                    pendingGeolocationCallback = callback
+                    runCatching {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
                         )
-                    )
-                }.onFailure {
-                    pendingGeolocationOrigin = null
-                    pendingGeolocationCallback = null
-                    runCatching { callback.invoke(safeOrigin, false, false) }
+                    }.onFailure {
+                        pendingGeolocationOrigin = null
+                        pendingGeolocationCallback = null
+                        runCatching { callback.invoke(safeOrigin, false, false) }
+                    }
                 }
             }
         }
@@ -1540,6 +1559,120 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun isDeviceLocationEnabledInternal(): Boolean {
+        return runCatching {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm.isLocationEnabled
+            } else {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun locationToJson(loc: Location): String {
+        val obj = JSONObject()
+        obj.put("lat", loc.latitude)
+        obj.put("lon", loc.longitude)
+        if (loc.hasAccuracy()) obj.put("accuracy", loc.accuracy.toDouble())
+        if (loc.hasAltitude()) obj.put("altitude", loc.altitude)
+        if (loc.hasBearing()) obj.put("heading", loc.bearing.toDouble())
+        if (loc.hasSpeed()) obj.put("speed", loc.speed.toDouble())
+        obj.put("provider", loc.provider ?: "native")
+        obj.put("time", loc.time)
+        return obj.toString()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun getBestLastKnownLocation(): Location? {
+        if (!hasFineLocationPermission() && !hasCoarseLocationPermission()) return null
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val providers = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            providers.add(LocationManager.FUSED_PROVIDER)
+        }
+        providers.add(LocationManager.GPS_PROVIDER)
+        providers.add(LocationManager.NETWORK_PROVIDER)
+        providers.add(LocationManager.PASSIVE_PROVIDER)
+
+        var best: Location? = null
+        for (p in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+            if (best == null) {
+                best = loc
+            } else {
+                val timeDelta = loc.time - best.time
+                val isSignificantlyNewer = timeDelta > 60_000L
+                val isSignificantlyOlder = timeDelta < -60_000L
+                val isMoreAccurate = loc.hasAccuracy() && (!best.hasAccuracy() || loc.accuracy < best.accuracy)
+                if (isSignificantlyNewer || (!isSignificantlyOlder && isMoreAccurate)) {
+                    best = loc
+                }
+            }
+        }
+        return best
+    }
+
+    private fun dispatchNativeLocationToWeb(loc: Location) {
+        val json = locationToJson(loc)
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "window.onOneoraNativeLocation && window.onOneoraNativeLocation($json);",
+                    null
+                )
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startNativeLocationUpdatesInternal() {
+        runOnUiThread {
+            if (!hasFineLocationPermission() && !hasCoarseLocationPermission()) return@runOnUiThread
+            stopNativeLocationUpdatesInternal()
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@runOnUiThread
+
+            getBestLastKnownLocation()?.let { dispatchNativeLocationToWeb(it) }
+
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    dispatchNativeLocationToWeb(location)
+                }
+
+                @Deprecated("Deprecated in Android API 29")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            nativeLocationListener = listener
+
+            val candidates = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                candidates.add(LocationManager.FUSED_PROVIDER)
+            }
+            candidates.add(LocationManager.GPS_PROVIDER)
+            candidates.add(LocationManager.NETWORK_PROVIDER)
+
+            for (provider in candidates) {
+                runCatching {
+                    if (lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)) {
+                        lm.requestLocationUpdates(provider, 1500L, 1f, listener, Looper.getMainLooper())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopNativeLocationUpdatesInternal() {
+        val listener = nativeLocationListener ?: return
+        nativeLocationListener = null
+        runCatching {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            lm?.removeUpdates(listener)
+        }
+    }
+
     private fun isNetworkAvailable(): Boolean {
         return runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -1956,6 +2089,108 @@ class MainActivity : AppCompatActivity() {
                             null
                         )
                     }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun beginChunkedFileSave(token: String?, fileName: String?, mimeType: String?): Boolean {
+            val safeToken = token?.replace(Regex("[^a-zA-Z0-9_\\-]"), "")?.take(48).orEmpty()
+            if (safeToken.isBlank()) return false
+            return runCatching {
+                val dir = File(cacheDir, "chunked_saves").apply { mkdirs() }
+                val f = File(dir, "$safeToken.tmp")
+                if (f.exists()) f.delete()
+                f.createNewFile()
+                chunkedSaveFiles[safeToken] = f
+                true
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun appendChunkedFileSave(token: String?, base64Chunk: String?): Boolean {
+            val safeToken = token?.replace(Regex("[^a-zA-Z0-9_\\-]"), "")?.take(48).orEmpty()
+            val f = chunkedSaveFiles[safeToken] ?: return false
+            if (base64Chunk.isNullOrEmpty()) return true
+            return runCatching {
+                val bytes = Base64.decode(base64Chunk, Base64.DEFAULT)
+                FileOutputStream(f, true).use { out ->
+                    out.write(bytes)
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun finishChunkedFileSave(token: String?, fileName: String?, mimeType: String?) {
+            val safeToken = token?.replace(Regex("[^a-zA-Z0-9_\\-]"), "")?.take(48).orEmpty()
+            val tempFile = chunkedSaveFiles.remove(safeToken) ?: return
+            ioExecutor.execute {
+                try {
+                    val safeName = (fileName ?: "ONEORA_${System.currentTimeMillis()}.bin")
+                        .replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
+                        .ifBlank { "ONEORA_${System.currentTimeMillis()}.pdf" }
+                    val safeMime = mimeType?.ifBlank { "application/octet-stream" } ?: "application/octet-stream"
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(MediaStore.Downloads.MIME_TYPE, safeMime)
+                            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ONEORA")
+                            put(MediaStore.Downloads.IS_PENDING, 1)
+                        }
+                        val resolver = contentResolver
+                        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            resolver.openOutputStream(uri)?.use { out ->
+                                FileInputStream(tempFile).use { input ->
+                                    input.copyTo(out, 65536)
+                                    out.flush()
+                                }
+                            }
+                            values.clear()
+                            values.put(MediaStore.Downloads.IS_PENDING, 0)
+                            resolver.update(uri, values, null, null)
+                        }
+                    } else {
+                        val baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        val folder = File(baseDir, "ONEORA").apply { mkdirs() }
+                        val outFile = File(folder, safeName)
+                        FileInputStream(tempFile).use { input ->
+                            FileOutputStream(outFile).use { out ->
+                                input.copyTo(out, 65536)
+                                out.flush()
+                            }
+                        }
+                    }
+
+                    runOnUiThread {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Saved to Downloads/ONEORA/$safeName",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val quoted = JSONObject.quote(safeName)
+                        webView.evaluateJavascript(
+                            "window.onAndroidDownloadSuccess && window.onAndroidDownloadSuccess($quoted);",
+                            null
+                        )
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Save failed: ${e.localizedMessage ?: "Unknown error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val quotedErr = JSONObject.quote(e.localizedMessage ?: "Save failed")
+                        webView.evaluateJavascript(
+                            "window.onAndroidDownloadError && window.onAndroidDownloadError($quotedErr);",
+                            null
+                        )
+                    }
+                } finally {
+                    runCatching { tempFile.delete() }
                 }
             }
         }
@@ -2446,9 +2681,79 @@ class MainActivity : AppCompatActivity() {
                 hasFineLocationPermission() || hasCoarseLocationPermission()
             }.getOrDefault(false)
         }
+
+        @JavascriptInterface
+        fun requestLocationPermission() {
+            runOnUiThread {
+                if (hasFineLocationPermission() || hasCoarseLocationPermission()) {
+                    startNativeLocationUpdatesInternal()
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "window.onOneoraNativeLocationResult && window.onOneoraNativeLocationResult(true);",
+                            null
+                        )
+                    }
+                    return@runOnUiThread
+                }
+                runCatching {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }.onFailure {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "window.onOneoraNativeLocationResult && window.onOneoraNativeLocationResult(false);",
+                            null
+                        )
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun isDeviceLocationEnabled(): Boolean {
+            return isDeviceLocationEnabledInternal()
+        }
+
+        @JavascriptInterface
+        fun openLocationSettings() {
+            runOnUiThread {
+                runCatching {
+                    val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }.onFailure {
+                    openAppSettings()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getNativeLocationJson(): String {
+            return runCatching {
+                getBestLastKnownLocation()?.let { locationToJson(it) } ?: ""
+            }.getOrDefault("")
+        }
+
+        @JavascriptInterface
+        fun startNativeLocationUpdates() {
+            startNativeLocationUpdatesInternal()
+        }
+
+        @JavascriptInterface
+        fun stopNativeLocationUpdates() {
+            stopNativeLocationUpdatesInternal()
+        }
     }
 
     override fun onDestroy() {
+        stopNativeLocationUpdatesInternal()
+        chunkedSaveFiles.values.forEach { runCatching { it.delete() } }
+        chunkedSaveFiles.clear()
         pendingGeolocationOrigin = null
         pendingGeolocationCallback = null
         runCatching { adManager.onDestroy() }

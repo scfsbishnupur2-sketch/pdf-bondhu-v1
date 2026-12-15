@@ -23,7 +23,7 @@
     // Image (#D6E8FF)
     passportMaker: { cat: "image", actionId: "passportDownloadSheetPdfBtn", inputId: "passportPhotoInput", uploadTitle: "Upload a portrait photo", uploadHint: "35×45mm India, PAN, Visa & printable A4 sheet" },
     imageCompress: { cat: "image", actionId: "imgCompressActionBtn", inputId: "imgCompressInput", uploadTitle: "Drop photos here to shrink to KB", uploadHint: "Hit exact 20KB, 50KB, 100KB or custom target", dropzoneInject: true },
-    imageIncreaseSize: { cat: "image", actionId: "imgIncActionBtn", inputId: "imgIncInput", uploadTitle: "Choose JPG, PNG or WebP to increase size", uploadHint: "Hit exact 100KB, 200KB, 500KB, 1MB or custom locally" },
+    imageIncreaseSize: { cat: "image", actionId: "imgIncActionBtn", inputId: "imgIncInput", uploadTitle: "Choose JPG, PNG or WebP to increase size", uploadHint: "Hit exact 100KB to 50MB or custom target locally" },
     imgToPdf: { cat: "image", actionId: "imgToPdfActionBtn", inputId: "imgToPdfInput", uploadTitle: "Add JPG, PNG, or WebP photos", uploadHint: "Combine photos into one clean paginated PDF", dropzoneInject: true },
     imgResize: { cat: "image", actionId: "imgResizeActionBtn", inputId: "imgResizeInput", uploadTitle: "Upload photo or signature to resize", uploadHint: "Exact px & KB presets for PAN, SSC & UPSC forms" },
     idCardMaker: { cat: "image", actionId: "idCardGenerateBtn", inputId: "idFrontInput" },

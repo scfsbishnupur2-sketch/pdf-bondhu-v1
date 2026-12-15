@@ -102,12 +102,49 @@ const utils = {
   },
   downloadBlob(blob, filename) {
     utils.recordProcessedFile();
+    const mimeType = (blob && blob.type) || "application/octet-stream";
+    if (
+      window.AndroidBridge &&
+      blob &&
+      blob.size > 4 * 1024 * 1024 &&
+      typeof window.AndroidBridge.beginChunkedFileSave === "function" &&
+      typeof window.AndroidBridge.appendChunkedFileSave === "function" &&
+      typeof window.AndroidBridge.finishChunkedFileSave === "function"
+    ) {
+      (async () => {
+        const token = "save_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
+        try {
+          const started = window.AndroidBridge.beginChunkedFileSave(token, filename, mimeType);
+          if (!started) throw new Error("Chunked save init failed");
+          const chunkBytes = 1536 * 1024; // 1.5 MB binary (~2 MB base64 per JNI call)
+          for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+            const slice = blob.slice(offset, Math.min(blob.size, offset + chunkBytes));
+            const b64 = await new Promise((resolve, reject) => {
+              const r = new FileReader();
+              r.onloadend = () => {
+                const res = typeof r.result === "string" ? r.result : "";
+                const comma = res.indexOf(",");
+                resolve(comma >= 0 ? res.slice(comma + 1) : res);
+              };
+              r.onerror = () => reject(new Error("Chunk read failed"));
+              r.readAsDataURL(slice);
+            });
+            const ok = window.AndroidBridge.appendChunkedFileSave(token, b64);
+            if (!ok) throw new Error("Chunk write failed");
+          }
+          window.AndroidBridge.finishChunkedFileSave(token, filename, mimeType);
+        } catch (err) {
+          console.error("AndroidBridge chunked download failed:", err);
+          utils.showToast("Download Error", "Could not save large file to Downloads.", "error");
+        }
+      })();
+      return;
+    }
     if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === "function") {
       const reader = new FileReader();
       reader.onloadend = () => {
         try {
           const dataUrl = typeof reader.result === "string" ? reader.result : "";
-          const mimeType = blob.type || "application/octet-stream";
           window.AndroidBridge.saveBase64File(dataUrl, filename, mimeType);
         } catch (err) {
           console.error("AndroidBridge download failed:", err);
