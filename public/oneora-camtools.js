@@ -154,12 +154,13 @@
   function shareImageDataUrl(dataUrl, filename, title, text) {
     try {
       var blob = dataUrlToBlob(dataUrl);
-      if (navigator && typeof navigator.share === "function" && typeof File === "function") {
-        var file = new File([blob], filename, { type: blob.type || "image/jpeg" });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], title: title || "ONEORA", text: text || "" }).catch(function() {});
-          return;
-        }
+      if (typeof global.shareFile === "function") {
+        global.shareFile(blob, filename, {
+          title: title || "ONEORA",
+          text: text || "",
+          mimeType: blob.type || "image/jpeg"
+        });
+        return;
       }
     } catch (e) {}
     saveImageDataUrl(dataUrl, filename, "image/jpeg");
@@ -370,13 +371,14 @@
   }
 
   // =========================================================================
-  // 1. GPS MAP CAMERA
+  // 1. GPS MAP CAMERA (STAGE 3 FULL-SCREEN PHONE-NATIVE REBUILD)
   // =========================================================================
+  var GPS_MAP_STYLE_KEY = "oneora_gps_map_style_v1";
   var gpsState = {
     stream: null,
     track: null,
     facingMode: "environment", // environment | user
-    gridOn: true,
+    gridOn: false,
     torchOn: false,
     timerSec: 0, // 0 | 3 | 5 | 10
     countdownTimer: null,
@@ -386,11 +388,17 @@
       try { t = localStorage.getItem(GPS_TPL_KEY) || "classic"; } catch (e) {}
       return ["classic", "minimal", "field"].indexOf(t) >= 0 ? t : "classic";
     })(),
+    mapStyle: (function() {
+      var m = "";
+      try { m = localStorage.getItem(GPS_MAP_STYLE_KEY) || "normal"; } catch (e) {}
+      return ["normal", "satellite"].indexOf(m) >= 0 ? m : "normal";
+    })(),
     note: (function() {
       try { return localStorage.getItem(GPS_NOTE_KEY) || ""; } catch (e) { return ""; }
     })(),
     showAddress: true,
     showMapThumb: true,
+    showTelemetry: true,
     watchId: null,
     locStatus: "idle", // idle | waiting | ready | denied | unsupported
     locError: "",
@@ -399,14 +407,21 @@
     alt: null,
     accuracy: null,
     heading: null,
+    headline: "",
     address: "",
     lastGeocodeKey: "",
     mapTileImg: null,
     mapTileUrl: "",
     mapTileReady: false,
+    mapPinFracX: 0.5,
+    mapPinFracY: 0.5,
     orientHandler: null,
     clockTimer: null,
-    captures: [], // { dataUrl, filename, timeStr, coordsStr }
+    focusTimer: null,
+    fullOpen: false,
+    sheetOpen: false,
+    viewerIndex: -1,
+    captures: [], // { dataUrl, filename, timeStr, coordsStr, address }
     camError: ""
   };
 
@@ -417,35 +432,57 @@
     return Math.round(norm) + "° " + dirs[Math.round(norm / 45) % 8];
   }
 
-  function latLonToTile(lat, lon, zoom) {
-    var latRad = lat * Math.PI / 180;
+  function latLonToTileInfo(lat, lon, zoom) {
+    var clampedLat = clamp(lat, -85.0511, 85.0511);
+    var latRad = clampedLat * Math.PI / 180;
     var n = Math.pow(2, zoom);
-    var x = Math.floor((lon + 180) / 360 * n);
-    var y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-    return { x: x, y: y, z: zoom };
+    var xFloat = (lon + 180) / 360 * n;
+    var yFloat = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+    var x = Math.floor(xFloat);
+    var y = Math.floor(yFloat);
+    return {
+      x: x,
+      y: y,
+      z: zoom,
+      fracX: clamp(xFloat - x, 0.08, 0.92),
+      fracY: clamp(yFloat - y, 0.08, 0.92)
+    };
+  }
+
+  function buildMapTileUrl(tile, style) {
+    if (style === "satellite") {
+      return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + tile.z + "/" + tile.y + "/" + tile.x;
+    }
+    return "https://a.basemaps.cartocdn.com/rastertiles/voyager/" + tile.z + "/" + tile.x + "/" + tile.y + ".png";
   }
 
   function loadMapThumbnail(lat, lon) {
-    if (!gpsState.showMapThumb || !navigator.onLine) {
+    if (!gpsState.showMapThumb || lat == null || lon == null || !navigator.onLine) {
       gpsState.mapTileReady = false;
       updateGpsOverlay();
       return;
     }
-    var tile = latLonToTile(lat, lon, 15);
-    // CARTO Voyager raster tile (CORS-enabled for canvas burn-in, OSM data with attribution)
-    var url = "https://a.basemaps.cartocdn.com/rastertiles/voyager/" + tile.z + "/" + tile.x + "/" + tile.y + ".png";
-    if (url === gpsState.mapTileUrl && gpsState.mapTileReady) return;
+    var tile = latLonToTileInfo(lat, lon, 16);
+    gpsState.mapPinFracX = tile.fracX;
+    gpsState.mapPinFracY = tile.fracY;
+    var url = buildMapTileUrl(tile, gpsState.mapStyle);
+    if (url === gpsState.mapTileUrl && gpsState.mapTileReady) {
+      updateGpsOverlay();
+      return;
+    }
     gpsState.mapTileUrl = url;
     gpsState.mapTileReady = false;
 
     var img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = function() {
+      if (gpsState.mapTileUrl !== url) return;
       gpsState.mapTileImg = img;
       gpsState.mapTileReady = true;
       updateGpsOverlay();
     };
     img.onerror = function() {
+      if (gpsState.mapTileUrl !== url) return;
       gpsState.mapTileReady = false;
       updateGpsOverlay();
     };
@@ -453,48 +490,116 @@
   }
 
   function reverseGeocodeCached(lat, lon) {
-    if (!gpsState.showAddress) return;
+    if (!gpsState.showAddress || lat == null || lon == null) return;
     var key = lat.toFixed(4) + "," + lon.toFixed(4);
-    if (key === gpsState.lastGeocodeKey && gpsState.address) return;
+    if (key === gpsState.lastGeocodeKey && (gpsState.address || gpsState.headline)) return;
     gpsState.lastGeocodeKey = key;
 
     var cache = loadJson(GPS_GEO_CACHE_KEY, {});
-    if (cache[key] && cache[key].addr) {
-      gpsState.address = cache[key].addr;
+    if (cache[key] && (cache[key].addr || cache[key].headline)) {
+      gpsState.headline = cache[key].headline || "";
+      gpsState.address = cache[key].addr || "";
       updateGpsOverlay();
       return;
     }
     if (!navigator.onLine) {
-      gpsState.address = "";
       updateGpsOverlay();
       return;
     }
 
-    // Free client-side CORS-friendly reverse geocode (online only, lightly cached up to 30 places)
-    var url = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" +
+    function storeGeo(headline, fullAddr) {
+      if (!headline && !fullAddr) return;
+      if (headline) gpsState.headline = headline;
+      if (fullAddr) gpsState.address = fullAddr;
+      var c = loadJson(GPS_GEO_CACHE_KEY, {});
+      var keys = Object.keys(c);
+      if (keys.length >= 40) delete c[keys[0]];
+      c[key] = { headline: gpsState.headline, addr: gpsState.address, at: Date.now() };
+      saveJson(GPS_GEO_CACHE_KEY, c);
+      updateGpsOverlay();
+    }
+
+    // Fast primary: BigDataCloud CORS client reverse geocode
+    var bdcUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" +
       encodeURIComponent(lat.toFixed(5)) + "&longitude=" + encodeURIComponent(lon.toFixed(5)) + "&localityLanguage=en";
-    fetch(url).then(function(res) {
-      if (!res || !res.ok) throw new Error("Geocode failed");
+    fetch(bdcUrl).then(function(res) {
+      if (!res || !res.ok) throw new Error("BDC failed");
       return res.json();
     }).then(function(data) {
       if (!data) return;
-      var parts = [];
-      if (data.locality) parts.push(data.locality);
-      if (data.city && data.city !== data.locality) parts.push(data.city);
-      if (data.principalSubdivision) parts.push(data.principalSubdivision);
-      if (data.countryName) parts.push(data.countryName);
-      var addr = parts.join(", ");
-      if (addr) {
-        gpsState.address = addr;
-        var keys = Object.keys(cache);
-        if (keys.length >= 30) delete cache[keys[0]];
-        cache[key] = { addr: addr, at: Date.now() };
-        saveJson(GPS_GEO_CACHE_KEY, cache);
-        updateGpsOverlay();
+      var headParts = [];
+      if (data.city || data.locality) headParts.push(data.city || data.locality);
+      if (data.principalSubdivision) headParts.push(data.principalSubdivision);
+      if (data.countryName) headParts.push(data.countryName);
+      var addrParts = [];
+      if (data.locality) addrParts.push(data.locality);
+      if (data.city && data.city !== data.locality) addrParts.push(data.city);
+      if (data.postcode) addrParts.push(data.postcode);
+      if (data.principalSubdivision) addrParts.push(data.principalSubdivision);
+      if (data.countryName) addrParts.push(data.countryName);
+      storeGeo(headParts.join(", "), addrParts.join(", "));
+    }).catch(function() {});
+
+    // Secondary street/PIN enrichment via OSM Nominatim
+    var nomUrl = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+      encodeURIComponent(lat.toFixed(6)) + "&lon=" + encodeURIComponent(lon.toFixed(6)) + "&zoom=18&addressdetails=1";
+    fetch(nomUrl, { headers: { "Accept-Language": "en" } }).then(function(res) {
+      if (!res || !res.ok) throw new Error("Nominatim failed");
+      return res.json();
+    }).then(function(data) {
+      if (!data || !data.address) return;
+      var a = data.address;
+      var city = a.city || a.town || a.village || a.suburb || a.county || a.state_district || "";
+      var state = a.state || "";
+      var country = a.country || "";
+      var head = [city, state, country].filter(Boolean).join(", ");
+      var streetBits = [
+        a.road || a.pedestrian || a.neighbourhood || a.suburb || "",
+        a.city_district || a.town || a.village || "",
+        city,
+        a.postcode || "",
+        state
+      ].filter(Boolean);
+      // Deduplicate adjacent identical segments
+      var dedup = [];
+      for (var i = 0; i < streetBits.length; i++) {
+        if (dedup.indexOf(streetBits[i]) === -1) dedup.push(streetBits[i]);
       }
-    }).catch(function() {
-      // Quietly keep offline coordinates if network/geocode fails
-    });
+      if (dedup.length) storeGeo(head || gpsState.headline, dedup.join(", "));
+    }).catch(function() {});
+  }
+
+  function formatGpsReadableDate(now) {
+    var days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var hr24 = now.getHours();
+    var ampm = hr24 >= 12 ? "PM" : "AM";
+    var hr12 = hr24 % 12 || 12;
+    var tzMin = -now.getTimezoneOffset();
+    var tzSign = tzMin >= 0 ? "+" : "-";
+    var tzH = pad2(Math.floor(Math.abs(tzMin) / 60));
+    var tzM = pad2(Math.abs(tzMin) % 60);
+    return days[now.getDay()] + ", " + pad2(now.getDate()) + " " + months[now.getMonth()] + " " + now.getFullYear() +
+      " " + pad2(hr12) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds()) + " " + ampm +
+      " GMT" + tzSign + tzH + ":" + tzM;
+  }
+
+  function openAndroidOrGuideLocationSettings() {
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.openAppSettings === "function") {
+        global.AndroidBridge.openAppSettings();
+        return;
+      }
+      if (global.OneoraNative && typeof global.OneoraNative.call === "function" && global.OneoraNative.has("openAppSettings")) {
+        global.OneoraNative.call("openAppSettings");
+        return;
+      }
+    } catch (e) {}
+    showToast(
+      tr("gpsSettingsTitle", "Enable Location Permission"),
+      tr("gpsSettingsSteps", "Open Phone Settings -> Apps -> ONEORA (or Browser Site Settings) -> Permissions -> Location -> Allow."),
+      "info"
+    );
   }
 
   function stopGpsCam() {
@@ -506,6 +611,10 @@
     if (gpsState.clockTimer) {
       clearInterval(gpsState.clockTimer);
       gpsState.clockTimer = null;
+    }
+    if (gpsState.focusTimer) {
+      clearTimeout(gpsState.focusTimer);
+      gpsState.focusTimer = null;
     }
     if (gpsState.watchId !== null && navigator && navigator.geolocation) {
       try { navigator.geolocation.clearWatch(gpsState.watchId); } catch (e) {}
@@ -523,13 +632,19 @@
     gpsState.stream = null;
     gpsState.track = null;
     gpsState.torchOn = false;
+    gpsState.fullOpen = false;
+    gpsState.sheetOpen = false;
+    gpsState.viewerIndex = -1;
+    var modal = document.getElementById("oneoraGpsFullModal");
+    if (modal) modal.remove();
+    document.body.style.overflow = "";
   }
 
   function startGpsLocation() {
     if (!navigator || !navigator.geolocation) {
       gpsState.locStatus = "unsupported";
       gpsState.locError = tr("gpsUnsupported", "Geolocation is not supported on this device/browser.");
-      renderGpsStatusBanner();
+      updateGpsStatusPills();
       return;
     }
     if (gpsState.watchId !== null) {
@@ -539,7 +654,7 @@
 
     gpsState.locStatus = "waiting";
     gpsState.locError = "";
-    renderGpsStatusBanner();
+    updateGpsStatusPills();
     updateGpsOverlay();
 
     gpsState.watchId = navigator.geolocation.watchPosition(
@@ -554,7 +669,7 @@
         if (pos.coords.heading != null && isFinite(pos.coords.heading)) {
           gpsState.heading = pos.coords.heading;
         }
-        renderGpsStatusBanner();
+        updateGpsStatusPills();
         updateGpsOverlay();
         reverseGeocodeCached(gpsState.lat, gpsState.lon);
         loadMapThumbnail(gpsState.lat, gpsState.lon);
@@ -563,15 +678,15 @@
         var code = err ? err.code : 0;
         if (code === 1) {
           gpsState.locStatus = "denied";
-          gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Enable Location in your browser or Android App Settings to stamp GPS coordinates.");
+          gpsState.locError = tr("gpsDeniedMsg", "Location permission denied. Tap to open Settings.");
         } else if (code === 2) {
           gpsState.locStatus = "waiting";
-          gpsState.locError = tr("gpsUnavailableMsg", "Position unavailable right now. Move near a window or outdoors for a GPS satellite fix.");
+          gpsState.locError = tr("gpsUnavailableMsg", "Searching for GPS signal…");
         } else {
           gpsState.locStatus = "waiting";
-          gpsState.locError = tr("gpsTimeoutMsg", "Still waiting for a GPS lock…");
+          gpsState.locError = tr("gpsTimeoutMsg", "Waiting for GPS lock…");
         }
-        renderGpsStatusBanner();
+        updateGpsStatusPills();
         updateGpsOverlay();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
@@ -598,11 +713,11 @@
     gpsState.stream = null;
     gpsState.track = null;
     gpsState.camError = "";
-    renderGpsStatusBanner();
+    updateGpsCamErrorOverlay();
 
     if (!hasMediaDevices()) {
-      gpsState.camError = tr("camUnsupported", "Camera is not supported in this browser.");
-      renderGpsStatusBanner();
+      gpsState.camError = tr("camUnsupported", "Camera is not supported in this browser. You can still Stamp an existing Gallery photo.");
+      updateGpsCamErrorOverlay();
       return;
     }
 
@@ -610,7 +725,7 @@
       video: { facingMode: { ideal: gpsState.facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
     }).then(function(stream) {
-      if (activeSub !== "gpscam") {
+      if (!gpsState.fullOpen || activeSub !== "gpscam") {
         stopStream(stream);
         return;
       }
@@ -622,195 +737,192 @@
         vid.style.transform = gpsState.facingMode === "user" ? "scaleX(-1)" : "none";
         vid.play().catch(function() {});
       }
+      updateGpsCamErrorOverlay();
     }).catch(function(err) {
       var name = err && err.name ? err.name : "";
       gpsState.camError = (name === "NotAllowedError" || name === "PermissionDeniedError")
-        ? tr("camPermDenied", "Camera permission denied. Allow camera access in browser/app settings and tap Retry.")
+        ? tr("camPermDenied", "Camera permission denied. Allow camera access or import a Gallery photo to stamp.")
         : tr("camError", "Camera unavailable: ") + (err && err.message ? err.message : "No camera");
-      renderGpsStatusBanner();
+      updateGpsCamErrorOverlay();
     });
   }
 
   function getGpsStampLines() {
     var now = new Date();
-    var dateStr = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate()) + " " +
-      pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
-    var hasFix = gpsState.lat != null && gpsState.lon != null;
-    var decStr = hasFix
-      ? gpsState.lat.toFixed(6) + ", " + gpsState.lon.toFixed(6)
-      : tr("gpsWaitingShort", "Waiting for GPS...");
-    var dmsStr = hasFix
-      ? formatDmsString(gpsState.lat, true) + "  " + formatDmsString(gpsState.lon, false)
-      : "—";
+    var dateStr = formatGpsReadableDate(now);
+    var hasFix = gpsState.lat != null && gpsState.lon != null && isFinite(gpsState.lat) && isFinite(gpsState.lon);
+    var latStr = hasFix ? gpsState.lat.toFixed(6) + "°" : "—";
+    var lonStr = hasFix ? gpsState.lon.toFixed(6) + "°" : "—";
+    var decStr = hasFix ? ("Lat " + latStr + "  Long " + lonStr) : tr("gpsWaitingShort", "Acquiring GPS…");
+    var rawCoords = hasFix ? (gpsState.lat.toFixed(6) + ", " + gpsState.lon.toFixed(6)) : "—";
+    var dmsStr = hasFix ? (formatDmsString(gpsState.lat, true) + "  " + formatDmsString(gpsState.lon, false)) : "—";
     var altStr = gpsState.alt != null && isFinite(gpsState.alt) ? Math.round(gpsState.alt) + " m" : "—";
     var accStr = gpsState.accuracy != null && isFinite(gpsState.accuracy) ? "±" + Math.round(gpsState.accuracy) + " m" : "—";
     var hdgStr = headingDirLabel(gpsState.heading);
     return {
       dateStr: dateStr,
       hasFix: hasFix,
+      latStr: latStr,
+      lonStr: lonStr,
       decStr: decStr,
+      rawCoords: rawCoords,
       dmsStr: dmsStr,
       altStr: altStr,
       accStr: accStr,
       hdgStr: hdgStr,
+      headline: gpsState.showAddress && gpsState.headline ? gpsState.headline : "",
       address: gpsState.showAddress && gpsState.address ? gpsState.address : "",
       note: (gpsState.note || "").trim()
     };
   }
 
-  function renderGpsStatusBanner() {
-    var box = document.getElementById("oneoraGpsStatusBox");
+  function updateGpsStatusPills() {
+    var dot = document.getElementById("oneoraGpsPillDot");
+    var lbl = document.getElementById("oneoraGpsPillText");
+    if (!dot || !lbl) return;
+    dot.className = "oneora-gps-dot" + (gpsState.locStatus === "ready" ? " is-ready" : gpsState.locStatus === "denied" ? " is-denied" : "");
+    if (gpsState.locStatus === "ready") {
+      var accTxt = gpsState.accuracy != null && isFinite(gpsState.accuracy) ? (" ±" + Math.round(gpsState.accuracy) + "m") : "";
+      lbl.textContent = "GPS" + accTxt;
+    } else if (gpsState.locStatus === "denied") {
+      lbl.textContent = "Location off · Tap";
+    } else if (gpsState.locStatus === "unsupported") {
+      lbl.textContent = "No GPS";
+    } else {
+      lbl.textContent = "Locating…";
+    }
+  }
+
+  function updateGpsCamErrorOverlay() {
+    var box = document.getElementById("oneoraGpsCamFallback");
+    var msg = document.getElementById("oneoraGpsCamFallbackMsg");
     if (!box) return;
-    var html = [];
-
     if (gpsState.camError) {
-      html.push(
-        '<div class="p-3 rounded-2xl bg-[#FFE4E6] dark:bg-[#3B1822] border border-[#E11D48]/30 flex flex-wrap items-center justify-between gap-2 text-xs text-[#2B2236] dark:text-[#F5EEFF]">' +
-          '<span>' + escHtml(gpsState.camError) + '</span>' +
-          '<button type="button" id="oneoraGpsCamRetryBtn" class="min-h-[44px] px-4 rounded-xl bg-[#5B3FD0] text-white font-extrabold">' + escHtml(tr("sensorRetryBtn", "Retry")) + '</button>' +
-        '</div>'
-      );
+      if (msg) msg.textContent = gpsState.camError;
+      box.classList.remove("hidden");
+      box.classList.add("flex");
+    } else {
+      box.classList.add("hidden");
+      box.classList.remove("flex");
     }
-
-    if (gpsState.locStatus === "idle") {
-      html.push(
-        '<div class="p-3.5 rounded-2xl bg-[#CFF5FA]/80 dark:bg-[#183640]/90 border border-[#0891B2]/25 flex flex-wrap items-center justify-between gap-3 text-xs text-[#2B2236] dark:text-[#F5EEFF]">' +
-          '<div class="flex-1 min-w-[200px] leading-relaxed"><strong>' + escHtml(tr("gpsPermWhyTitle", "Location needed for GPS Stamp")) + ':</strong> ' +
-            escHtml(tr("gpsPermWhyDesc", "ONEORA reads your device GPS locally to stamp coordinates, altitude & EXIF onto photos. Nothing is uploaded.")) +
-          '</div>' +
-          '<button type="button" id="oneoraGpsEnableLocBtn" class="min-h-[44px] px-4 rounded-xl bg-[#5B3FD0] text-white font-extrabold whitespace-nowrap">' + escHtml(tr("gpsEnableBtn", "Enable GPS")) + '</button>' +
-        '</div>'
-      );
-    } else if (gpsState.locStatus === "waiting") {
-      html.push(
-        '<div class="p-3 rounded-2xl bg-[#FFF3CD]/85 dark:bg-[#3A2E14]/85 border border-[#D97706]/30 flex items-center justify-between gap-2 text-xs text-[#2B2236] dark:text-[#F5EEFF]">' +
-          '<span><strong>' + escHtml(tr("gpsWaitingTitle", "Waiting for GPS")) + ':</strong> ' + escHtml(gpsState.locError || tr("gpsWaitingDesc", "Acquiring high-accuracy location fix…")) + '</span>' +
-          '<button type="button" id="oneoraGpsRetryLocBtn" class="min-h-[44px] px-3 rounded-xl border border-[#D97706]/40 font-extrabold whitespace-nowrap">' + escHtml(tr("sensorRetryBtn", "Retry")) + '</button>' +
-        '</div>'
-      );
-    } else if (gpsState.locStatus === "denied" || gpsState.locStatus === "unsupported") {
-      html.push(
-        '<div class="p-3.5 rounded-2xl bg-[#FFE4E6] dark:bg-[#3B1822] border border-[#E11D48]/30 flex flex-wrap items-center justify-between gap-2 text-xs text-[#2B2236] dark:text-[#F5EEFF]">' +
-          '<div class="flex-1 min-w-[200px] leading-relaxed"><strong>' + escHtml(tr("gpsDeniedTitle", "Location Permission Denied")) + ':</strong> ' + escHtml(gpsState.locError) + '</div>' +
-          '<div class="flex items-center gap-2">' +
-            '<button type="button" id="oneoraGpsSettingsBtn" class="min-h-[44px] px-3.5 rounded-xl bg-[#E11D48] text-white font-extrabold whitespace-nowrap">' + escHtml(tr("gpsOpenSettingsBtn", "Settings Guide")) + '</button>' +
-            '<button type="button" id="oneoraGpsRetryLocBtn" class="min-h-[44px] px-3.5 rounded-xl bg-[#5B3FD0] text-white font-extrabold whitespace-nowrap">' + escHtml(tr("sensorRetryBtn", "Retry")) + '</button>' +
-          '</div>' +
-        '</div>'
-      );
-    }
-
-    box.innerHTML = html.join("");
-    var camRetry = document.getElementById("oneoraGpsCamRetryBtn");
-    if (camRetry) camRetry.addEventListener("click", startGpsCameraStream);
-    var enBtn = document.getElementById("oneoraGpsEnableLocBtn");
-    if (enBtn) enBtn.addEventListener("click", function() { haptic(10); startGpsLocation(); });
-    var retryLoc = document.getElementById("oneoraGpsRetryLocBtn");
-    if (retryLoc) retryLoc.addEventListener("click", function() { haptic(10); startGpsLocation(); });
-    var setBtn = document.getElementById("oneoraGpsSettingsBtn");
-    if (setBtn) setBtn.addEventListener("click", function() {
-      if (global.OneoraNative && typeof global.OneoraNative.call === "function" && global.OneoraNative.has("openAppSettings")) {
-        global.OneoraNative.call("openAppSettings");
-        return;
-      }
-      showToast(
-        tr("gpsSettingsTitle", "Enable Location Permission"),
-        tr("gpsSettingsSteps", "Open Phone Settings -> Apps -> ONEORA (or Browser Site Settings) -> Permissions -> Location -> Allow."),
-        "info"
-      );
-    });
   }
 
   function updateGpsOverlay() {
     var ov = document.getElementById("oneoraGpsStampPreview");
     if (!ov) return;
     var s = getGpsStampLines();
+    var pinLeft = (gpsState.mapPinFracX * 100).toFixed(1) + "%";
+    var pinTop = (gpsState.mapPinFracY * 100).toFixed(1) + "%";
+    var mapAttr = gpsState.mapStyle === "satellite" ? "Esri" : "©OSM";
     var thumbHtml = "";
     if (gpsState.showMapThumb && gpsState.mapTileReady && gpsState.mapTileUrl) {
       thumbHtml =
-        '<div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-white/30 shrink-0 relative bg-slate-800">' +
-          '<img src="' + escHtml(gpsState.mapTileUrl) + '" alt="Map thumbnail" class="w-full h-full object-cover" crossorigin="anonymous"/>' +
-          '<span class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="w-2.5 h-2.5 rounded-full bg-[#E11D48] border-2 border-white shadow"></span></span>' +
-          '<span class="absolute bottom-0 right-0 px-1 text-[7px] bg-black/60 text-white/80">©OSM</span>' +
+        '<div class="w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-xl overflow-hidden border border-white/30 shrink-0 relative bg-slate-900 shadow-inner">' +
+          '<img src="' + escHtml(gpsState.mapTileUrl) + '" alt="Map" class="w-full h-full object-cover" crossorigin="anonymous"/>' +
+          '<span style="left:' + pinLeft + ';top:' + pinTop + ';" class="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"><span class="block w-3 h-3 rounded-full bg-[#E11D48] border-2 border-white shadow-md"></span></span>' +
+          '<span class="absolute bottom-0 right-0 px-1 text-[7px] font-bold bg-black/65 text-white/85">' + mapAttr + '</span>' +
         '</div>';
     } else if (gpsState.showMapThumb) {
       thumbHtml =
-        '<div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border border-white/25 shrink-0 bg-slate-900/80 flex flex-col items-center justify-center text-[9px] text-white/75 text-center p-1">' +
-          '<span class="font-extrabold text-[10px]">GPS</span>' +
-          '<span>' + escHtml(s.hasFix ? "Offline" : "Wait") + '</span>' +
+        '<div class="w-[74px] h-[74px] sm:w-[88px] sm:h-[88px] rounded-xl border border-white/25 shrink-0 bg-slate-900/90 relative overflow-hidden flex flex-col items-center justify-center text-[9px] text-white/80 text-center p-1">' +
+          '<div class="absolute inset-y-0 left-1/2 w-px bg-white/15"></div>' +
+          '<div class="absolute inset-x-0 top-1/2 h-px bg-white/15"></div>' +
+          '<span class="relative z-10 w-2.5 h-2.5 rounded-full bg-[#E11D48] border-2 border-white mb-1"></span>' +
+          '<span class="relative z-10 font-extrabold text-[8.5px]">' + escHtml(s.hasFix ? "GPS Lock" : "Locating") + '</span>' +
         '</div>';
     }
 
     if (gpsState.template === "minimal") {
-      ov.className = "absolute bottom-3 right-3 max-w-[85%] rounded-2xl bg-black/65 backdrop-blur-md text-white px-3.5 py-2.5 text-[11px] leading-snug border border-white/15 pointer-events-none";
+      ov.className = "oneora-gps-stamp-card ml-auto max-w-[88%] rounded-2xl text-white px-3.5 py-2.5 text-[11px] leading-snug pointer-events-none";
       ov.innerHTML =
         (s.note ? '<div class="font-extrabold text-[#FBBF24] truncate">' + escHtml(s.note) + '</div>' : '') +
-        '<div class="font-extrabold tabular-nums">' + escHtml(s.decStr) + '</div>' +
-        '<div class="text-white/80 tabular-nums text-[10px]">' + escHtml(s.dmsStr) + '</div>' +
-        '<div class="text-white/75 tabular-nums text-[10px] mt-0.5">' + escHtml(s.dateStr) + ' · ' + escHtml(s.hdgStr) + '</div>';
+        (s.headline ? '<div class="font-extrabold text-white truncate">' + escHtml(s.headline) + '</div>' : '') +
+        '<div class="font-bold tabular-nums text-white/95">' + escHtml(s.decStr) + '</div>' +
+        (gpsState.showTelemetry ? '<div class="text-white/75 tabular-nums text-[10px]">Alt ' + escHtml(s.altStr) + ' · ' + escHtml(s.hdgStr) + '</div>' : '') +
+        '<div class="text-white/75 tabular-nums text-[10px] mt-0.5">' + escHtml(s.dateStr) + '</div>';
       return;
     }
 
     if (gpsState.template === "field") {
-      ov.className = "absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/95 via-slate-950/85 to-transparent text-white p-3.5 sm:p-4 text-[11px] leading-snug pointer-events-none";
+      ov.className = "w-full rounded-2xl bg-slate-950/88 border border-white/18 text-white p-3 text-[11px] leading-snug pointer-events-none shadow-lg";
       ov.innerHTML =
-        '<div class="flex items-end gap-3">' +
+        '<div class="flex items-center gap-3">' +
           thumbHtml +
           '<div class="min-w-0 flex-1 space-y-0.5">' +
             '<div class="flex items-center justify-between gap-2">' +
-              '<span class="font-extrabold text-xs text-[#38BDF8] truncate">' + escHtml(s.note || "ONEORA Field Geo-Tag") + '</span>' +
-              '<span class="text-[10px] text-white/80 tabular-nums shrink-0">' + escHtml(s.dateStr) + '</span>' +
+              '<span class="font-extrabold text-xs text-[#38BDF8] truncate">' + escHtml(s.note || "ONEORA Field Survey") + '</span>' +
+              '<span class="text-[9.5px] font-extrabold text-white/70 shrink-0">GPS</span>' +
             '</div>' +
-            (s.address ? '<div class="text-[11px] font-semibold text-white truncate">' + escHtml(s.address) + '</div>' : '') +
-            '<div class="font-bold tabular-nums text-white/95">Lat/Lon: ' + escHtml(s.decStr) + '</div>' +
-            '<div class="text-[10px] tabular-nums text-white/80">DMS: ' + escHtml(s.dmsStr) + '</div>' +
-            '<div class="text-[10px] tabular-nums text-white/80">Alt: ' + escHtml(s.altStr) + ' · Acc: ' + escHtml(s.accStr) + ' · Heading: ' + escHtml(s.hdgStr) + '</div>' +
+            (s.address ? '<div class="text-[10.5px] font-semibold text-white line-clamp-2">' + escHtml(s.address) + '</div>' : (s.headline ? '<div class="text-[11px] font-bold text-white truncate">' + escHtml(s.headline) + '</div>' : '')) +
+            '<div class="font-extrabold tabular-nums text-white">' + escHtml(s.decStr) + '</div>' +
+            '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(s.dmsStr) + '</div>' +
+            (gpsState.showTelemetry ? '<div class="text-[9.5px] tabular-nums text-white/80">Alt ' + escHtml(s.altStr) + ' · Acc ' + escHtml(s.accStr) + ' · ' + escHtml(s.hdgStr) + '</div>' : '') +
+            '<div class="text-[9.5px] tabular-nums text-white/75">' + escHtml(s.dateStr) + '</div>' +
           '</div>' +
         '</div>';
       return;
     }
 
-    // Default: Classic Bar
-    ov.className = "absolute bottom-2.5 inset-x-2.5 rounded-2xl bg-black/72 backdrop-blur-md text-white p-2.5 sm:p-3 text-[11px] leading-snug border border-white/15 pointer-events-none";
+    // Default: Classic GPS Map Camera Card
+    ov.className = "oneora-gps-stamp-card w-full rounded-2xl text-white p-2.5 sm:p-3 text-[11px] leading-snug pointer-events-none";
     ov.innerHTML =
       '<div class="flex items-center gap-2.5">' +
         thumbHtml +
         '<div class="min-w-0 flex-1 space-y-0.5">' +
-          (s.note ? '<div class="font-extrabold text-[#CBBBFF] truncate">' + escHtml(s.note) + '</div>' : '') +
-          (s.address ? '<div class="font-bold text-white truncate">' + escHtml(s.address) + '</div>' : '') +
-          '<div class="font-extrabold tabular-nums text-white">' + escHtml(s.decStr) + '</div>' +
-          '<div class="text-[10px] tabular-nums text-white/80">' + escHtml(s.dmsStr) + '</div>' +
-          '<div class="text-[10px] tabular-nums text-white/80">Alt ' + escHtml(s.altStr) + ' · Acc ' + escHtml(s.accStr) + ' · ' + escHtml(s.hdgStr) + ' · ' + escHtml(s.dateStr) + '</div>' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="font-extrabold text-[12px] text-white truncate">' + escHtml(s.headline || s.note || "GPS Map Camera") + '</span>' +
+            '<span class="text-[9px] font-extrabold text-[#CBBBFF] shrink-0">ONEORA</span>' +
+          '</div>' +
+          (s.note && s.headline ? '<div class="text-[10.5px] font-bold text-[#FBBF24] truncate">' + escHtml(s.note) + '</div>' : '') +
+          (s.address ? '<div class="text-[10.5px] font-medium text-white/90 line-clamp-2">' + escHtml(s.address) + '</div>' : '') +
+          '<div class="font-extrabold tabular-nums text-[10.5px] text-white">' + escHtml(s.decStr) + '</div>' +
+          (gpsState.showTelemetry ? '<div class="text-[9.5px] tabular-nums text-white/80">Alt ' + escHtml(s.altStr) + ' · ' + escHtml(s.hdgStr) + ' · ' + escHtml(s.accStr) + '</div>' : '') +
+          '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(s.dateStr) + '</div>' +
         '</div>' +
       '</div>';
   }
 
-  function burnGpsPhotoAndSave() {
-    var vid = document.getElementById("oneoraGpsVideo");
-    if (!vid || !vid.videoWidth || !vid.videoHeight) {
-      showToast(tr("camNotReady", "Camera not ready"), "", "warning");
-      return;
-    }
-    var w = vid.videoWidth;
-    var h = vid.videoHeight;
+  function burnGpsStampOntoSource(sourceEl, srcW, srcH, mirrorX) {
     var canvas = document.createElement("canvas");
+    var maxEdge = 2200;
+    var downScale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+    var w = Math.max(320, Math.round(srcW * downScale));
+    var h = Math.max(320, Math.round(srcH * downScale));
     canvas.width = w;
     canvas.height = h;
     var ctx = canvas.getContext("2d");
 
-    // Draw camera frame (mirror if front camera)
     ctx.save();
-    if (gpsState.facingMode === "user") {
+    if (mirrorX) {
       ctx.translate(w, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(vid, 0, 0, w, h);
+    ctx.drawImage(sourceEl, 0, 0, w, h);
     ctx.restore();
 
-    // Scale typography cleanly for image resolution
-    var scale = Math.max(0.85, Math.min(w, h) / 720);
+    var scale = Math.max(0.75, Math.min(w, h) / 720);
     var s = getGpsStampLines();
-    var pad = Math.round(22 * scale);
+    var pad = Math.round(20 * scale);
+    var fontFam = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
+
+    function wrapTextLines(text, maxW, maxLines) {
+      if (!text) return [];
+      var words = String(text).split(/\s+/);
+      var out = [];
+      var cur = "";
+      for (var i = 0; i < words.length; i++) {
+        var test = cur ? (cur + " " + words[i]) : words[i];
+        if (ctx.measureText(test).width <= maxW || !cur) {
+          cur = test;
+        } else {
+          out.push(cur);
+          cur = words[i];
+          if (out.length >= maxLines - 1) break;
+        }
+      }
+      if (cur && out.length < maxLines) out.push(cur);
+      return out;
+    }
 
     function drawMiniMap(mx, my, size) {
       ctx.save();
@@ -826,7 +938,7 @@
           ctx.fillRect(mx, my, size, size);
         }
       } else {
-        ctx.fillStyle = "#1E293B";
+        ctx.fillStyle = "#141B2D";
         ctx.fillRect(mx, my, size, size);
         ctx.strokeStyle = "rgba(255,255,255,0.22)";
         ctx.lineWidth = Math.max(1, scale);
@@ -835,100 +947,124 @@
         ctx.moveTo(mx, my + size / 2); ctx.lineTo(mx + size, my + size / 2);
         ctx.stroke();
       }
-      // Red pin dot
+      // Accurate fractional red pin position
+      var px = mx + size * (gpsState.mapTileReady ? gpsState.mapPinFracX : 0.5);
+      var py = my + size * (gpsState.mapTileReady ? gpsState.mapPinFracY : 0.5);
       ctx.fillStyle = "#E11D48";
       ctx.beginPath();
-      ctx.arc(mx + size / 2, my + size / 2, Math.round(6 * scale), 0, Math.PI * 2);
+      ctx.arc(px, py, Math.round(6.5 * scale), 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
       ctx.stroke();
+
+      // Subtle map attribution
+      ctx.fillStyle = "rgba(0,0,0,0.62)";
+      var attrW = Math.round(38 * scale);
+      var attrH = Math.round(14 * scale);
+      ctx.fillRect(mx + size - attrW, my + size - attrH, attrW, attrH);
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.font = "700 " + Math.round(9.5 * scale) + "px " + fontFam;
+      ctx.fillText(gpsState.mapStyle === "satellite" ? "Esri" : "©OSM", mx + size - attrW + Math.round(4 * scale), my + size - Math.round(3 * scale));
       ctx.restore();
     }
 
     if (gpsState.template === "minimal") {
-      var boxW = Math.min(w - pad * 2, Math.round(460 * scale));
+      var boxW = Math.min(w - pad * 2, Math.round(480 * scale));
       var lines = [];
-      if (s.note) lines.push({ txt: s.note, color: "#FBBF24", bold: true, sz: 22 });
-      lines.push({ txt: s.decStr, color: "#FFFFFF", bold: true, sz: 22 });
-      lines.push({ txt: s.dmsStr, color: "rgba(255,255,255,0.86)", bold: false, sz: 18 });
-      lines.push({ txt: s.dateStr + " · " + s.hdgStr, color: "rgba(255,255,255,0.8)", bold: false, sz: 17 });
-      var boxH = Math.round((lines.length * 29 + 28) * scale);
+      if (s.note) lines.push({ txt: s.note, color: "#FBBF24", bold: true, sz: 20 });
+      if (s.headline) lines.push({ txt: s.headline, color: "#FFFFFF", bold: true, sz: 20 });
+      lines.push({ txt: s.decStr, color: "#FFFFFF", bold: true, sz: 19 });
+      if (gpsState.showTelemetry) lines.push({ txt: "Alt " + s.altStr + " · " + s.hdgStr + " · " + s.accStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 16 });
+      lines.push({ txt: s.dateStr, color: "rgba(255,255,255,0.80)", bold: false, sz: 15.5 });
+      var boxH = Math.round((lines.length * 26 + 26) * scale);
       var bx = w - boxW - pad;
       var by = h - boxH - pad;
-      ctx.fillStyle = "rgba(15, 17, 28, 0.78)";
+      ctx.fillStyle = "rgba(12, 15, 24, 0.80)";
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, Math.round(18 * scale));
       else ctx.rect(bx, by, boxW, boxH);
       ctx.fill();
-      var ty = by + Math.round(32 * scale);
+      var ty = by + Math.round(30 * scale);
       for (var i = 0; i < lines.length; i++) {
         ctx.fillStyle = lines[i].color;
-        ctx.font = (lines[i].bold ? "800 " : "600 ") + Math.round(lines[i].sz * scale) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
+        ctx.font = (lines[i].bold ? "800 " : "600 ") + Math.round(lines[i].sz * scale) + "px " + fontFam;
         ctx.fillText(lines[i].txt, bx + Math.round(18 * scale), ty, boxW - Math.round(36 * scale));
-        ty += Math.round(28 * scale);
+        ty += Math.round(25 * scale);
       }
     } else {
       var isField = gpsState.template === "field";
-      var barH = Math.round((isField ? 176 : 162) * scale);
       var barX = isField ? 0 : pad;
-      var barY = isField ? h - barH : h - barH - pad;
       var barW = isField ? w : w - pad * 2;
+      var mapSize = Math.round((isField ? 128 : 124) * scale);
+      var textX = barX + Math.round(18 * scale) + (gpsState.showMapThumb ? (mapSize + Math.round(16 * scale)) : 0);
+      var maxTxtW = barX + barW - textX - Math.round(18 * scale);
+
+      var rows = [];
+      if (isField) {
+        rows.push({ txt: s.note || "ONEORA Field Survey", color: "#38BDF8", bold: true, sz: 20 });
+      } else {
+        rows.push({ txt: s.headline || s.note || "GPS Map Camera", color: "#FFFFFF", bold: true, sz: 21 });
+        if (s.note && s.headline) rows.push({ txt: s.note, color: "#FBBF24", bold: true, sz: 17 });
+      }
+      if (s.address) {
+        ctx.font = "600 " + Math.round(16.5 * scale) + "px " + fontFam;
+        var addrWrapped = wrapTextLines(s.address, maxTxtW, 2);
+        for (var a = 0; a < addrWrapped.length; a++) {
+          rows.push({ txt: addrWrapped[a], color: "rgba(255,255,255,0.92)", bold: false, sz: 16.5 });
+        }
+      }
+      rows.push({ txt: s.decStr, color: "#FFFFFF", bold: true, sz: 18 });
+      if (isField) rows.push({ txt: "DMS: " + s.dmsStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15 });
+      if (gpsState.showTelemetry) {
+        rows.push({ txt: "Alt " + s.altStr + " · " + s.hdgStr + " · Acc " + s.accStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15.5 });
+      }
+      rows.push({ txt: s.dateStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15.5 });
+
+      var lineStep = Math.round(23.5 * scale);
+      var contentH = rows.length * lineStep + Math.round(28 * scale);
+      var barH = Math.max(mapSize + Math.round(28 * scale), contentH);
+      var barY = isField ? (h - barH) : (h - barH - pad);
 
       if (isField) {
-        var grad = ctx.createLinearGradient(0, barY - Math.round(30 * scale), 0, h);
+        var grad = ctx.createLinearGradient(0, barY - Math.round(24 * scale), 0, h);
         grad.addColorStop(0, "rgba(10, 14, 28, 0)");
-        grad.addColorStop(0.25, "rgba(10, 14, 28, 0.86)");
+        grad.addColorStop(0.22, "rgba(10, 14, 28, 0.88)");
         grad.addColorStop(1, "rgba(10, 14, 28, 0.96)");
         ctx.fillStyle = grad;
-        ctx.fillRect(0, barY - Math.round(30 * scale), w, barH + Math.round(30 * scale));
+        ctx.fillRect(0, barY - Math.round(24 * scale), w, barH + Math.round(24 * scale));
       } else {
-        ctx.fillStyle = "rgba(15, 17, 28, 0.78)";
+        ctx.fillStyle = "rgba(12, 15, 24, 0.80)";
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(barX, barY, barW, barH, Math.round(20 * scale));
         else ctx.rect(barX, barY, barW, barH);
         ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.stroke();
       }
 
-      var mapSize = Math.round(122 * scale);
-      var textX = barX + Math.round(20 * scale);
       if (gpsState.showMapThumb) {
-        drawMiniMap(textX, barY + Math.round((barH - mapSize) / 2), mapSize);
-        textX += mapSize + Math.round(18 * scale);
+        drawMiniMap(barX + Math.round(16 * scale), barY + Math.round((barH - mapSize) / 2), mapSize);
       }
-      var maxTxtW = barX + barW - textX - Math.round(18 * scale);
-      var cy = barY + Math.round(34 * scale);
 
-      if (s.note || isField) {
-        ctx.fillStyle = isField ? "#38BDF8" : "#CBBBFF";
-        ctx.font = "800 " + Math.round(21 * scale) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
-        ctx.fillText(s.note || "ONEORA Field Geo-Tag", textX, cy, maxTxtW);
-        cy += Math.round(27 * scale);
+      var startY = barY + Math.round((barH - (rows.length * lineStep)) / 2) + Math.round(18 * scale);
+      for (var r = 0; r < rows.length; r++) {
+        ctx.fillStyle = rows[r].color;
+        ctx.font = (rows[r].bold ? "800 " : "600 ") + Math.round(rows[r].sz * scale) + "px " + fontFam;
+        ctx.fillText(rows[r].txt, textX, startY + r * lineStep, maxTxtW);
       }
-      if (s.address) {
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "700 " + Math.round(19 * scale) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
-        ctx.fillText(s.address, textX, cy, maxTxtW);
-        cy += Math.round(26 * scale);
-      }
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 " + Math.round(22 * scale) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
-      ctx.fillText("GPS: " + s.decStr, textX, cy, maxTxtW);
-      cy += Math.round(25 * scale);
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.font = "600 " + Math.round(17 * scale) + "px 'Plus Jakarta Sans', system-ui, sans-serif";
-      ctx.fillText("DMS: " + s.dmsStr, textX, cy, maxTxtW);
-      cy += Math.round(24 * scale);
-      ctx.fillText("Alt " + s.altStr + " · Acc " + s.accStr + " · " + s.hdgStr + " · " + s.dateStr, textX, cy, maxTxtW);
     }
 
     var rawJpeg = canvas.toDataURL("image/jpeg", 0.92);
+    canvas.width = 0;
+    canvas.height = 0;
     var exifJpeg = injectGpsExifIntoJpeg(rawJpeg, {
       lat: gpsState.lat,
       lon: gpsState.lon,
       alt: gpsState.alt,
       heading: gpsState.heading,
-      note: s.note || "ONEORA GPS Map Camera",
+      note: s.note || s.headline || "ONEORA GPS Map Camera",
       date: new Date()
     });
 
@@ -940,16 +1076,57 @@
       dataUrl: exifJpeg,
       filename: filename,
       timeStr: s.dateStr,
-      coordsStr: s.decStr
+      coordsStr: s.rawCoords,
+      address: s.address || s.headline || ""
     });
-    if (gpsState.captures.length > 8) gpsState.captures.pop();
+    if (gpsState.captures.length > 12) gpsState.captures.pop();
+    syncGpsThumbBadge(true);
     renderGpsRecentStrip();
+    return gpsState.captures[0];
+  }
+
+  function burnGpsPhotoAndSave() {
+    var vid = document.getElementById("oneoraGpsVideo");
+    if (!vid || !vid.videoWidth || !vid.videoHeight) {
+      showToast(tr("camNotReady", "Camera not ready"), "", "warning");
+      return;
+    }
+    var flash = document.getElementById("oneoraGpsFlashEl");
+    if (flash) {
+      flash.style.opacity = "0.78";
+      setTimeout(function() { flash.style.opacity = "0"; }, 110);
+    }
+    burnGpsStampOntoSource(vid, vid.videoWidth, vid.videoHeight, gpsState.facingMode === "user");
+  }
+
+  function handleGpsGalleryImport(file) {
+    if (!file) return;
+    var url = "";
+    try { url = URL.createObjectURL(file); } catch (e) {}
+    var img = new Image();
+    img.onload = function() {
+      if (url) { try { URL.revokeObjectURL(url); } catch (e) {} }
+      var nw = img.naturalWidth || img.width;
+      var nh = img.naturalHeight || img.height;
+      if (!nw || !nh) return;
+      haptic("success");
+      burnGpsStampOntoSource(img, nw, nh, false);
+      if (gpsState.fullOpen) {
+        closeGpsCustomizeSheet();
+        openGpsPhotoViewer(0);
+      }
+    };
+    img.onerror = function() {
+      if (url) { try { URL.revokeObjectURL(url); } catch (e) {} }
+      showToast("Import Failed", "Could not read selected image.", "error");
+    };
+    img.src = url;
   }
 
   function triggerGpsShutter() {
     if (gpsState.countdownTimer) return;
     if (!gpsState.timerSec) {
-      haptic(18);
+      haptic("medium");
       burnGpsPhotoAndSave();
       return;
     }
@@ -959,20 +1136,471 @@
       badge.textContent = String(gpsState.countdownLeft);
       badge.classList.remove("hidden");
     }
-    haptic(10);
+    haptic("light");
     gpsState.countdownTimer = setInterval(function() {
       gpsState.countdownLeft -= 1;
       if (gpsState.countdownLeft <= 0) {
         clearInterval(gpsState.countdownTimer);
         gpsState.countdownTimer = null;
         if (badge) badge.classList.add("hidden");
-        haptic(24);
+        haptic("medium");
         burnGpsPhotoAndSave();
       } else {
         if (badge) badge.textContent = String(gpsState.countdownLeft);
-        haptic(8);
+        haptic("light");
       }
     }, 1000);
+  }
+
+  function syncGpsThumbBadge(bump) {
+    var imgEl = document.getElementById("oneoraGpsLastThumbImg");
+    var badgeEl = document.getElementById("oneoraGpsThumbCount");
+    var emptyIcon = document.getElementById("oneoraGpsThumbEmptyIcon");
+    var btn = document.getElementById("oneoraGpsThumbBtn");
+    var count = gpsState.captures.length;
+    if (count > 0 && gpsState.captures[0]) {
+      if (imgEl) {
+        imgEl.src = gpsState.captures[0].dataUrl;
+        imgEl.classList.remove("hidden");
+      }
+      if (emptyIcon) emptyIcon.classList.add("hidden");
+      if (badgeEl) {
+        badgeEl.textContent = String(count);
+        badgeEl.classList.remove("hidden");
+      }
+      if (bump && btn) {
+        btn.classList.remove("is-badge-bumping");
+        void btn.offsetWidth;
+        btn.classList.add("is-badge-bumping");
+        setTimeout(function() { btn.classList.remove("is-badge-bumping"); }, 340);
+      }
+    } else {
+      if (imgEl) imgEl.classList.add("hidden");
+      if (emptyIcon) emptyIcon.classList.remove("hidden");
+      if (badgeEl) badgeEl.classList.add("hidden");
+    }
+  }
+
+  function openGpsPhotoViewer(idx) {
+    var cap = gpsState.captures[idx];
+    if (!cap) return;
+    gpsState.viewerIndex = idx;
+    var viewer = document.getElementById("oneoraGpsPhotoViewer");
+    var vImg = document.getElementById("oneoraGpsViewerImg");
+    var vMeta = document.getElementById("oneoraGpsViewerMeta");
+    if (!viewer || !vImg) return;
+    vImg.src = cap.dataUrl;
+    if (vMeta) vMeta.textContent = (cap.address ? cap.address + " · " : "") + cap.coordsStr;
+    viewer.classList.remove("hidden");
+    viewer.classList.add("flex");
+  }
+
+  function closeGpsPhotoViewer() {
+    gpsState.viewerIndex = -1;
+    var viewer = document.getElementById("oneoraGpsPhotoViewer");
+    if (viewer) {
+      viewer.classList.add("hidden");
+      viewer.classList.remove("flex");
+    }
+  }
+
+  function openGpsCustomizeSheet() {
+    var sheet = document.getElementById("oneoraGpsCustomizeSheet");
+    if (!sheet) return;
+    gpsState.sheetOpen = true;
+    sheet.classList.remove("hidden");
+    sheet.classList.add("flex");
+    haptic("light");
+  }
+
+  function closeGpsCustomizeSheet() {
+    var sheet = document.getElementById("oneoraGpsCustomizeSheet");
+    if (!sheet) return;
+    gpsState.sheetOpen = false;
+    sheet.classList.add("hidden");
+    sheet.classList.remove("flex");
+  }
+
+  function openGpsFullScreenCamera() {
+    var existing = document.getElementById("oneoraGpsFullModal");
+    if (existing) existing.remove();
+
+    gpsState.fullOpen = true;
+    document.body.style.overflow = "hidden";
+
+    var modal = document.createElement("div");
+    modal.id = "oneoraGpsFullModal";
+    modal.className = "oneora-gps-fullscreen";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "GPS Map Camera");
+
+    modal.innerHTML =
+      '<input type="file" id="oneoraGpsImportInput" accept="image/*" class="hidden"/>' +
+      '<div id="oneoraGpsViewport" class="relative flex-1 w-full h-full overflow-hidden bg-black">' +
+        '<video id="oneoraGpsVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>' +
+        '<div id="oneoraGpsGrid" class="pointer-events-none absolute inset-0 ' + (gpsState.gridOn ? '' : 'hidden') + '">' +
+          '<div class="absolute inset-y-0 left-1/3 w-px bg-white/30"></div>' +
+          '<div class="absolute inset-y-0 left-2/3 w-px bg-white/30"></div>' +
+          '<div class="absolute inset-x-0 top-1/3 h-px bg-white/30"></div>' +
+          '<div class="absolute inset-x-0 top-2/3 h-px bg-white/30"></div>' +
+        '</div>' +
+        '<div id="oneoraGpsFocusRing" class="hidden pointer-events-none absolute z-10 w-16 h-16 -ml-8 -mt-8 rounded-full border-2 border-white/90 shadow-[0_0_0_2px_rgba(0,0,0,0.35)] transition-transform duration-150"></div>' +
+        '<div id="oneoraGpsCountdown" class="hidden absolute inset-0 z-20 flex items-center justify-center bg-black/35 text-white text-7xl font-extrabold tabular-nums pointer-events-none"></div>' +
+        '<div id="oneoraGpsFlashEl" class="pointer-events-none absolute inset-0 z-30 bg-white opacity-0 transition-opacity duration-150"></div>' +
+
+        // Camera Fallback Overlay
+        '<div id="oneoraGpsCamFallback" class="hidden absolute inset-0 z-25 flex-col items-center justify-center px-6 text-center bg-[#141022]/92 backdrop-blur-md">' +
+          '<p id="oneoraGpsCamFallbackMsg" class="text-sm text-white/85 max-w-sm leading-relaxed"></p>' +
+          '<div class="flex flex-wrap items-center justify-center gap-2.5 mt-5">' +
+            '<button type="button" id="oneoraGpsCamRetryBtn" class="min-h-[46px] px-5 rounded-full bg-[#5B3FD0] text-white text-sm font-extrabold">Retry Camera</button>' +
+            '<button type="button" id="oneoraGpsFallbackImportBtn" class="min-h-[46px] px-5 rounded-full bg-white/15 text-white text-sm font-bold">Stamp Gallery Photo</button>' +
+          '</div>' +
+        '</div>' +
+
+        // Minimal Top Bar: Close | Live GPS Pill | Torch, Flip, Grid, Timer
+        '<div class="oneora-gps-topbar absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-2 px-3.5 sm:px-5 pb-3">' +
+          '<button type="button" id="oneoraGpsCloseFullBtn" aria-label="Close GPS Camera" class="oneora-cam-min-icon">' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' +
+          '</button>' +
+
+          '<button type="button" id="oneoraGpsStatusPillBtn" class="oneora-gps-pill">' +
+            '<span id="oneoraGpsPillDot" class="oneora-gps-dot"></span>' +
+            '<span id="oneoraGpsPillText">Locating…</span>' +
+          '</button>' +
+
+          '<div class="flex items-center gap-1.5">' +
+            '<button type="button" id="oneoraGpsFlashBtn" aria-label="Toggle flash" class="oneora-cam-min-icon !w-10 !h-10">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' +
+            '</button>' +
+            '<button type="button" id="oneoraGpsFlipBtn" aria-label="Flip camera" class="oneora-cam-min-icon !w-10 !h-10">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>' +
+            '</button>' +
+            '<button type="button" id="oneoraGpsGridBtn" aria-label="Toggle grid" class="oneora-cam-min-icon !w-10 !h-10 ' + (gpsState.gridOn ? 'is-torch-on' : '') + '">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>' +
+            '</button>' +
+            '<button type="button" id="oneoraGpsTimerBtn" aria-label="Self timer" class="oneora-cam-min-icon !w-10 !h-10 text-[11px] font-extrabold">' +
+              (gpsState.timerSec ? (gpsState.timerSec + "s") : '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>') +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+
+        // Bottom Bar: Live WYSIWYG GPS Stamp Card + Thumbnail | Big Shutter | Customize
+        '<div class="oneora-gps-bottombar absolute bottom-0 inset-x-0 z-20 px-3.5 sm:px-5 pt-4 space-y-3">' +
+          '<div class="max-w-lg mx-auto">' +
+            '<div id="oneoraGpsStampPreview"></div>' +
+          '</div>' +
+
+          '<div class="flex items-center justify-between max-w-sm mx-auto pt-1">' +
+            '<button type="button" id="oneoraGpsThumbBtn" aria-label="Captured photos or stamp gallery image" class="oneora-cam-mini-thumb !w-13 !h-13 !rounded-2xl flex items-center justify-center">' +
+              '<img id="oneoraGpsLastThumbImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Last GPS photo" class="hidden w-full h-full object-cover rounded-[13px]"/>' +
+              '<span id="oneoraGpsThumbEmptyIcon" class="text-white/90 flex items-center justify-center">' +
+                '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>' +
+              '</span>' +
+              '<span id="oneoraGpsThumbCount" class="hidden oneora-cam-mini-badge tabular-nums">0</span>' +
+            '</button>' +
+
+            '<button type="button" id="oneoraGpsShutterBtn" aria-label="Capture GPS Photo" class="oneora-gps-shutter">' +
+              '<span class="oneora-gps-shutter-core"></span>' +
+            '</button>' +
+
+            '<button type="button" id="oneoraGpsCustomizeBtn" aria-label="Stamp style and map options" class="oneora-cam-side-min">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>' +
+              '<span>Stamp</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      // Bottom Sheet: Stamp Template, Map Style, Custom Note & Import Photo
+      '<div id="oneoraGpsCustomizeSheet" class="hidden fixed inset-0 z-[126] items-end sm:items-center justify-center">' +
+        '<div id="oneoraGpsSheetBackdrop" class="absolute inset-0 bg-black/55 backdrop-blur-xs"></div>' +
+        '<div class="relative z-10 w-full max-w-md bg-white dark:bg-[#1A1429] text-[#2B2236] dark:text-[#F5EEFF] rounded-t-[28px] sm:rounded-[28px] border border-[var(--oneora-border)] px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[84dvh] overflow-y-auto">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<h3 class="text-base font-extrabold">GPS Stamp Options</h3>' +
+            '<button type="button" id="oneoraGpsSheetCloseBtn" aria-label="Close options" class="w-9 h-9 rounded-full bg-[var(--oneora-bg)] font-extrabold inline-flex items-center justify-center">✕</button>' +
+          '</div>' +
+
+          '<div class="space-y-1.5">' +
+            '<div class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Stamp Template</div>' +
+            '<div class="grid grid-cols-3 gap-2">' +
+              ["classic", "minimal", "field"].map(function(t) {
+                var lbl = t === "classic" ? "Classic Map" : t === "minimal" ? "Minimal" : "Field Survey";
+                return '<button type="button" data-gps-tpl="' + t + '" class="oneora-gps-tpl-chip ' + (gpsState.template === t ? 'is-active' : '') + '">' + lbl + '</button>';
+              }).join("") +
+            '</div>' +
+          '</div>' +
+
+          '<div class="space-y-1.5">' +
+            '<div class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Map Style</div>' +
+            '<div class="grid grid-cols-2 gap-2">' +
+              '<button type="button" data-gps-mapstyle="normal" class="oneora-gps-tpl-chip ' + (gpsState.mapStyle === "normal" ? 'is-active' : '') + '">Normal Map</button>' +
+              '<button type="button" data-gps-mapstyle="satellite" class="oneora-gps-tpl-chip ' + (gpsState.mapStyle === "satellite" ? 'is-active' : '') + '">Satellite</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="space-y-1.5">' +
+            '<label for="oneoraGpsNoteInput" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Project / Custom Note</label>' +
+            '<input id="oneoraGpsNoteInput" type="text" maxlength="80" value="' + escHtml(gpsState.note) + '" placeholder="e.g. Site Survey · Plot 14" class="w-full min-h-[44px] px-3.5 rounded-2xl border border-[var(--oneora-border)] bg-[var(--oneora-bg)] text-xs font-semibold text-[#2B2236] dark:text-[#F5EEFF]"/>' +
+          '</div>' +
+
+          '<div class="grid grid-cols-3 gap-2">' +
+            '<button type="button" id="oneoraGpsAddrToggle" class="oneora-gps-tpl-chip ' + (gpsState.showAddress ? 'is-active' : '') + '">Address: ' + (gpsState.showAddress ? "ON" : "OFF") + '</button>' +
+            '<button type="button" id="oneoraGpsMapToggle" class="oneora-gps-tpl-chip ' + (gpsState.showMapThumb ? 'is-active' : '') + '">Map: ' + (gpsState.showMapThumb ? "ON" : "OFF") + '</button>' +
+            '<button type="button" id="oneoraGpsTelToggle" class="oneora-gps-tpl-chip ' + (gpsState.showTelemetry ? 'is-active' : '') + '">Alt/Dir: ' + (gpsState.showTelemetry ? "ON" : "OFF") + '</button>' +
+          '</div>' +
+
+          '<div class="flex items-center gap-2 pt-2 border-t border-[var(--oneora-border)]">' +
+            '<button type="button" id="oneoraGpsStampGalleryBtn" class="flex-1 min-h-[44px] px-3 rounded-full bg-[#E4D9FF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold">Stamp Gallery Photo</button>' +
+            '<button type="button" id="oneoraGpsSheetDoneBtn" class="flex-1 min-h-[44px] px-3 rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold">Done</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      // Full-Screen Captured Photo Viewer (Share via window.shareFile, Save, Copy Coords)
+      '<div id="oneoraGpsPhotoViewer" class="hidden fixed inset-0 z-[128] flex-col bg-black text-white">' +
+        '<div class="oneora-gps-topbar flex items-center justify-between px-4 pb-3">' +
+          '<button type="button" id="oneoraGpsViewerCloseBtn" aria-label="Back to camera" class="oneora-cam-min-icon">' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+          '</button>' +
+          '<span id="oneoraGpsViewerMeta" class="text-xs font-bold text-white/85 truncate max-w-[65%]"></span>' +
+          '<button type="button" id="oneoraGpsViewerCopyBtn" class="oneora-gps-pill">Copy GPS</button>' +
+        '</div>' +
+        '<div class="flex-1 flex items-center justify-center p-3 overflow-hidden">' +
+          '<img id="oneoraGpsViewerImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="GPS Stamped Photo" class="max-w-full max-h-full object-contain rounded-2xl"/>' +
+        '</div>' +
+        '<div class="oneora-gps-bottombar px-4 pt-3 flex items-center justify-center gap-3">' +
+          '<button type="button" id="oneoraGpsViewerSaveBtn" class="flex-1 max-w-[160px] min-h-[46px] rounded-full bg-white/15 text-white text-xs font-extrabold">Save Again</button>' +
+          '<button type="button" id="oneoraGpsViewerShareBtn" class="flex-1 max-w-[160px] min-h-[46px] rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold shadow-lg">Share Photo</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(modal);
+
+    // Wire events
+    var importInput = document.getElementById("oneoraGpsImportInput");
+    if (importInput) importInput.addEventListener("change", function(e) {
+      var f = e.target && e.target.files && e.target.files[0];
+      if (f) handleGpsGalleryImport(f);
+      importInput.value = "";
+    });
+
+    var closeFullBtn = document.getElementById("oneoraGpsCloseFullBtn");
+    if (closeFullBtn) closeFullBtn.addEventListener("click", function() {
+      haptic("light");
+      stopGpsCam();
+      renderGpsRecentStrip();
+    });
+
+    var statusPillBtn = document.getElementById("oneoraGpsStatusPillBtn");
+    if (statusPillBtn) statusPillBtn.addEventListener("click", function() {
+      haptic("light");
+      if (gpsState.locStatus === "denied") {
+        openAndroidOrGuideLocationSettings();
+      } else {
+        startGpsLocation();
+      }
+    });
+
+    var vid = document.getElementById("oneoraGpsVideo");
+    if (vid) vid.addEventListener("click", function(e) {
+      var vp = document.getElementById("oneoraGpsViewport");
+      var ring = document.getElementById("oneoraGpsFocusRing");
+      if (!vp || !ring) return;
+      var r = vp.getBoundingClientRect();
+      var rx = e.clientX - r.left;
+      var ry = e.clientY - r.top;
+      ring.style.left = Math.round(rx) + "px";
+      ring.style.top = Math.round(ry) + "px";
+      ring.classList.remove("hidden");
+      ring.style.transform = "scale(1.2)";
+      setTimeout(function() { ring.style.transform = "scale(0.95)"; }, 30);
+      clearTimeout(gpsState.focusTimer);
+      gpsState.focusTimer = setTimeout(function() { ring.classList.add("hidden"); }, 800);
+      if (gpsState.track && typeof gpsState.track.applyConstraints === "function") {
+        try {
+          var caps = typeof gpsState.track.getCapabilities === "function" ? gpsState.track.getCapabilities() : null;
+          if (caps && caps.pointsOfInterest) {
+            gpsState.track.applyConstraints({
+              advanced: [{ pointsOfInterest: [{ x: clamp(rx / r.width, 0.05, 0.95), y: clamp(ry / r.height, 0.05, 0.95) }] }]
+            }).catch(function() {});
+          }
+        } catch (err) {}
+      }
+    });
+
+    var flipBtn = document.getElementById("oneoraGpsFlipBtn");
+    if (flipBtn) flipBtn.addEventListener("click", function() {
+      haptic("light");
+      gpsState.facingMode = gpsState.facingMode === "environment" ? "user" : "environment";
+      startGpsCameraStream();
+    });
+
+    var gridBtn = document.getElementById("oneoraGpsGridBtn");
+    if (gridBtn) gridBtn.addEventListener("click", function() {
+      haptic("select");
+      gpsState.gridOn = !gpsState.gridOn;
+      gridBtn.classList.toggle("is-torch-on", gpsState.gridOn);
+      var g = document.getElementById("oneoraGpsGrid");
+      if (g) g.classList.toggle("hidden", !gpsState.gridOn);
+    });
+
+    var flashBtn = document.getElementById("oneoraGpsFlashBtn");
+    if (flashBtn) flashBtn.addEventListener("click", function() {
+      haptic("light");
+      var next = !gpsState.torchOn;
+      if (global.OneoraNative && typeof global.OneoraNative.setTorch === "function") {
+        var r = global.OneoraNative.setTorch(next);
+        if (r && r.supported) {
+          gpsState.torchOn = next;
+          flashBtn.classList.toggle("is-torch-on", next);
+          return;
+        }
+      }
+      if (gpsState.track && typeof gpsState.track.getCapabilities === "function") {
+        var caps = gpsState.track.getCapabilities();
+        if (caps && caps.torch) {
+          gpsState.track.applyConstraints({ advanced: [{ torch: next }] }).then(function() {
+            gpsState.torchOn = next;
+            flashBtn.classList.toggle("is-torch-on", next);
+          }).catch(function() {
+            showToast(tr("flashUnsupported", "Flash unsupported on this camera"), "", "warning");
+          });
+          return;
+        }
+      }
+      showToast(tr("flashUnsupported", "Flash unsupported on this camera"), "", "warning");
+    });
+
+    var timerBtn = document.getElementById("oneoraGpsTimerBtn");
+    if (timerBtn) timerBtn.addEventListener("click", function() {
+      haptic("select");
+      var seq = [0, 3, 5, 10];
+      gpsState.timerSec = seq[(seq.indexOf(gpsState.timerSec) + 1) % seq.length];
+      timerBtn.innerHTML = gpsState.timerSec
+        ? (gpsState.timerSec + "s")
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg>';
+      timerBtn.classList.toggle("is-torch-on", gpsState.timerSec > 0);
+    });
+
+    var shutter = document.getElementById("oneoraGpsShutterBtn");
+    if (shutter) shutter.addEventListener("click", triggerGpsShutter);
+
+    var thumbBtn = document.getElementById("oneoraGpsThumbBtn");
+    if (thumbBtn) thumbBtn.addEventListener("click", function() {
+      haptic("light");
+      if (gpsState.captures.length > 0) {
+        openGpsPhotoViewer(0);
+      } else if (importInput) {
+        importInput.click();
+      }
+    });
+
+    var customBtn = document.getElementById("oneoraGpsCustomizeBtn");
+    if (customBtn) customBtn.addEventListener("click", openGpsCustomizeSheet);
+    var sheetBg = document.getElementById("oneoraGpsSheetBackdrop");
+    if (sheetBg) sheetBg.addEventListener("click", closeGpsCustomizeSheet);
+    var sheetClose = document.getElementById("oneoraGpsSheetCloseBtn");
+    if (sheetClose) sheetClose.addEventListener("click", closeGpsCustomizeSheet);
+    var sheetDone = document.getElementById("oneoraGpsSheetDoneBtn");
+    if (sheetDone) sheetDone.addEventListener("click", closeGpsCustomizeSheet);
+
+    var retryBtn = document.getElementById("oneoraGpsCamRetryBtn");
+    if (retryBtn) retryBtn.addEventListener("click", startGpsCameraStream);
+    var fbImportBtn = document.getElementById("oneoraGpsFallbackImportBtn");
+    if (fbImportBtn && importInput) fbImportBtn.addEventListener("click", function() { importInput.click(); });
+    var stampGalBtn = document.getElementById("oneoraGpsStampGalleryBtn");
+    if (stampGalBtn && importInput) stampGalBtn.addEventListener("click", function() { importInput.click(); });
+
+    modal.querySelectorAll("[data-gps-tpl]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        haptic("select");
+        gpsState.template = btn.getAttribute("data-gps-tpl") || "classic";
+        try { localStorage.setItem(GPS_TPL_KEY, gpsState.template); } catch (e) {}
+        modal.querySelectorAll("[data-gps-tpl]").forEach(function(b) {
+          b.classList.toggle("is-active", b.getAttribute("data-gps-tpl") === gpsState.template);
+        });
+        updateGpsOverlay();
+      });
+    });
+
+    modal.querySelectorAll("[data-gps-mapstyle]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        haptic("select");
+        gpsState.mapStyle = btn.getAttribute("data-gps-mapstyle") || "normal";
+        try { localStorage.setItem(GPS_MAP_STYLE_KEY, gpsState.mapStyle); } catch (e) {}
+        modal.querySelectorAll("[data-gps-mapstyle]").forEach(function(b) {
+          b.classList.toggle("is-active", b.getAttribute("data-gps-mapstyle") === gpsState.mapStyle);
+        });
+        gpsState.mapTileUrl = "";
+        gpsState.mapTileReady = false;
+        if (gpsState.lat != null && gpsState.lon != null) loadMapThumbnail(gpsState.lat, gpsState.lon);
+        updateGpsOverlay();
+      });
+    });
+
+    var noteIn = document.getElementById("oneoraGpsNoteInput");
+    if (noteIn) noteIn.addEventListener("input", function() {
+      gpsState.note = noteIn.value;
+      try { localStorage.setItem(GPS_NOTE_KEY, gpsState.note); } catch (e) {}
+      updateGpsOverlay();
+    });
+
+    var addrBtn = document.getElementById("oneoraGpsAddrToggle");
+    if (addrBtn) addrBtn.addEventListener("click", function() {
+      gpsState.showAddress = !gpsState.showAddress;
+      haptic("select");
+      addrBtn.textContent = "Address: " + (gpsState.showAddress ? "ON" : "OFF");
+      addrBtn.classList.toggle("is-active", gpsState.showAddress);
+      if (gpsState.showAddress && gpsState.lat != null) reverseGeocodeCached(gpsState.lat, gpsState.lon);
+      updateGpsOverlay();
+    });
+
+    var mapBtn = document.getElementById("oneoraGpsMapToggle");
+    if (mapBtn) mapBtn.addEventListener("click", function() {
+      gpsState.showMapThumb = !gpsState.showMapThumb;
+      haptic("select");
+      mapBtn.textContent = "Map: " + (gpsState.showMapThumb ? "ON" : "OFF");
+      mapBtn.classList.toggle("is-active", gpsState.showMapThumb);
+      if (gpsState.showMapThumb && gpsState.lat != null) loadMapThumbnail(gpsState.lat, gpsState.lon);
+      updateGpsOverlay();
+    });
+
+    var telBtn = document.getElementById("oneoraGpsTelToggle");
+    if (telBtn) telBtn.addEventListener("click", function() {
+      gpsState.showTelemetry = !gpsState.showTelemetry;
+      haptic("select");
+      telBtn.textContent = "Alt/Dir: " + (gpsState.showTelemetry ? "ON" : "OFF");
+      telBtn.classList.toggle("is-active", gpsState.showTelemetry);
+      updateGpsOverlay();
+    });
+
+    // Viewer controls
+    var vClose = document.getElementById("oneoraGpsViewerCloseBtn");
+    if (vClose) vClose.addEventListener("click", closeGpsPhotoViewer);
+    var vCopy = document.getElementById("oneoraGpsViewerCopyBtn");
+    if (vCopy) vCopy.addEventListener("click", function() {
+      var cap = gpsState.captures[gpsState.viewerIndex];
+      if (cap && cap.coordsStr) copyText(cap.coordsStr, "GPS");
+    });
+    var vSave = document.getElementById("oneoraGpsViewerSaveBtn");
+    if (vSave) vSave.addEventListener("click", function() {
+      var cap = gpsState.captures[gpsState.viewerIndex];
+      if (cap) saveImageDataUrl(cap.dataUrl, cap.filename, "image/jpeg");
+    });
+    var vShare = document.getElementById("oneoraGpsViewerShareBtn");
+    if (vShare) vShare.addEventListener("click", function() {
+      var cap = gpsState.captures[gpsState.viewerIndex];
+      if (cap) shareImageDataUrl(cap.dataUrl, cap.filename, "ONEORA GPS Photo", cap.coordsStr);
+    });
+
+    syncGpsThumbBadge(false);
+    updateGpsStatusPills();
+    updateGpsOverlay();
+    startGpsCameraStream();
+    startGpsCompass();
+    startGpsLocation();
+    gpsState.clockTimer = setInterval(updateGpsOverlay, 1000);
   }
 
   function renderGpsRecentStrip() {
@@ -1019,174 +1647,43 @@
     if (!host) return;
     host.innerHTML =
       '<div class="space-y-4">' +
-        '<div id="oneoraGpsStatusBox" class="space-y-2"></div>' +
-        '<div class="rounded-3xl overflow-hidden bg-slate-950 border border-[var(--oneora-border)] relative aspect-[3/4] sm:aspect-[4/3] max-h-[520px] w-full flex items-center justify-center">' +
-          '<video id="oneoraGpsVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>' +
-          // Rule of thirds grid
-          '<div id="oneoraGpsGrid" class="absolute inset-0 pointer-events-none ' + (gpsState.gridOn ? '' : 'hidden') + '">' +
-            '<div class="absolute inset-y-0 left-1/3 w-px bg-white/30"></div>' +
-            '<div class="absolute inset-y-0 left-2/3 w-px bg-white/30"></div>' +
-            '<div class="absolute inset-x-0 top-1/3 h-px bg-white/30"></div>' +
-            '<div class="absolute inset-x-0 top-2/3 h-px bg-white/30"></div>' +
+        '<input type="file" id="oneoraGpsInlineImport" accept="image/*" class="hidden"/>' +
+        '<div class="p-6 sm:p-7 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] text-center space-y-4">' +
+          '<div class="w-16 h-16 mx-auto rounded-[22px] bg-[#CCF2F4] dark:bg-[#16363A] text-[#0E7490] dark:text-[#67E8F9] flex items-center justify-center shadow-sm">' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>' +
           '</div>' +
-          // Countdown overlay
-          '<div id="oneoraGpsCountdown" class="hidden absolute inset-0 flex items-center justify-center bg-black/35 text-white text-7xl font-extrabold tabular-nums pointer-events-none"></div>' +
-          // Top floating quick controls
-          '<div class="absolute top-3 inset-x-3 flex items-center justify-between gap-2">' +
-            '<div class="flex items-center gap-1.5">' +
-              '<button type="button" id="oneoraGpsFlipBtn" class="min-h-[44px] px-3 rounded-xl bg-black/60 text-white text-xs font-extrabold backdrop-blur-sm">' + escHtml(tr("gpsFlipCam", "Flip")) + '</button>' +
-              '<button type="button" id="oneoraGpsGridBtn" class="min-h-[44px] px-3 rounded-xl bg-black/60 text-white text-xs font-extrabold backdrop-blur-sm">Grid: ' + (gpsState.gridOn ? "ON" : "OFF") + '</button>' +
-            '</div>' +
-            '<div class="flex items-center gap-1.5">' +
-              '<button type="button" id="oneoraGpsFlashBtn" class="min-h-[44px] px-3 rounded-xl bg-black/60 text-white text-xs font-extrabold backdrop-blur-sm">Flash</button>' +
-              '<button type="button" id="oneoraGpsTimerBtn" class="min-h-[44px] px-3 rounded-xl bg-black/60 text-white text-xs font-extrabold backdrop-blur-sm">Timer: ' + (gpsState.timerSec ? gpsState.timerSec + "s" : "Off") + '</button>' +
-            '</div>' +
+          '<div>' +
+            '<h3 class="text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">GPS Map Camera</h3>' +
+            '<p class="text-xs sm:text-sm text-[#5C506B] dark:text-[#C5B9DA] mt-1 max-w-md mx-auto">Full-screen camera with live Normal/Satellite mini-map, exact coordinates, address, altitude, compass &amp; burned-in GPS EXIF tags.</p>' +
           '</div>' +
-          // Live GPS stamp preview
-          '<div id="oneoraGpsStampPreview"></div>' +
-        '</div>' +
-
-        // Shutter + Template & Note Panel
-        '<div class="p-4 sm:p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-4">' +
-          '<div class="flex flex-wrap items-center justify-between gap-3">' +
-            '<div class="flex items-center gap-1.5">' +
-              ["classic", "minimal", "field"].map(function(t) {
-                var act = gpsState.template === t;
-                var lbl = t === "classic" ? tr("gpsTplClassic", "Classic Bar") : t === "minimal" ? tr("gpsTplMinimal", "Minimal") : tr("gpsTplField", "Field Report");
-                return '<button type="button" data-gps-tpl="' + t + '" class="min-h-[44px] px-3.5 rounded-2xl border text-xs font-extrabold whitespace-nowrap transition ' + (act ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)] text-[#2B2236] dark:text-[#F5EEFF]') + '">' + escHtml(lbl) + '</button>';
-              }).join("") +
-            '</div>' +
-            '<button type="button" id="oneoraGpsShutterBtn" class="min-h-[52px] px-6 rounded-2xl bg-[#5B3FD0] hover:bg-[#4B31B8] text-white text-sm font-extrabold shadow-md active:scale-95 transition whitespace-nowrap">' +
-              escHtml(tr("gpsCaptureBtn", "Capture GPS Photo")) +
-            '</button>' +
-          '</div>' +
-
-          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-            '<div>' +
-              '<label for="oneoraGpsNoteInput" class="block text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + escHtml(tr("gpsNoteLabel", "Project Name / Custom Note")) + '</label>' +
-              '<input id="oneoraGpsNoteInput" type="text" maxlength="80" value="' + escHtml(gpsState.note) + '" placeholder="' + escHtml(tr("gpsNotePlaceholder", "e.g. Site Survey · Plot 14")) + '" class="w-full min-h-[44px] px-3.5 rounded-2xl border border-[var(--oneora-border)] bg-transparent text-xs font-semibold text-[#2B2236] dark:text-[#F5EEFF]"/>' +
-            '</div>' +
-            '<div class="flex items-end gap-2">' +
-              '<button type="button" id="oneoraGpsAddrToggle" class="flex-1 min-h-[44px] px-3 rounded-2xl border text-xs font-extrabold ' + (gpsState.showAddress ? 'bg-[#5B3FD0]/10 border-[#5B3FD0] text-[#5B3FD0] dark:text-[#CBBBFF]' : 'border-[var(--oneora-border)] text-[#5C506B]') + '">Address: ' + (gpsState.showAddress ? "ON" : "OFF") + '</button>' +
-              '<button type="button" id="oneoraGpsMapToggle" class="flex-1 min-h-[44px] px-3 rounded-2xl border text-xs font-extrabold ' + (gpsState.showMapThumb ? 'bg-[#5B3FD0]/10 border-[#5B3FD0] text-[#5B3FD0] dark:text-[#CBBBFF]' : 'border-[var(--oneora-border)] text-[#5C506B]') + '">Mini Map: ' + (gpsState.showMapThumb ? "ON" : "OFF") + '</button>' +
-            '</div>' +
+          '<div class="flex flex-wrap items-center justify-center gap-2.5">' +
+            '<button type="button" id="oneoraGpsOpenFullBtn" class="min-h-[48px] px-6 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-sm font-extrabold shadow-md active:scale-95 transition">Open GPS Camera</button>' +
+            '<button type="button" id="oneoraGpsInlineStampBtn" class="min-h-[48px] px-5 rounded-full border border-[var(--oneora-border)] text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] active:scale-95 transition">Stamp Gallery Photo</button>' +
           '</div>' +
         '</div>' +
         '<div id="oneoraGpsCapturesStrip"></div>' +
       '</div>';
 
-    var flipBtn = document.getElementById("oneoraGpsFlipBtn");
-    if (flipBtn) flipBtn.addEventListener("click", function() {
-      haptic(8);
-      gpsState.facingMode = gpsState.facingMode === "environment" ? "user" : "environment";
-      startGpsCameraStream();
+    var openBtn = document.getElementById("oneoraGpsOpenFullBtn");
+    if (openBtn) openBtn.addEventListener("click", function() {
+      haptic("medium");
+      openGpsFullScreenCamera();
+    });
+    var inlineIn = document.getElementById("oneoraGpsInlineImport");
+    if (inlineIn) inlineIn.addEventListener("change", function(e) {
+      var f = e.target && e.target.files && e.target.files[0];
+      if (f) handleGpsGalleryImport(f);
+      inlineIn.value = "";
+    });
+    var inlineStampBtn = document.getElementById("oneoraGpsInlineStampBtn");
+    if (inlineStampBtn && inlineIn) inlineStampBtn.addEventListener("click", function() {
+      startGpsLocation();
+      inlineIn.click();
     });
 
-    var gridBtn = document.getElementById("oneoraGpsGridBtn");
-    if (gridBtn) gridBtn.addEventListener("click", function() {
-      haptic(6);
-      gpsState.gridOn = !gpsState.gridOn;
-      gridBtn.textContent = "Grid: " + (gpsState.gridOn ? "ON" : "OFF");
-      var g = document.getElementById("oneoraGpsGrid");
-      if (g) g.classList.toggle("hidden", !gpsState.gridOn);
-    });
-
-    var flashBtn = document.getElementById("oneoraGpsFlashBtn");
-    if (flashBtn) flashBtn.addEventListener("click", function() {
-      haptic(8);
-      var next = !gpsState.torchOn;
-      if (global.OneoraNative && typeof global.OneoraNative.setTorch === "function") {
-        var r = global.OneoraNative.setTorch(next);
-        if (r && r.supported) {
-          gpsState.torchOn = next;
-          flashBtn.textContent = "Flash: " + (next ? "ON" : "OFF");
-          return;
-        }
-      }
-      if (gpsState.track && typeof gpsState.track.getCapabilities === "function") {
-        var caps = gpsState.track.getCapabilities();
-        if (caps && caps.torch) {
-          gpsState.track.applyConstraints({ advanced: [{ torch: next }] }).then(function() {
-            gpsState.torchOn = next;
-            flashBtn.textContent = "Flash: " + (next ? "ON" : "OFF");
-          }).catch(function() {
-            showToast(tr("flashUnsupported", "Flash unsupported on this camera"), "", "warning");
-          });
-          return;
-        }
-      }
-      showToast(tr("flashUnsupported", "Flash unsupported on this camera"), "", "warning");
-    });
-
-    var timerBtn = document.getElementById("oneoraGpsTimerBtn");
-    if (timerBtn) timerBtn.addEventListener("click", function() {
-      haptic(6);
-      var seq = [0, 3, 5, 10];
-      gpsState.timerSec = seq[(seq.indexOf(gpsState.timerSec) + 1) % seq.length];
-      timerBtn.textContent = "Timer: " + (gpsState.timerSec ? gpsState.timerSec + "s" : "Off");
-    });
-
-    host.querySelectorAll("[data-gps-tpl]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        haptic(8);
-        gpsState.template = btn.getAttribute("data-gps-tpl") || "classic";
-        try { localStorage.setItem(GPS_TPL_KEY, gpsState.template); } catch (e) {}
-        host.querySelectorAll("[data-gps-tpl]").forEach(function(b) {
-          var act = b.getAttribute("data-gps-tpl") === gpsState.template;
-          b.className = "min-h-[44px] px-3.5 rounded-2xl border text-xs font-extrabold whitespace-nowrap transition " +
-            (act ? "bg-[#5B3FD0] text-white border-[#5B3FD0]" : "border-[var(--oneora-border)] text-[#2B2236] dark:text-[#F5EEFF]");
-        });
-        updateGpsOverlay();
-      });
-    });
-
-    var noteIn = document.getElementById("oneoraGpsNoteInput");
-    if (noteIn) noteIn.addEventListener("input", function() {
-      gpsState.note = noteIn.value;
-      try { localStorage.setItem(GPS_NOTE_KEY, gpsState.note); } catch (e) {}
-      updateGpsOverlay();
-    });
-
-    var addrBtn = document.getElementById("oneoraGpsAddrToggle");
-    if (addrBtn) addrBtn.addEventListener("click", function() {
-      gpsState.showAddress = !gpsState.showAddress;
-      haptic(6);
-      addrBtn.textContent = "Address: " + (gpsState.showAddress ? "ON" : "OFF");
-      if (gpsState.showAddress && gpsState.lat != null) reverseGeocodeCached(gpsState.lat, gpsState.lon);
-      updateGpsOverlay();
-    });
-
-    var mapBtn = document.getElementById("oneoraGpsMapToggle");
-    if (mapBtn) mapBtn.addEventListener("click", function() {
-      gpsState.showMapThumb = !gpsState.showMapThumb;
-      haptic(6);
-      mapBtn.textContent = "Mini Map: " + (gpsState.showMapThumb ? "ON" : "OFF");
-      if (gpsState.showMapThumb && gpsState.lat != null) loadMapThumbnail(gpsState.lat, gpsState.lon);
-      updateGpsOverlay();
-    });
-
-    var shutter = document.getElementById("oneoraGpsShutterBtn");
-    if (shutter) shutter.addEventListener("click", triggerGpsShutter);
-
-    renderGpsStatusBanner();
-    updateGpsOverlay();
     renderGpsRecentStrip();
-    startGpsCameraStream();
-    startGpsCompass();
-
-    // Auto-start GPS if already granted, else show clear explanation button
-    if (navigator && navigator.permissions && typeof navigator.permissions.query === "function") {
-      navigator.permissions.query({ name: "geolocation" }).then(function(res) {
-        if (res && res.state === "granted") startGpsLocation();
-        else if (res && res.state === "denied") {
-          gpsState.locStatus = "denied";
-          gpsState.locError = tr("gpsDeniedMsg", "Location permission is blocked. Enable Location in settings to stamp coordinates.");
-          renderGpsStatusBanner();
-        }
-      }).catch(function() {});
-    }
-
-    gpsState.clockTimer = setInterval(updateGpsOverlay, 1000);
+    // Auto-launch full-screen GPS Map Camera immediately when entering the tool
+    openGpsFullScreenCamera();
   }
 
   // =========================================================================
@@ -2218,11 +2715,41 @@
     }
   });
 
+  document.addEventListener("keydown", function(ev) {
+    if (!ev || ev.key !== "Escape" || !gpsState.fullOpen) return;
+    ev.preventDefault();
+    if (gpsState.viewerIndex >= 0) {
+      closeGpsPhotoViewer();
+    } else if (gpsState.sheetOpen) {
+      closeGpsCustomizeSheet();
+    } else {
+      stopGpsCam();
+      renderGpsRecentStrip();
+    }
+  });
+
+  document.addEventListener("visibilitychange", function() {
+    if (!gpsState.fullOpen) return;
+    if (document.hidden) {
+      if (gpsState.torchOn && global.OneoraNative && typeof global.OneoraNative.setTorch === "function") {
+        try { global.OneoraNative.setTorch(false); } catch (e) {}
+      }
+      gpsState.torchOn = false;
+      stopStream(gpsState.stream);
+      gpsState.stream = null;
+      gpsState.track = null;
+    } else {
+      if (!gpsState.stream) startGpsCameraStream();
+      if (gpsState.locStatus === "denied" || gpsState.lat == null) startGpsLocation();
+    }
+  });
+
   global.addEventListener("pagehide", stopAll);
 
   global.OneoraCamTools = {
     render: render,
     stopAll: stopAll,
+    openGpsCamera: openGpsFullScreenCamera,
     injectGpsExifIntoJpeg: injectGpsExifIntoJpeg
   };
 })(window);

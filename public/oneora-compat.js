@@ -729,11 +729,22 @@
     }
 
     var apiBaseEl = document.getElementById('oneoraDiagApiBaseText');
+    var testAiBtnEl = document.getElementById('oneoraDiagTestAiBtn');
+    var aiEnabled = Boolean(global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === 'function'
+      ? global.OneoraConfig.isAiEnabled()
+      : (global.FEATURES && global.FEATURES.ai === true));
     if (apiBaseEl) {
-      var cfg = global.OneoraConfig;
-      var base = cfg && typeof cfg.getApiBase === 'function' ? cfg.getApiBase() : '';
-      var configured = cfg && typeof cfg.isApiConfigured === 'function' ? cfg.isApiConfigured() : false;
-      apiBaseEl.textContent = base ? base : (configured ? 'Same-origin (Web)' : 'Not configured');
+      if (!aiEnabled) {
+        apiBaseEl.textContent = 'Upcoming · Coming soon';
+      } else {
+        var cfg = global.OneoraConfig;
+        var base = cfg && typeof cfg.getApiBase === 'function' ? cfg.getApiBase() : '';
+        var configured = cfg && typeof cfg.isApiConfigured === 'function' ? cfg.isApiConfigured() : false;
+        apiBaseEl.textContent = base ? base : (configured ? 'Same-origin (Web)' : 'Not configured');
+      }
+    }
+    if (testAiBtnEl) {
+      testAiBtnEl.textContent = aiEnabled ? 'Test AI connection' : 'AI · Coming Soon';
     }
 
     if (!errors.length) {
@@ -784,6 +795,13 @@
   function runDiagnosticsAiTest() {
     var btn = document.getElementById('oneoraDiagTestAiBtn');
     var cfg = global.OneoraConfig;
+    var aiEnabled = Boolean(cfg && typeof cfg.isAiEnabled === 'function'
+      ? cfg.isAiEnabled()
+      : (global.FEATURES && global.FEATURES.ai === true));
+    if (!aiEnabled) {
+      showDiagAiResult('loading', 'Upcoming — ONEORA AI is coming soon (turned off by FEATURES.ai = false). Zero backend calls made.');
+      return;
+    }
     var apiFetcher = global.apiFetch || (cfg && cfg.apiFetch);
 
     if (!cfg || typeof apiFetcher !== 'function') {

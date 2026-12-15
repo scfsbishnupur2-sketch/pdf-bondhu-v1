@@ -1,4 +1,4 @@
-const APP_SHELL_CACHE = 'oneora-shell-v63';
+const APP_SHELL_CACHE = 'oneora-shell-v66';
 const VENDOR_CACHE = 'oneora-vendor-v3';
 const SHARE_TARGET_CACHE = 'oneora-share-target-v1';
 
@@ -50,6 +50,7 @@ const APP_SHELL_ASSETS = [
   './oneora-camtools.js',
   './oneora-games.js',
   './oneora-health.js',
+  './oneora-size-boost.js',
   './oneora-seo-directory.js',
   './oneora-desktop.js',
   './oneora-ai-extras.js',

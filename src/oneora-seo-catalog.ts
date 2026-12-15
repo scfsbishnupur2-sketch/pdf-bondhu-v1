@@ -90,6 +90,14 @@ const RAW_TOOLS: RawToolSeed[] = [
     highlights: ['Target exact KB/MB sizes for exam & govt portals', 'Fine-tune DPI and JPEG quality offline', 'Works on large multi-page PDFs with zero size cap'],
   },
   {
+    slug: 'increase-pdf-size',
+    toolId: 'pdfIncreaseSize',
+    cat: 'pdf',
+    name: 'Increase PDF Size',
+    description: 'Pad any PDF up to an exact KB or MB target size offline without altering a single page, then verify validity automatically.',
+    highlights: ['Presets for 100 KB, 200 KB, 500 KB, 1 MB & custom targets', 'Pages stay 100% untouched with valid invisible stream padding', 'Automatic re-open & page-count verification offline'],
+  },
+  {
     slug: 'merge-pdf',
     toolId: 'pdfMerge',
     cat: 'pdf',
@@ -232,6 +240,14 @@ const RAW_TOOLS: RawToolSeed[] = [
     name: 'Image KB Size Reducer',
     description: 'Compress JPG, PNG, and WebP photos to exact 20KB, 50KB, 100KB, or custom file sizes for exam and government forms.',
     highlights: ['Exact target KB presets (20KB, 50KB, 100KB, 200KB)', 'Live before/after size comparison', 'Runs 100% offline'],
+  },
+  {
+    slug: 'increase-image-size',
+    toolId: 'imageIncreaseSize',
+    cat: 'image',
+    name: 'Increase Image Size',
+    description: 'Increase JPG, PNG, or WebP photo file size to an exact KB or MB target using spec-valid metadata while keeping the picture identical.',
+    highlights: ['Presets for 100 KB, 200 KB, 500 KB, 1 MB & custom targets', 'Valid JPEG COM, PNG tEXt & WebP XMP metadata padding', 'Live preview & verified identical decode offline'],
   },
   {
     slug: 'images-to-pdf',

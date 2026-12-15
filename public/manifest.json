@@ -116,6 +116,20 @@
       "description": "Open PDF, Word, Excel & PowerPoint offline",
       "url": "./?shortcut=pdfReaderTool",
       "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Increase PDF Size",
+      "short_name": "Increase PDF",
+      "description": "Increase PDF file size to exact KB or MB offline",
+      "url": "./?shortcut=pdfIncreaseSize",
+      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Increase Image Size",
+      "short_name": "Increase Img",
+      "description": "Increase JPG, PNG or WebP file size to exact KB or MB offline",
+      "url": "./?shortcut=imageIncreaseSize",
+      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

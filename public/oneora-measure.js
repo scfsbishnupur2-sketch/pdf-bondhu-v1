@@ -816,14 +816,13 @@
     var filename = "ONEORA_Measure_" + Date.now() + ".png";
     off.toBlob(function(blob) {
       if (!blob) return;
-      if (shouldShare && navigator && typeof navigator.share === "function") {
-        try {
-          var file = new File([blob], filename, { type: "image/png" });
-          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], title: "ONEORA Measure", text: "Measured with ONEORA Photo Ruler" }).catch(function() {});
-            return;
-          }
-        } catch (e) {}
+      if (shouldShare && typeof global.shareFile === "function") {
+        global.shareFile(blob, filename, {
+          title: "ONEORA Measure",
+          text: "Measured with ONEORA Photo Ruler",
+          mimeType: "image/png"
+        });
+        return;
       }
       // Native gallery hook via OneoraNative if present
       if (global.OneoraNative && (typeof global.OneoraNative.saveImageToGallery === "function" || typeof global.OneoraNative.saveToGallery === "function")) {

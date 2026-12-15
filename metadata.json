@@ -1,6 +1,6 @@
 {
-  "name": "PDF Bondhu",
-  "description": "100% offline, privacy-first mobile utility app for PDFs, Images, and Excel.",
+  "name": "ONEORA",
+  "description": "ONEORA — One App, More Possibilities. 100% offline-first mobile utility app for PDFs, Images, Office documents, Planner, Money Manager, Encrypted Vault & AI.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

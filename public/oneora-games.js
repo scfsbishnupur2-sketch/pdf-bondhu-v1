@@ -692,12 +692,14 @@
     }).then(function(bytes) {
       var blob = new Blob([bytes], { type: "application/pdf" });
       var fname = "ONEORA_Cricket_Scorecard_" + new Date().toISOString().slice(0, 10) + ".pdf";
-      if (navigator && typeof navigator.share === "function" && typeof File === "function") {
-        var file = new File([blob], fname, { type: "application/pdf" });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], title: "ONEORA Cricket Scorecard", text: summary }).catch(function() {});
-          return;
-        }
+      if (typeof global.shareFile === "function") {
+        global.shareFile(blob, fname, {
+          title: "ONEORA Cricket Scorecard",
+          text: summary,
+          mimeType: "application/pdf"
+        });
+        sfxGood();
+        return;
       }
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");

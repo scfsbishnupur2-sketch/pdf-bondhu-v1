@@ -21,13 +21,21 @@
     } catch (e) {}
   }
   let aiLang = localStorage.getItem("oneora_lang_v2") || localStorage.getItem("pdfBondhuLang_v2") || "en";
+  function isAiFeatureEnabled() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function") {
+      return global.OneoraConfig.isAiEnabled();
+    }
+    return Boolean(global.FEATURES && global.FEATURES.ai === true);
+  }
   function getAiEndpoint() {
+    if (!isAiFeatureEnabled()) return "";
     if (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function") {
       return global.OneoraConfig.getAiProxyUrl();
     }
     return "";
   }
   function isAiConfigured() {
+    if (!isAiFeatureEnabled()) return false;
     if (global.OneoraConfig && typeof global.OneoraConfig.isAiConfigured === "function") {
       return global.OneoraConfig.isAiConfigured();
     }
@@ -164,6 +172,12 @@
     if (box) box.scrollTop = box.scrollHeight;
   }
   async function sendAiPrompt(message, template = "") {
+    if (!isAiFeatureEnabled()) {
+      fireHaptic("light");
+      toast("Upcoming — Coming Soon", "ONEORA AI is coming soon. All offline tools & templates are ready now.", "info");
+      renderAi();
+      return;
+    }
     const clean = String(message || "").trim();
     if (!clean || aiSending) return;
     const configured = isAiConfigured();
@@ -259,6 +273,63 @@
     var _a, _b, _c, _d, _e, _f, _g;
     const root = document.getElementById("oneoraAiRoot");
     if (!root) return;
+    if (!isAiFeatureEnabled()) {
+      root.innerHTML = `
+        <div class="pastel-stage3-card !rounded-[30px] overflow-hidden">
+          <div class="pastel-hero-card !rounded-none !shadow-none p-6 sm:p-8 text-center space-y-4">
+            <div class="mx-auto w-16 h-16 rounded-[22px] bg-white/90 dark:bg-[#221C2E]/90 shadow-sm flex items-center justify-center text-[#5B3FD0] dark:text-[#CBBBFF]">
+              <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            </div>
+            <div class="space-y-2 max-w-md mx-auto">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]">
+                Upcoming · Coming Soon
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF]">ONEORA AI</h2>
+              <p class="text-sm font-medium text-[#4C3F5E] dark:text-[#D6CAF0] leading-relaxed">
+                Multilingual Bengali, English &amp; Hindi AI chat, smart document summaries, and voice writing assistance are launching in an upcoming update.
+              </p>
+            </div>
+          </div>
+
+          <div class="p-5 sm:p-6 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="pastel-inset-tile p-4 space-y-1">
+                <p class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF]">Document Q&amp;A</p>
+                <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA]">Summarize PDFs &amp; extract key dates in seconds.</p>
+              </div>
+              <div class="pastel-inset-tile p-4 space-y-1">
+                <p class="text-xs font-extrabold text-[#115E42] dark:text-[#6EE7B7]">EN · বাংলা · हिन्दी</p>
+                <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA]">Draft &amp; translate letters naturally in your language.</p>
+              </div>
+              <div class="pastel-inset-tile p-4 space-y-1">
+                <p class="text-xs font-extrabold text-[#804800] dark:text-[#FCD34D]">100% Optional</p>
+                <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA]">Every PDF, Image, Scanner &amp; Finance tool works offline right now.</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button type="button" id="aiUpcomingOpenToolsBtn" class="oneora-btn-primary text-xs sm:text-sm px-5 min-h-[46px]">Explore Offline Tools</button>
+              <button type="button" id="aiUpcomingOpenLettersBtn" class="oneora-btn-secondary text-xs sm:text-sm px-5 min-h-[46px]">Offline Letter Drafts</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const toolsBtn = document.getElementById("aiUpcomingOpenToolsBtn");
+      const lettersBtn = document.getElementById("aiUpcomingOpenLettersBtn");
+      if (toolsBtn) {
+        toolsBtn.addEventListener("click", () => {
+          fireHaptic("light");
+          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("allToolsHub");
+        });
+      }
+      if (lettersBtn) {
+        lettersBtn.addEventListener("click", () => {
+          fireHaptic("light");
+          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraVoiceHelperTool", { sub: "letter_drafts" });
+        });
+      }
+      return;
+    }
     const saveOn = getAiSaveEnabled();
     const configured = isAiConfigured();
     const online = navigator.onLine !== false;

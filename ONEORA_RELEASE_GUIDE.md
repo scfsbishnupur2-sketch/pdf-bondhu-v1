@@ -1,8 +1,8 @@
 # ONEORA v3.0.0 — Play Store & Production Release Guide
 
 **Brand:** ONEORA — *One App, More Possibilities*  
-**Package ID (Preserved for Seamless Upgrade):** `com.nayak.pdfbondhu`  
-**Android Version:** `versionCode = 7`, `versionName = "3.0.0"`  
+**Package ID (Application ID):** `com.oneora.app`  
+**Android Version:** `versionCode = 13`, `versionName = "3.0.7"`  
 **Developer:** Suman Nayak
 
 ---
@@ -22,7 +22,7 @@ Because these items depend on your external Google Play Console, AdMob, and doma
 
 1. **Google Play App Signing Keystore (Critical):**
    - Replace the demo keystore in `.github/workflows/build-apk.yml` with your permanent private upload keystore stored as encrypted GitHub Actions Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
-   - Keep `applicationId = "com.nayak.pdfbondhu"` unchanged so existing PDF Bondhu users receive ONEORA v3.0.0 as a seamless upgrade without losing saved data.
+   - `applicationId` is now `"com.oneora.app"` (Kotlin `namespace` remains `"com.nayak.pdfbondhu"` internally). Because Android treats a new `applicationId` as a separate app, users on old `com.nayak.pdfbondhu` builds must install `com.oneora.app` fresh and export/import local data (or sign in with Firebase Cloud Sync) before uninstalling the old build.
 2. **Google Play Billing (ONEORA Pro):**
    - ONEORA Pro currently displays honestly as *Coming Soon via Google Play Billing* (`GET /api/entitlements/status` returns `free` by default with no fake checkout).
    - When ready to monetize, create subscription SKUs in Google Play Console, integrate `com.android.billingclient:billing-ktx` in `android/app/build.gradle.kts`, and verify purchase tokens on your backend before updating Firestore user entitlements.
@@ -34,4 +34,4 @@ Because these items depend on your external Google Play Console, AdMob, and doma
 5. **Custom Domain & Production Hosting:**
    - Deploy the Node/Express app (`npm run build && npm start`, listening on `PORT`) with `GEMINI_API_KEY` set as a server-side environment variable, then point DNS (`A` / `CNAME`) and enable HTTPS/SSL.
 6. **Play Console Data Safety & Permissions:**
-   - Declare `CAMERA` (Document/QR Scanner & Flashlight), `POST_NOTIFICATIONS` & `SCHEDULE_EXACT_ALARM` (Daily Planner Reminders), and optional Google Sign-In / Firestore Cloud Sync (with in-app cloud data deletion via *Profile → Delete Cloud Data*).
+   - Declare `CAMERA` (Document/QR Scanner & Flashlight), `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (optional GPS/location tools), `VIBRATE` (haptic feedback), `POST_NOTIFICATIONS` & `SCHEDULE_EXACT_ALARM` (Daily Planner Reminders), and optional Google Sign-In / Firestore Cloud Sync (with in-app cloud data deletion via *Profile → Delete Cloud Data*).

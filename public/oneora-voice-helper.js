@@ -371,7 +371,18 @@
     return global.SpeechRecognition || global.webkitSpeechRecognition || null;
   }
 
+  function isAiFeatureEnabled() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function") {
+      return global.OneoraConfig.isAiEnabled();
+    }
+    return Boolean(global.FEATURES && global.FEATURES.ai === true);
+  }
+
   async function polishTextWithAi(mode, root) {
+    if (!isAiFeatureEnabled()) {
+      notifyToast("Upcoming — Coming Soon", "AI text polish is coming soon. Offline dictation & templates work right now.", "info");
+      return;
+    }
     var isLetter = mode === "letter";
     var rawText = isLetter ? String(state.letterBody || "").trim() : String(state.voiceText || "").trim();
     if (!rawText) {
@@ -839,7 +850,9 @@
           "</div>" +
 
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
-            '<button type="button" id="vhVoicePolishBtn" ' + (state.voicePolishing ? "disabled" : "") + ' class="py-2.5 px-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.voicePolishing ? "Polishing with AI…" : "Polish with AI ✨") + "</button>" +
+            (isAiFeatureEnabled()
+              ? '<button type="button" id="vhVoicePolishBtn" ' + (state.voicePolishing ? "disabled" : "") + ' class="py-2.5 px-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.voicePolishing ? "Polishing with AI…" : "Polish with AI ✨") + "</button>"
+              : '<button type="button" id="vhVoicePolishBtn" disabled class="py-2.5 px-3 rounded-full bg-[#FFF1A8]/80 dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E] text-xs font-extrabold min-h-[44px] cursor-not-allowed">AI Polish · Coming Soon</button>') +
             '<button type="button" id="vhVoiceToLetterBtn" class="py-2.5 px-3 rounded-full bg-[#E4D9FF]/80 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">Use in Letter Draft →</button>' +
             '<button type="button" id="vhVoiceToRemBtn" class="py-2.5 px-3 rounded-full bg-[#E4D9FF]/80 dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">Set as Reminder →</button>' +
           "</div>" +
@@ -923,7 +936,9 @@
 
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
             '<button type="button" id="vhLetBuildBtn" class="w-full py-3 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[44px]">Apply Details to Draft · ড্রাফট আপডেট করুন</button>' +
-            '<button type="button" id="vhLetPolishBtn" ' + (state.letterPolishing ? "disabled" : "") + ' class="w-full py-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.letterPolishing ? "Polishing with AI…" : "Polish Letter with AI ✨") + "</button>" +
+            (isAiFeatureEnabled()
+              ? '<button type="button" id="vhLetPolishBtn" ' + (state.letterPolishing ? "disabled" : "") + ' class="w-full py-3 rounded-full bg-[#CBBBFF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[44px]">' + (state.letterPolishing ? "Polishing with AI…" : "Polish Letter with AI ✨") + "</button>"
+              : '<button type="button" id="vhLetPolishBtn" disabled class="w-full py-3 rounded-full bg-[#FFF1A8]/80 dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E] text-xs font-extrabold min-h-[44px] cursor-not-allowed">AI Letter Polish · Coming Soon</button>') +
           "</div>" +
 
           (state.letterAiError

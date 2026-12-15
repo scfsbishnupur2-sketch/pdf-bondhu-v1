@@ -5,10 +5,25 @@
     android:layout_height="match_parent"
     android:background="@color/brand_dark_bg">
 
-    <WebView
-        android:id="@+id/webView"
+    <LinearLayout
+        android:id="@+id/contentColumn"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <WebView
+            android:id="@+id/webView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/adBannerContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/brand_dark_bg"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <!-- ONEORA Branded Splash Screen Overlay -->
     <LinearLayout

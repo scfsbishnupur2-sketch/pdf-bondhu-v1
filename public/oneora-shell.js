@@ -307,9 +307,12 @@
         });
       }
       if (/ai|assistant|chat|letter|translate|summarize/i.test(q)) {
+        const aiOn = Boolean(global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function"
+          ? global.OneoraConfig.isAiEnabled()
+          : (global.FEATURES && global.FEATURES.ai === true));
         extraMatches.push({
-          title: "ONEORA AI Assistant",
-          subtitle: "AI · Multilingual Chat, Voice & Document Q&A",
+          title: aiOn ? "ONEORA AI Assistant" : "ONEORA AI · Coming Soon",
+          subtitle: aiOn ? "AI · Multilingual Chat, Voice & Document Q&A" : "UPCOMING · Coming soon in a future update",
           action: () => global.OneoraExtras && global.OneoraExtras.openAi()
         });
       }

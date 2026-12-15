@@ -30,8 +30,10 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -45,9 +47,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
@@ -71,6 +75,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var adBannerContainer: FrameLayout
     private lateinit var splashOverlay: LinearLayout
     private lateinit var offlineOverlay: LinearLayout
     private lateinit var retryButton: Button
@@ -89,6 +94,8 @@ class MainActivity : AppCompatActivity() {
     private var cameraPhotoFilePath: String? = null
     private var cameraPhotoIsMediaStore: Boolean = false
     private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingGeolocationOrigin: String? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private var hasLoadedOnce = false
     private var isFileChooserActive = false
     @Volatile private var rendererRecreatedDuringCapture = false
@@ -288,23 +295,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val origin = pendingGeolocationOrigin
+            val callback = pendingGeolocationCallback
+            pendingGeolocationOrigin = null
+            pendingGeolocationCallback = null
+            val anyGranted =
+                results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+                hasFineLocationPermission() ||
+                hasCoarseLocationPermission()
+            runCatching {
+                callback?.invoke(origin, anyGranted, false)
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         val rootContainer = findViewById<View>(R.id.rootContainer)
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
             val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
             )
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
-            windowInsets
+            WindowInsetsCompat.CONSUMED
         }
 
         webView = findViewById(R.id.webView)
+        adBannerContainer = findViewById(R.id.adBannerContainer)
         splashOverlay = findViewById(R.id.splashOverlay)
         offlineOverlay = findViewById(R.id.offlineOverlay)
         retryButton = findViewById(R.id.retryButton)
+
+        adManager.attachBannerContainer(this, adBannerContainer)
+        adManager.initializeConsentAndAds(this)
 
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", LocalAndOtaPathHandler())
@@ -690,10 +720,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        adManager.onResume()
         val now = System.currentTimeMillis()
         if (hasLoadedOnce && now - lastOtaCheckMs > 120_000L) {
             checkForOtaUpdateAsync(manualTrigger = false)
         }
+    }
+
+    override fun onPause() {
+        adManager.onPause()
+        super.onPause()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -702,6 +738,7 @@ class MainActivity : AppCompatActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
+        settings.setGeolocationEnabled(true)
         settings.allowFileAccess = true
         settings.allowContentAccess = true
         settings.javaScriptCanOpenWindowsAutomatically = true
@@ -868,6 +905,36 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (callback == null) return
+                val safeOrigin = origin ?: ""
+                if (hasFineLocationPermission()) {
+                    callback.invoke(safeOrigin, true, false)
+                    return
+                }
+                pendingGeolocationCallback?.let { previous ->
+                    val previousOrigin = pendingGeolocationOrigin ?: ""
+                    runCatching { previous.invoke(previousOrigin, false, false) }
+                }
+                pendingGeolocationOrigin = safeOrigin
+                pendingGeolocationCallback = callback
+                runCatching {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }.onFailure {
+                    pendingGeolocationOrigin = null
+                    pendingGeolocationCallback = null
+                    runCatching { callback.invoke(safeOrigin, false, false) }
+                }
+            }
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -878,9 +945,9 @@ class MainActivity : AppCompatActivity() {
                         setMimeType(mimeType)
                         addRequestHeader("User-Agent", userAgent)
                         setTitle(fileName)
-                        setDescription("Downloading via PDF Bondhu")
+                        setDescription("Downloading via ONEORA")
                         setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "PDF Bondhu/$fileName")
+                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ONEORA/$fileName")
                     }
                     val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                     dm.enqueue(request)
@@ -1459,6 +1526,20 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun hasFineLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasCoarseLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun isNetworkAvailable(): Boolean {
         return runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -1807,14 +1888,14 @@ class MainActivity : AppCompatActivity() {
                     val cleanBase64 = base64Data.substringAfter("base64,", base64Data)
                     val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
                     val safeName = fileName.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
-                        .ifBlank { "PDF_Bondhu_${System.currentTimeMillis()}.pdf" }
+                        .ifBlank { "ONEORA_${System.currentTimeMillis()}.pdf" }
                     val safeMime = mimeType.ifBlank { "application/octet-stream" }
 
                     val savedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val values = ContentValues().apply {
                             put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                             put(MediaStore.Downloads.MIME_TYPE, safeMime)
-                            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PDF Bondhu")
+                            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ONEORA")
                             put(MediaStore.Downloads.IS_PENDING, 1)
                         }
                         val resolver = contentResolver
@@ -1831,7 +1912,7 @@ class MainActivity : AppCompatActivity() {
                         uri
                     } else {
                         val baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        val folder = File(baseDir, "PDF Bondhu").apply { mkdirs() }
+                        val folder = File(baseDir, "ONEORA").apply { mkdirs() }
                         val outFile = File(folder, safeName)
                         FileOutputStream(outFile).use { it.write(bytes) }
                         FileProvider.getUriForFile(
@@ -1844,7 +1925,7 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         Toast.makeText(
                             this@MainActivity,
-                            "Saved to Downloads/PDF Bondhu/$safeName",
+                            "Saved to Downloads/ONEORA/$safeName",
                             Toast.LENGTH_LONG
                         ).show()
                         val quoted = JSONObject.quote(safeName)
@@ -1944,7 +2025,7 @@ class MainActivity : AppCompatActivity() {
                     val cleanBase64 = base64Data.substringAfter("base64,", base64Data)
                     val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
                     val safeName = fileName.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
-                        .ifBlank { "PDF_Bondhu_Share.pdf" }
+                        .ifBlank { "ONEORA_Share.pdf" }
                     val safeMime = mimeType.ifBlank { "application/octet-stream" }
                     val shareDir = File(cacheDir, "captures").apply { mkdirs() }
                     val outFile = File(shareDir, safeName)
@@ -1963,7 +2044,7 @@ class MainActivity : AppCompatActivity() {
                             putExtra(Intent.EXTRA_SUBJECT, safeName)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        startActivity(Intent.createChooser(shareIntent, "Share via PDF Bondhu"))
+                        startActivity(Intent.createChooser(shareIntent, "Share via ONEORA"))
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
@@ -2026,7 +2107,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 runCatching {
                     val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
-                    val cleanJob = jobName.ifBlank { "PDF Bondhu Document" }
+                    val cleanJob = jobName.ifBlank { "ONEORA Document" }
                     val adapter = webView.createPrintDocumentAdapter(cleanJob)
                     pm.print(cleanJob, adapter, PrintAttributes.Builder().build())
                 }.onFailure {
@@ -2156,24 +2237,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        @SuppressLint("BatteryLife")
         fun requestIgnoreBatteryOptimizations() {
-            runOnUiThread {
-                runCatching {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:$packageName")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(intent)
-                }.onFailure {
-                    runCatching {
-                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(fallback)
-                    }
-                }
-            }
+            // Play-policy safe: open standard App Info settings instead of requesting restricted battery exemption
+            openAppSettings()
         }
 
         @JavascriptInterface
@@ -2282,8 +2348,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun setAdSafeZone(active: Boolean, zoneName: String) {
+        fun setAdSafeZone(active: Boolean) {
+            adManager.setSafeZone(active, "")
+        }
+
+        @JavascriptInterface
+        fun setAdSafeZone(active: Boolean, zoneName: String?) {
             adManager.setSafeZone(active, zoneName)
+        }
+
+        @JavascriptInterface
+        fun showBannerAd(slotKey: String?) {
+            adManager.showBanner(slotKey)
+        }
+
+        @JavascriptInterface
+        fun showBannerAd(slotKey: String?, personalized: Boolean) {
+            adManager.setPersonalizedConsent(personalized)
+            adManager.showBanner(slotKey)
         }
 
         @JavascriptInterface
@@ -2297,12 +2379,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun requestAdPlacement(slotType: String, zoneName: String): String {
+        fun requestAdPlacement(slotType: String?, zoneName: String?): String {
             return adManager.requestPlacement(slotType, zoneName).toString()
         }
 
         @JavascriptInterface
-        fun requestPlayPurchase(productId: String): String {
+        fun requestPlayPurchase(productId: String?): String {
             return billingManager.requestPurchase(productId)
         }
 
@@ -2310,9 +2392,66 @@ class MainActivity : AppCompatActivity() {
         fun restorePlayPurchases(): String {
             return billingManager.restorePurchases()
         }
+
+        @JavascriptInterface
+        fun haptic() {
+            haptic("light")
+        }
+
+        @JavascriptInterface
+        fun haptic(type: String?) {
+            val normalized = type?.trim()?.lowercase().orEmpty()
+            runOnUiThread {
+                runCatching {
+                    if (!::webView.isInitialized) return@runCatching
+                    val feedbackConstant = when (normalized) {
+                        "medium" -> HapticFeedbackConstants.CONTEXT_CLICK
+                        "success" -> {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                HapticFeedbackConstants.CONFIRM
+                            } else {
+                                HapticFeedbackConstants.KEYBOARD_TAP
+                            }
+                        }
+                        else -> HapticFeedbackConstants.KEYBOARD_TAP
+                    }
+                    webView.performHapticFeedback(feedbackConstant)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppSettings() {
+            runOnUiThread {
+                runCatching {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }.onFailure {
+                    runCatching {
+                        val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(fallback)
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasLocationPermission(): Boolean {
+            return runCatching {
+                hasFineLocationPermission() || hasCoarseLocationPermission()
+            }.getOrDefault(false)
+        }
     }
 
     override fun onDestroy() {
+        pendingGeolocationOrigin = null
+        pendingGeolocationCallback = null
+        runCatching { adManager.onDestroy() }
         runCatching {
             // Only remove external opened docs; preserve fresh camera captures across process/activity restarts
             if (externalDocDir.exists()) externalDocDir.deleteRecursively()

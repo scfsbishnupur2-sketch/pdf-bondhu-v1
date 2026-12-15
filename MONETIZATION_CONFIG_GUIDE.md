@@ -24,7 +24,7 @@ Add these variables to your production server environment (never commit real sec
 - `ONEORA_PRO_YEARLY_INR=799`
 - `ONEORA_AI_PACK_100_INR=29`
 - `ONEORA_AI_PACK_500_INR=99`
-- `GOOGLE_PLAY_PACKAGE_NAME=com.nayak.pdfbondhu`
+- `GOOGLE_PLAY_PACKAGE_NAME=com.oneora.app`
 - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=<service-account-json>`
 - `WEB_PAYMENT_PROVIDER=razorpay` (or `stripe`)
 - `WEB_PAYMENT_SECRET_KEY=<server-secret>`

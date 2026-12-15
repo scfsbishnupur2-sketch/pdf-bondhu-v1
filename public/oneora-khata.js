@@ -1007,19 +1007,13 @@
     if (dlBtn) dlBtn.addEventListener("click", doDownload);
     if (shBtn) {
       shBtn.addEventListener("click", function() {
-        try {
-          var file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
-          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-            navigator.share({
-              title: summaryTitle,
-              text: "ONEORA Khata Statement — " + filename,
-              files: [file]
-            }).catch(function() {
-              doDownload();
-            });
-            return;
-          }
-        } catch (e) {}
+        if (typeof global.shareFile === "function") {
+          global.shareFile(blob, filename, {
+            title: summaryTitle,
+            text: "ONEORA Khata Statement — " + filename
+          });
+          return;
+        }
         doDownload();
       });
     }

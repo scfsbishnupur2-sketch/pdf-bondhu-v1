@@ -51,11 +51,13 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         const val PREFS_NAME = "oneora_reminders_store"
         const val CHANNEL_ID = "oneora_reminders_v3"
-        const val ACTION_REMINDER = "com.nayak.pdfbondhu.ACTION_REMINDER"
         const val EXTRA_ID = "reminder_id"
         const val EXTRA_TITLE = "reminder_title"
         const val EXTRA_BODY = "reminder_body"
         const val EXTRA_REPEAT = "reminder_repeat"
+
+        private fun reminderAction(context: Context): String = "${context.packageName}.ACTION_REMINDER"
+        private fun shortcutAction(context: Context): String = "${context.packageName}.ACTION_SHORTCUT"
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -96,7 +98,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
-                action = "com.nayak.pdfbondhu.ACTION_SHORTCUT"
+                action = shortcutAction(context)
                 putExtra("shortcut_tool", "oneoraPlannerTab")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -157,7 +159,7 @@ class ReminderReceiver : BroadcastReceiver() {
             repeat: String = "none"
         ): Intent {
             return Intent(context, ReminderReceiver::class.java).apply {
-                action = ACTION_REMINDER
+                action = reminderAction(context)
                 data = Uri.parse("oneora://reminder/${Uri.encode(id)}")
                 putExtra(EXTRA_ID, id)
                 if (title.isNotEmpty()) putExtra(EXTRA_TITLE, title)
@@ -188,7 +190,7 @@ class ReminderReceiver : BroadcastReceiver() {
             )
 
             val showIntent = Intent(context, MainActivity::class.java).apply {
-                action = "com.nayak.pdfbondhu.ACTION_SHORTCUT"
+                action = shortcutAction(context)
                 putExtra("shortcut_tool", "oneoraPlannerTab")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -199,22 +201,27 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // 1. Primary: setAlarmClock — bypasses Oppo/Realme/Vivo/Xiaomi/Samsung Doze restrictions
-            var scheduled = runCatching {
-                val info = AlarmManager.AlarmClockInfo(safeTrigger, showPending)
-                alarmManager.setAlarmClock(info, pending)
-                true
-            }.getOrDefault(false)
+            val exactAllowed = canScheduleExactAlarms(context)
+            var scheduled = false
 
-            // 2. Fallback: setExactAndAllowWhileIdle
-            if (!scheduled) {
+            if (exactAllowed) {
+                // 1. Primary (when user granted exact alarms): setAlarmClock for timely user reminders
                 scheduled = runCatching {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)
+                    val info = AlarmManager.AlarmClockInfo(safeTrigger, showPending)
+                    alarmManager.setAlarmClock(info, pending)
                     true
                 }.getOrDefault(false)
+
+                // 2. Fallback exact alarm
+                if (!scheduled) {
+                    scheduled = runCatching {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)
+                        true
+                    }.getOrDefault(false)
+                }
             }
 
-            // 3. Final fallback: setAndAllowWhileIdle (never throws SecurityException)
+            // 3. Policy-compliant inexact fallback when exact alarm permission is not granted
             if (!scheduled) {
                 runCatching {
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, pending)

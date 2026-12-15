@@ -5,6 +5,7 @@
     pdfMerge: { cat: "pdf", actionId: "pdfMergeActionBtn", inputId: "pdfMergeInput", uploadTitle: "Drop PDFs here or tap to browse", uploadHint: "Select 2 or more PDF files to merge offline", dropzoneInject: true },
     pdfSplit: { cat: "pdf", actionId: "pdfSplitActionBtn", inputId: "pdfSplitInput", uploadTitle: "Drop a PDF to extract pages", uploadHint: "Extract exact pages or ranges locally", collapsibleSelectors: ["#pdfSplitRange"] },
     pdfCompress: { cat: "pdf", actionId: "pdfCompressActionBtn", inputId: "pdfCompressInput", uploadTitle: "Choose PDF or drop it here", uploadHint: "Shrink to exact KB/MB or tune DPI offline", collapsibleBlocks: [{ elId: "pdfCompressAdvPanel", title: "Advanced Compression Options", open: false }] },
+    pdfIncreaseSize: { cat: "pdf", actionId: "pdfIncActionBtn", inputId: "pdfIncInput", uploadTitle: "Choose a PDF to increase size", uploadHint: "Pad to exact KB or MB locally · pages stay unchanged" },
     pdfOrganize: { cat: "pdf", actionId: "pdfOrganizeActionBtn", inputId: "pdfOrganizeInput", uploadTitle: "Upload a PDF to organize pages", uploadHint: "Rotate, reorder, or remove pages visually", dropzoneInject: true },
     pdfWatermark: { cat: "pdf", actionId: "pdfWmActionBtn", inputId: "pdfWmInput", uploadTitle: "Choose a PDF to watermark", uploadHint: "Stamp custom watermark text & page numbers" },
     pdfScanner: { cat: "pdf", actionId: null, inputId: null },
@@ -22,6 +23,7 @@
     // Image (#D6E8FF)
     passportMaker: { cat: "image", actionId: "passportDownloadSheetPdfBtn", inputId: "passportPhotoInput", uploadTitle: "Upload a portrait photo", uploadHint: "35×45mm India, PAN, Visa & printable A4 sheet" },
     imageCompress: { cat: "image", actionId: "imgCompressActionBtn", inputId: "imgCompressInput", uploadTitle: "Drop photos here to shrink to KB", uploadHint: "Hit exact 20KB, 50KB, 100KB or custom target", dropzoneInject: true },
+    imageIncreaseSize: { cat: "image", actionId: "imgIncActionBtn", inputId: "imgIncInput", uploadTitle: "Choose JPG, PNG or WebP to increase size", uploadHint: "Hit exact 100KB, 200KB, 500KB, 1MB or custom locally" },
     imgToPdf: { cat: "image", actionId: "imgToPdfActionBtn", inputId: "imgToPdfInput", uploadTitle: "Add JPG, PNG, or WebP photos", uploadHint: "Combine photos into one clean paginated PDF", dropzoneInject: true },
     imgResize: { cat: "image", actionId: "imgResizeActionBtn", inputId: "imgResizeInput", uploadTitle: "Upload photo or signature to resize", uploadHint: "Exact px & KB presets for PAN, SSC & UPSC forms" },
     idCardMaker: { cat: "image", actionId: "idCardGenerateBtn", inputId: "idFrontInput" },
@@ -411,7 +413,7 @@
     if (!modal || !blob) return;
     const cfg = TOOL_CONFIG[activeToolSectionId];
     const catKey = cfg && cfg.cat || "pdf";
-    lastResultCtx = { blob, filename: filename || "ONEORA_File", catKey };
+    lastResultCtx = { blob, filename: filename || "ONEORA_File", catKey, toolId: activeToolSectionId || "" };
     modal.setAttribute("data-pastel-cat", catKey);
     const nameEl = document.getElementById("pastelResultFileName");
     const metaEl = document.getElementById("pastelResultFileMeta");
@@ -442,11 +444,12 @@
   function closePastelResultScreen() {
     const modal = document.getElementById("pastelResultModal");
     if (!modal) return;
+    const closedToolId = (lastResultCtx && lastResultCtx.toolId) || activeToolSectionId || "";
     const finish = function() {
       setStickyMorphState("idle");
       syncStickyBarState();
       try {
-        document.dispatchEvent(new CustomEvent("oneora:resultclose"));
+        document.dispatchEvent(new CustomEvent("oneora:resultclose", { detail: { toolId: closedToolId } }));
       } catch (e) {}
     };
     if (global.OneoraSheets && typeof global.OneoraSheets.close === "function") {
@@ -477,6 +480,9 @@
         if (!lastResultCtx || !lastResultCtx.blob) return;
         haptic(10);
         const { blob, filename } = lastResultCtx;
+        try {
+          document.dispatchEvent(new CustomEvent("oneora:resultaction", { detail: { action: "open", toolId: (lastResultCtx && lastResultCtx.toolId) || activeToolSectionId || "" } }));
+        } catch (e) {}
         closePastelResultScreen();
         try {
           if (typeof global.openUniversalDocumentFile === "function") {
@@ -502,28 +508,17 @@
         if (!lastResultCtx || !lastResultCtx.blob) return;
         haptic(12);
         const { blob, filename } = lastResultCtx;
-        try {
-          const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
-          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-            await navigator.share({
-              title: filename,
-              text: `Created offline with ONEORA`,
-              files: [file]
-            });
-            return;
-          }
-          if (navigator.share) {
-            await navigator.share({ title: filename, text: `Created offline with ONEORA: ${filename}` });
-            return;
-          }
-          if (global.utils) {
-            global.utils.showToast("Share Ready", "File is saved in your Downloads folder — attach it from WhatsApp or Mail.", "info");
-          }
-        } catch (err) {
-          if (err && err.name === "AbortError") return;
-          if (global.utils) {
-            global.utils.showToast("Saved Locally", "Share sheet unavailable here — use Save to download a copy.", "info");
-          }
+        if (typeof global.shareFile === "function") {
+          await global.shareFile(blob, filename, {
+            title: filename,
+            text: "Created offline with ONEORA"
+          });
+          document.dispatchEvent(new CustomEvent("oneora:resultaction", { detail: { action: "share", toolId: activeToolSectionId } }));
+          return;
+        }
+        if (global.utils) {
+          global.utils.downloadBlob(blob, filename);
+          global.utils.showToast("Saved Locally", "File saved to Downloads — share it from your Files app.", "info");
         }
       });
     }
@@ -535,6 +530,7 @@
         try {
           global.utils.downloadBlob(lastResultCtx.blob, lastResultCtx.filename);
           global.utils.showToast("Saved Again", lastResultCtx.filename, "success");
+          document.dispatchEvent(new CustomEvent("oneora:resultaction", { detail: { action: "save", toolId: (lastResultCtx && lastResultCtx.toolId) || activeToolSectionId || "" } }));
         } finally {
           setTimeout(() => {
             suppressResultOverlay = false;
@@ -576,7 +572,7 @@
     global.utils.downloadBlob = function(blob, filename) {
       const res = prevDownload(blob, filename);
       try {
-        if (!suppressResultOverlay && blob && TOOL_CONFIG[activeToolSectionId]) {
+        if (!suppressResultOverlay && !global.__oneoraSuppressResultOverlay && blob && TOOL_CONFIG[activeToolSectionId]) {
           const stickyBar = document.getElementById("pastelStickyActionBar");
           const hasVisibleSticky = Boolean(stickyBar && !stickyBar.classList.contains("hidden"));
           if (hasVisibleSticky) {

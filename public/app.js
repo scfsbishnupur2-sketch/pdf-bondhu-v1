@@ -514,17 +514,16 @@ const scanSettings = {
   pageSize: "a4",
   // 'fit', 'a4', 'letter'
   qualityMode: "high",
-  // 'standard' (2400px/0.92), 'high' (3200px/0.95), 'original' (4096px/0.96)
-  quality: 0.95,
-  // Always >= 0.92
+  // 'standard' (1800px/0.92), 'high' (2200px/0.94), 'original' (2800px/0.95)
+  quality: 0.94,
   exportFormat: "jpeg",
-  // 'jpeg' (>= 0.92 direct embed) or 'png' (lossless embed)
+  // 'jpeg' or 'png'
   searchablePdf: false,
   // Optional offline OCR invisible text layer
   autoMagic: "magic",
-  // 'magic' (Bright Document default), 'color', 'gray', 'bw', 'original'
+  // 'magic' (Auto Clean default), 'color', 'gray', 'bw', 'original'
   autoCrop: true,
-  autoCapture: true,
+  autoCapture: false,
   scanMode: "document"
   // 'document', 'idcard', 'book', 'photo'
 };
@@ -1593,8 +1592,7 @@ function initPdfMerger() {
       const res = await utils.savePdfWithMetadata(mergedPdf, "Merged_Document.pdf", "Merged PDF Document");
       if (res && res.saved) {
         utils.showToast("Success", `Saved "${res.filename}" with custom metadata.`);
-        selectedFiles = [];
-        renderList();
+        resetMergeSession();
       }
     } catch (err) {
       console.error(err);
@@ -1602,6 +1600,14 @@ function initPdfMerger() {
     } finally {
       utils.hideLoader();
     }
+  });
+  function resetMergeSession() {
+    selectedFiles = [];
+    if (input) input.value = "";
+    renderList();
+  }
+  document.addEventListener("oneora:resultclose", (ev) => {
+    if (ev && ev.detail && ev.detail.toolId === "pdfMerge") resetMergeSession();
   });
 }
 function initPdfSplitter() {
@@ -1788,14 +1794,21 @@ function initExcelMerger() {
       const blob = new Blob([wbout], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       utils.downloadBlob(blob, "Master_Spreadsheet.xlsx");
       utils.showToast("Success", "Spreadsheets successfully merged.");
-      selectedFiles = [];
-      renderList();
+      resetExcelMergeSession();
     } catch (err) {
       console.error(err);
       utils.showToast("Error", "Failed to merge spreadsheets.", "error");
     } finally {
       utils.hideLoader();
     }
+  });
+  function resetExcelMergeSession() {
+    selectedFiles = [];
+    if (input) input.value = "";
+    renderList();
+  }
+  document.addEventListener("oneora:resultclose", (ev) => {
+    if (ev && ev.detail && ev.detail.toolId === "excelMerge") resetExcelMergeSession();
   });
 }
 function initPdfToExcel() {
@@ -2296,9 +2309,7 @@ function initImageToPdf() {
       const res = await utils.savePdfWithMetadata(pdfDoc, "JPG_to_PDF.pdf", "JPG to PDF Document");
       if (res && res.saved) {
         utils.showToast("PDF Ready!", `Saved "${res.filename}" cleanly.`);
-        selectedImages.forEach((s) => URL.revokeObjectURL(s.preview));
-        selectedImages = [];
-        renderList();
+        resetImgToPdfSession();
       }
     } catch (err) {
       console.error(err);
@@ -2306,6 +2317,17 @@ function initImageToPdf() {
     } finally {
       utils.hideLoader();
     }
+  });
+  function resetImgToPdfSession() {
+    selectedImages.forEach((s) => {
+      try { if (s && s.preview) URL.revokeObjectURL(s.preview); } catch (e) {}
+    });
+    selectedImages = [];
+    if (input) input.value = "";
+    renderList();
+  }
+  document.addEventListener("oneora:resultclose", (ev) => {
+    if (ev && ev.detail && ev.detail.toolId === "imgToPdf") resetImgToPdfSession();
   });
 }
 function initExcelCleaner() {
@@ -2412,6 +2434,29 @@ function initPdfScanner() {
   const liveGalleryBtn = document.getElementById("scanLiveGalleryBtn");
   const liveFlashBtn = document.getElementById("scanLiveFlashBtn");
   const liveFlashLabel = document.getElementById("scanLiveFlashLabel");
+  const liveModesBtn = document.getElementById("scanLiveModesBtn");
+  const liveModesBtnLabel = document.getElementById("scanLiveModesBtnLabel");
+  const modesSheet = document.getElementById("scanModesSheet");
+  const modesBackdrop = document.getElementById("scanModesBackdrop");
+  const modesCloseBtn = document.getElementById("scanModesCloseBtn");
+  const freezeEnhanceOverlay = document.getElementById("scanFreezeEnhanceOverlay");
+  const enhanceCard = document.getElementById("scanEnhanceCard");
+  const freezeCanvas = document.getElementById("scanFreezeCanvas");
+  const enhanceQuickImg = document.getElementById("scanEnhanceQuickImg");
+  const enhanceLabel = document.getElementById("scanEnhanceLabel");
+  const hdUpgradeStatus = document.getElementById("scanHdUpgradeStatus");
+  const pagesStripWrap = document.getElementById("scanPagesStripWrap");
+  const extractTextBtn = document.getElementById("scanExtractTextBtn");
+  const extractTextSheet = document.getElementById("scanExtractTextSheet");
+  const extractTextBackdrop = document.getElementById("scanExtractTextBackdrop");
+  const extractCloseBtn = document.getElementById("scanExtractCloseBtn");
+  const extractLangSelect = document.getElementById("scanExtractLangSelect");
+  const extractScopeSelect = document.getElementById("scanExtractScopeSelect");
+  const extractRerunBtn = document.getElementById("scanExtractRerunBtn");
+  const extractStatusEl = document.getElementById("scanExtractStatus");
+  const extractOutputEl = document.getElementById("scanExtractOutput");
+  const extractCopyBtn = document.getElementById("scanExtractCopyBtn");
+  const extractDownloadBtn = document.getElementById("scanExtractDownloadBtn");
   const liveModeChips = document.querySelectorAll(".oneora-scan-mode-chip");
   const liveMultiPageBar = document.getElementById("scanLiveMultiPageBar");
   const liveThumbStrip = document.getElementById("scanLiveThumbStrip");
@@ -2422,6 +2467,7 @@ function initPdfScanner() {
   const optionsCloseBtn = document.getElementById("scanOptionsCloseBtn");
   const optionsDoneBtn = document.getElementById("scanOptionsDoneBtn");
   const sheetFilterBtns = document.querySelectorAll(".scan-sheet-filter-btn");
+  const setAutoCapture = document.getElementById("scanSetAutoCapture");
   const setAutoCrop = document.getElementById("scanSetAutoCrop");
   const settingsBtn = document.getElementById("scanSettingsBtn");
   const settingsPanel = document.getElementById("scanSettingsPanel");
@@ -2500,7 +2546,7 @@ function initPdfScanner() {
         searchablePdf: Boolean(scanSettings.searchablePdf),
         autoMagic: scanSettings.autoMagic,
         autoCrop: scanSettings.autoCrop,
-        autoCapture: scanSettings.autoCapture !== false,
+        autoCapture: Boolean(scanSettings.autoCapture),
         scanMode: scanSettings.scanMode
       }));
     } catch (e) {}
@@ -2514,13 +2560,37 @@ function initPdfScanner() {
     });
     if (setAutoMagic) setAutoMagic.value = active;
   }
+  function openModesSheet() {
+    if (!modesSheet) return;
+    if (window.OneoraSheets && typeof window.OneoraSheets.open === "function") {
+      window.OneoraSheets.open(modesSheet);
+    } else {
+      modesSheet.classList.remove("hidden");
+      modesSheet.classList.add("flex");
+      if (typeof window.haptic === "function") window.haptic("light");
+    }
+  }
+  function closeModesSheet() {
+    if (!modesSheet || modesSheet.classList.contains("hidden")) return;
+    if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
+      window.OneoraSheets.close(modesSheet);
+    } else {
+      modesSheet.classList.add("hidden");
+      modesSheet.classList.remove("flex");
+    }
+  }
+  if (liveModesBtn) liveModesBtn.addEventListener("click", openModesSheet);
+  if (modesBackdrop) modesBackdrop.addEventListener("click", closeModesSheet);
+  if (modesCloseBtn) modesCloseBtn.addEventListener("click", closeModesSheet);
   function openScanOptionsSheet() {
     if (!optionsSheet) return;
+    closeModesSheet();
     syncSheetFilterUI();
     if (setPageSize) setPageSize.value = scanSettings.pageSize;
     if (setQuality) setQuality.value = scanSettings.qualityMode;
     if (setExportFormat) setExportFormat.value = scanSettings.exportFormat || "jpeg";
     if (setSearchablePdf) setSearchablePdf.checked = Boolean(scanSettings.searchablePdf);
+    if (setAutoCapture) setAutoCapture.checked = Boolean(scanSettings.autoCapture);
     if (setAutoCrop) setAutoCrop.checked = scanSettings.autoCrop !== false;
     if (window.OneoraSheets && typeof window.OneoraSheets.open === "function") {
       window.OneoraSheets.open(optionsSheet);
@@ -2531,7 +2601,7 @@ function initPdfScanner() {
     }
   }
   function closeScanOptionsSheet() {
-    if (!optionsSheet) return;
+    if (!optionsSheet || optionsSheet.classList.contains("hidden")) return;
     if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
       window.OneoraSheets.close(optionsSheet);
     } else {
@@ -2569,7 +2639,7 @@ function initPdfScanner() {
     setQuality.addEventListener("change", (e) => {
       const mode = e.target.value || "high";
       scanSettings.qualityMode = mode;
-      scanSettings.quality = mode === "original" ? 0.96 : mode === "high" ? 0.95 : 0.92;
+      scanSettings.quality = mode === "original" ? 0.95 : mode === "high" ? 0.94 : 0.92;
       saveScanPrefs();
     });
   }
@@ -2595,6 +2665,16 @@ function initPdfScanner() {
       saveScanPrefs();
     });
   }
+  if (setAutoCapture) {
+    setAutoCapture.checked = Boolean(scanSettings.autoCapture);
+    setAutoCapture.addEventListener("change", (e) => {
+      scanSettings.autoCapture = Boolean(e.target.checked);
+      liveAutoHoldSince = 0;
+      if (!scanSettings.autoCapture) setShutterProgress(0, false);
+      syncAutoCaptureUI();
+      saveScanPrefs();
+    });
+  }
   if (setAutoCrop) {
     setAutoCrop.checked = scanSettings.autoCrop !== false;
     setAutoCrop.addEventListener("change", (e) => {
@@ -2605,17 +2685,18 @@ function initPdfScanner() {
   syncSheetFilterUI();
   const filterLabels = {
     original: "Original",
-    magic: "Bright Document",
+    magic: "Auto Clean",
     color: "Colour",
-    vivid: "Bright Document",
+    vivid: "Auto Clean",
     gray: "Grayscale",
     bw: "B&W",
-    autopro: "Bright Document",
-    whiteboard: "Bright Document"
+    autopro: "Auto Clean",
+    whiteboard: "Auto Clean"
   };
   let pages = [];
   let activeIndex = -1;
   let stageMode = "preview";
+  let filtersBarOpen = true;
   let retakeTargetIndex = null;
   let cropDraftCorners = null;
   let cropInitialCorners = null;
@@ -2651,6 +2732,7 @@ function initPdfScanner() {
   let lastDeletedScanPage = null;
   let undoDeleteTimer = null;
   let cachedExportResult = null;
+  let extractTextBusy = false;
   const SHUTTER_RING_CIRC = 2 * Math.PI * 40;
   if (shutterProgressCircle) {
     shutterProgressCircle.style.strokeDasharray = SHUTTER_RING_CIRC.toFixed(2);
@@ -2667,7 +2749,7 @@ function initPdfScanner() {
     }
   }
   function syncAutoCaptureUI() {
-    const on = scanSettings.autoCapture !== false;
+    const on = Boolean(scanSettings.autoCapture);
     if (liveAutoToggleBtn) {
       liveAutoToggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
       liveAutoToggleBtn.classList.toggle("is-auto-on", on);
@@ -2675,11 +2757,14 @@ function initPdfScanner() {
     if (liveAutoLabel) {
       liveAutoLabel.textContent = on ? "Auto" : "Manual";
     }
+    if (setAutoCapture) {
+      setAutoCapture.checked = on;
+    }
   }
   syncAutoCaptureUI();
   if (liveAutoToggleBtn) {
     liveAutoToggleBtn.addEventListener("click", () => {
-      scanSettings.autoCapture = !(scanSettings.autoCapture !== false);
+      scanSettings.autoCapture = !Boolean(scanSettings.autoCapture);
       liveAutoHoldSince = 0;
       if (!scanSettings.autoCapture) setShutterProgress(0, false);
       syncAutoCaptureUI();
@@ -3016,8 +3101,8 @@ function initPdfScanner() {
         originalPreviewImg.src = page.croppedOriginalDataUrl;
       }
       if (compareAfterLabel) {
-        const shortLabels = { magic: "Bright", color: "Colour", gray: "Gray", bw: "B&W" };
-        compareAfterLabel.textContent = shortLabels[page.filter] || "Bright";
+        const shortLabels = { magic: "Auto Clean", color: "Colour", gray: "Gray", bw: "B&W" };
+        compareAfterLabel.textContent = shortLabels[page.filter] || "Auto Clean";
       }
       applyCompareSplitUI(compareSplitPct);
     }
@@ -3065,15 +3150,120 @@ function initPdfScanner() {
       }
     });
   }
-  async function refreshPagePreview(page) {
-    cachedExportResult = null;
+  function getExportDims() {
+    const qMode = scanSettings.qualityMode || "high";
     const caps = window.OneoraCapabilities;
     const isLowRam = Boolean(caps && caps.isLowRam);
-    const previewCap = isLowRam ? 1024 : 1280;
-    const origCompareCap = isLowRam ? 900 : 1120;
+    const maxDim = qMode === "original" ? (isLowRam ? 2200 : 2800) : qMode === "high" ? (isLowRam ? 1800 : 2200) : 1800;
+    const quality = qMode === "original" ? 0.95 : qMode === "high" ? 0.94 : 0.92;
+    return { maxDim, quality, qMode };
+  }
+  function getPageHdExportKey(page) {
+    if (!page) return "";
+    const dims = getExportDims();
+    const cornerSig = (page.corners || []).map((c) => c.x.toFixed(3) + "," + c.y.toFixed(3)).join(";");
+    return [
+      dims.qMode,
+      dims.maxDim,
+      page.filter,
+      page.brightness,
+      page.contrast,
+      page.sharpness,
+      page.rotationSteps,
+      page.cleanupStrokes ? page.cleanupStrokes.length : 0,
+      cornerSig
+    ].join("|");
+  }
+  function invalidatePageHd(page) {
+    if (!page) return;
+    page._hdVersion = (page._hdVersion || 0) + 1;
+    page.hdJpegBytes = null;
+    page.hdExportKey = "";
+    page.hdUpgrading = false;
+    cachedExportResult = null;
+  }
+  function syncActiveEnhancingGlow(page) {
+    const isUpgrading = Boolean(page && page.hdUpgrading && stageMode === "preview");
+    if (compareContainer) compareContainer.classList.toggle("is-enhancing", isUpgrading);
+    if (hdUpgradeStatus) hdUpgradeStatus.classList.toggle("hidden", !isUpgrading);
+  }
+  function upgradePageToHdInBackground(page) {
+    if (!page || !page.originalImg) return Promise.resolve();
+    const myVersion = (page._hdVersion || 0) + 1;
+    page._hdVersion = myVersion;
+    page.hdUpgrading = true;
+    if (pages[activeIndex] === page) syncActiveEnhancingGlow(page);
+    const p = (async () => {
+      try {
+        const dims = getExportDims();
+        const hdCanvas = await renderPageCanvasAsync(page, dims.maxDim, { isPreview: false });
+        if (!page.originalImg || page._hdVersion !== myVersion) {
+          releaseCanvasMemory(hdCanvas);
+          return;
+        }
+        const jpgBytes = await canvasToBytesAsync(hdCanvas, "image/jpeg", dims.quality);
+        if (!page.originalImg || page._hdVersion !== myVersion) {
+          releaseCanvasMemory(hdCanvas);
+          return;
+        }
+        page.hdJpegBytes = jpgBytes;
+        page.hdExportKey = getPageHdExportKey(page);
+
+        // Update crisp display preview from the HD canvas (no extra worker pass)
+        const dispCanvas = document.createElement("canvas");
+        const dispScale = Math.min(1, 1360 / Math.max(hdCanvas.width, hdCanvas.height));
+        dispCanvas.width = Math.max(64, Math.round(hdCanvas.width * dispScale));
+        dispCanvas.height = Math.max(64, Math.round(hdCanvas.height * dispScale));
+        const dctx = dispCanvas.getContext("2d");
+        dctx.imageSmoothingEnabled = true;
+        dctx.imageSmoothingQuality = "high";
+        dctx.drawImage(hdCanvas, 0, 0, dispCanvas.width, dispCanvas.height);
+        page.previewDataUrl = dispCanvas.toDataURL("image/jpeg", 0.90);
+
+        const thumbCanvas = document.createElement("canvas");
+        const tRatio = Math.min(1, 160 / Math.max(dispCanvas.width, dispCanvas.height));
+        thumbCanvas.width = Math.max(40, Math.round(dispCanvas.width * tRatio));
+        thumbCanvas.height = Math.max(40, Math.round(dispCanvas.height * tRatio));
+        const tctx = thumbCanvas.getContext("2d");
+        tctx.drawImage(dispCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.78);
+
+        releaseCanvasMemory(thumbCanvas);
+        releaseCanvasMemory(dispCanvas);
+        releaseCanvasMemory(hdCanvas);
+
+        page.hdUpgrading = false;
+        if (pages.indexOf(page) !== -1) {
+          if (pages[activeIndex] === page && stageMode === "preview") {
+            mainPreviewImg.src = page.previewDataUrl;
+            syncActiveEnhancingGlow(page);
+          }
+          if (pages[pages.length - 1] === page && liveThumbStackImg) {
+            liveThumbStackImg.src = page.thumbDataUrl;
+          }
+        }
+      } catch (err) {
+        page.hdUpgrading = false;
+        if (pages[activeIndex] === page) syncActiveEnhancingGlow(page);
+        console.warn("Background HD upgrade skipped:", err);
+      } finally {
+        if (page._hdPromise === p) page._hdPromise = null;
+      }
+    })();
+    page._hdPromise = p;
+    return p;
+  }
+  async function refreshPagePreview(page, opts) {
+    const options = opts || {};
+    invalidatePageHd(page);
+    const caps = window.OneoraCapabilities;
+    const isLowRam = Boolean(caps && caps.isLowRam);
+    const fastPass = Boolean(options.fastPass);
+    const previewCap = fastPass ? 760 : (isLowRam ? 1024 : 1240);
+    const origCompareCap = isLowRam ? 860 : 1080;
     const previewCanvas = await renderPageCanvasAsync(page, previewCap, { isPreview: true });
-    page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.90);
-    if (page.warpedCanvas) {
+    page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", fastPass ? 0.84 : 0.90);
+    if (!fastPass && page.warpedCanvas) {
       const deltaSteps = ((page.rotationSteps || 0) - (page._warpedBaseRotation || 0) + 4) % 4;
       const origKey = deltaSteps + "_" + page.warpedCanvas.width + "x" + page.warpedCanvas.height + "_" + (page.cleanupStrokes ? page.cleanupStrokes.length : 0);
       if (page._croppedOrigKey !== origKey || !page.croppedOriginalDataUrl) {
@@ -3092,7 +3282,6 @@ function initPdfScanner() {
         releaseCanvasMemory(origSmall);
         if (origRotated !== page.warpedCanvas) releaseCanvasMemory(origRotated);
       }
-      buildFilterThumbnailsForPage(page);
     }
     const thumbCanvas = document.createElement("canvas");
     const ratio = Math.min(1, 160 / Math.max(previewCanvas.width, previewCanvas.height));
@@ -3103,8 +3292,10 @@ function initPdfScanner() {
     page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.78);
     releaseCanvasMemory(thumbCanvas);
     if (previewCanvas !== page.warpedCanvas) releaseCanvasMemory(previewCanvas);
-    // Keep only the active page's uncompressed warpedCanvas in GPU RAM for 20-page 3 GB phone stability
     evictInactiveScanCanvases(page);
+    if (options.scheduleHd !== false && !fastPass) {
+      upgradePageToHdInBackground(page);
+    }
   }
   function closeDrawers() {
     if (adjustDrawer && !adjustDrawer.classList.contains("hidden")) {
@@ -3114,6 +3305,15 @@ function initPdfScanner() {
         adjustDrawer.classList.add("hidden");
         adjustDrawer.classList.remove("flex");
       }
+    }
+  }
+  function closeExtractTextSheet() {
+    if (!extractTextSheet || extractTextSheet.classList.contains("hidden")) return;
+    if (window.OneoraSheets && typeof window.OneoraSheets.close === "function") {
+      window.OneoraSheets.close(extractTextSheet);
+    } else {
+      extractTextSheet.classList.add("hidden");
+      extractTextSheet.classList.remove("flex");
     }
   }
   function setStageMode(nextMode) {
@@ -3126,18 +3326,27 @@ function initPdfScanner() {
     cleanupCanvas.classList.toggle("hidden", !isCleanup);
     cropControlsBar.classList.toggle("hidden", !isCrop);
     cleanupControlsBar.classList.toggle("hidden", !isCleanup);
-    if (filtersDrawer) filtersDrawer.classList.toggle("hidden", isCrop || isCleanup || pages.length === 0);
+    if (filtersDrawer) filtersDrawer.classList.toggle("hidden", isCrop || isCleanup || pages.length === 0 || !filtersBarOpen);
+    if (toolFilters) {
+      const activeFilters = !isCrop && !isCleanup && filtersBarOpen;
+      toolFilters.classList.toggle("is-active", activeFilters);
+      toolFilters.setAttribute("aria-pressed", activeFilters ? "true" : "false");
+    }
     if (headerCropBtn) headerCropBtn.classList.toggle("hidden", isCrop || isCleanup || pages.length === 0);
     if (quadApplyAllBtn) {
       quadApplyAllBtn.classList.toggle("hidden", pages.length <= 1);
     }
     if (isCrop || isCleanup) {
       closeDrawers();
+      if (hdUpgradeStatus) hdUpgradeStatus.classList.add("hidden");
       prevPageBtn.classList.add("hidden");
       nextPageBtn.classList.add("hidden");
     } else {
       syncNavArrows();
-      if (pages[activeIndex]) syncCompareOverlayForPage(pages[activeIndex]);
+      if (pages[activeIndex]) {
+        syncCompareOverlayForPage(pages[activeIndex]);
+        syncActiveEnhancingGlow(pages[activeIndex]);
+      }
     }
   }
   function syncNavArrows() {
@@ -3186,7 +3395,11 @@ function initPdfScanner() {
       emptyState.classList.remove("hidden");
       studioWorkspace.classList.add("hidden");
       bottomDock.classList.add("hidden");
+      if (sharePdfBtn) sharePdfBtn.classList.add("hidden");
+      if (pagesStripWrap) pagesStripWrap.classList.add("hidden");
       if (headerCropBtn) headerCropBtn.classList.add("hidden");
+      if (compareContainer) compareContainer.classList.remove("is-enhancing");
+      if (hdUpgradeStatus) hdUpgradeStatus.classList.add("hidden");
       pageCounterEl.textContent = "No pages yet";
       filmstripList.innerHTML = "";
       return;
@@ -3197,19 +3410,28 @@ function initPdfScanner() {
     emptyState.classList.add("hidden");
     studioWorkspace.classList.remove("hidden");
     bottomDock.classList.remove("hidden");
+    if (sharePdfBtn) sharePdfBtn.classList.remove("hidden");
+    if (pagesStripWrap) pagesStripWrap.classList.toggle("hidden", pages.length <= 1);
     if (headerCropBtn) headerCropBtn.classList.toggle("hidden", stageMode !== "preview");
-    if (filtersDrawer && stageMode === "preview") filtersDrawer.classList.remove("hidden");
+    if (filtersDrawer && stageMode === "preview") {
+      filtersDrawer.classList.toggle("hidden", !filtersBarOpen);
+    }
+    if (toolFilters) {
+      const activeFilters = stageMode === "preview" && filtersBarOpen;
+      toolFilters.classList.toggle("is-active", activeFilters);
+      toolFilters.setAttribute("aria-pressed", activeFilters ? "true" : "false");
+    }
     const activePage = pages[activeIndex];
     const isFull = isCornersFullPage(activePage.corners);
     const cropStatusLabel = isFull ? "Full page" : (activePage.manualCropped ? "Cropped" : "Auto-cropped");
-    pageCounterEl.textContent = `Page ${activeIndex + 1} of ${pages.length} - ${cropStatusLabel}`;
-    activeFilterBadge.textContent = filterLabels[activePage.filter] || "Bright Document";
+    pageCounterEl.textContent = `Page ${activeIndex + 1} of ${pages.length} · ${cropStatusLabel}`;
+    activeFilterBadge.textContent = filterLabels[activePage.filter] || "Auto Clean";
     if (cropAutoFullToggle) {
       cropAutoFullToggle.textContent = isFull ? "Crop: Full Page" : "Crop: Auto";
     }
     mainPreviewImg.src = activePage.previewDataUrl;
     syncCompareOverlayForPage(activePage);
-    renderFilterThumbnailsUI(activePage);
+    syncActiveEnhancingGlow(activePage);
     syncFilterChipsUI(activePage.filter);
     syncAdjustSlidersUI(activePage);
     syncNavArrows();
@@ -3662,8 +3884,9 @@ function initPdfScanner() {
     autoStraightenBtn.addEventListener("click", async () => {
       const page = pages[activeIndex];
       if (!page) return;
+      closeDrawers();
       if (stageMode !== "preview") setStageMode("preview");
-      utils.showLoader("Auto-Straightening Document...", "text-cyan-400");
+      utils.showLoader("Auto-Cropping Document...", "text-cyan-400");
       try {
         const det = await cvUtils.detectDocumentCornersAsync(page.originalImg);
         page.corners = det.corners;
@@ -3673,7 +3896,7 @@ function initPdfScanner() {
         await refreshPagePreview(page);
         renderStudioUI();
         const deg = Math.round(Math.abs(det.skewDeg || 0) * 10) / 10;
-        utils.showToast("Straightened", deg > 0.5 ? `Deskewed by ${deg}° cleanly.` : "Document alignment verified!");
+        utils.showToast("Auto-Cropped", deg > 0.5 ? `Deskewed by ${deg}° cleanly.` : "Document alignment verified!");
       } finally {
         utils.hideLoader();
       }
@@ -3690,6 +3913,7 @@ function initPdfScanner() {
   }
   toolCleanup.addEventListener("click", () => {
     if (activeIndex < 0) return;
+    closeDrawers();
     setStageMode("cleanup");
     redrawCleanupStage();
   });
@@ -3737,9 +3961,11 @@ function initPdfScanner() {
     if (stageMode !== "preview") setStageMode("preview");
     if (!filtersDrawer) return;
     closeDrawers();
-    filtersDrawer.classList.remove("hidden");
+    filtersBarOpen = !filtersBarOpen;
+    filtersDrawer.classList.toggle("hidden", !filtersBarOpen);
+    toolFilters.classList.toggle("is-active", filtersBarOpen);
+    toolFilters.setAttribute("aria-pressed", filtersBarOpen ? "true" : "false");
     if (typeof window.haptic === "function") window.haptic("select");
-    try { filtersDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
   });
   filterChips.forEach((chip) => {
     chip.addEventListener("click", async () => {
@@ -3747,23 +3973,24 @@ function initPdfScanner() {
       if (!page) return;
       const modeKey = chip.getAttribute("data-filter");
       page.filter = modeKey;
+      syncFilterChipsUI(modeKey);
       if (typeof window.haptic === "function") window.haptic("select");
-      utils.showLoader(`Applying ${filterLabels[modeKey] || "Filter"}...`, "text-cyan-400");
-      await new Promise((r) => setTimeout(r, 15));
+      if (compareContainer) compareContainer.classList.add("is-enhancing");
       try {
         await refreshPagePreview(page);
         renderStudioUI();
       } finally {
-        utils.hideLoader();
+        syncActiveEnhancingGlow(page);
       }
     });
   });
   applyFilterAllBtn.addEventListener("click", async () => {
     if (activeIndex < 0 || pages.length === 0) return;
+    closeDrawers();
     const targetFilter = pages[activeIndex].filter;
     if (typeof window.haptic === "function") window.haptic("medium");
     utils.showLoader("Applying filter to all pages...", "text-cyan-400");
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 15));
     try {
       for (const p of pages) {
         p.filter = targetFilter;
@@ -3913,6 +4140,7 @@ function initPdfScanner() {
   });
   toolRetake.addEventListener("click", () => {
     if (activeIndex < 0) return;
+    closeDrawers();
     retakeTargetIndex = activeIndex;
     openLiveCamera();
   });
@@ -3924,6 +4152,7 @@ function initPdfScanner() {
   }
   toolDeletePage.addEventListener("click", () => {
     if (activeIndex < 0 || !pages[activeIndex]) return;
+    closeDrawers();
     const removedIdx = activeIndex;
     const removedPage = pages.splice(removedIdx, 1)[0];
     cachedExportResult = null;
@@ -3958,6 +4187,129 @@ function initPdfScanner() {
     });
   }
 
+  // Offline Extract Text (OCR) from scanned page(s)
+  async function runScannerExtractText() {
+    if (extractTextBusy || pages.length === 0) return;
+    extractTextBusy = true;
+    const lang = (extractLangSelect && extractLangSelect.value) || "eng";
+    const scope = (extractScopeSelect && extractScopeSelect.value) || "current";
+    const targetIndices = scope === "all" ? pages.map((_, i) => i) : [Math.max(0, activeIndex)];
+    if (extractStatusEl) extractStatusEl.textContent = "Loading offline OCR engine…";
+    if (extractOutputEl) extractOutputEl.value = "";
+    if (extractRerunBtn) extractRerunBtn.disabled = true;
+    let worker = null;
+    try {
+      if (window.OneoraLoader) await window.OneoraLoader.load("tesseract");
+      const ocrCfg = window.OneoraConfig && window.OneoraConfig.OCR;
+      const paths = ocrCfg && typeof ocrCfg.resolvePaths === "function" ? ocrCfg.resolvePaths() : {
+        workerPath: new URL("./vendor/tesseract-worker.min.js", window.location.href).href,
+        corePath: new URL("./vendor/tesseract-core", window.location.href).href,
+        langPath: new URL("./vendor/tessdata", window.location.href).href
+      };
+      worker = await window.Tesseract.createWorker(lang, 1, {
+        workerPath: paths.workerPath,
+        corePath: paths.corePath,
+        langPath: paths.langPath,
+        workerBlobURL: false,
+        gzip: true,
+        cacheMethod: "write"
+      });
+      const chunks = [];
+      for (let i = 0; i < targetIndices.length; i++) {
+        const idx = targetIndices[i];
+        const p = pages[idx];
+        if (!p) continue;
+        if (extractStatusEl) {
+          extractStatusEl.textContent = targetIndices.length > 1
+            ? `Reading page ${i + 1} of ${targetIndices.length}…`
+            : "Extracting text from page…";
+        }
+        const ocrCanvas = await renderPageCanvasAsync(p, 1600, { isPreview: false });
+        const res = await worker.recognize(ocrCanvas);
+        releaseCanvasMemory(ocrCanvas);
+        const txt = (res && res.data && res.data.text ? res.data.text : "").trim();
+        if (targetIndices.length > 1) {
+          chunks.push(`--- Page ${idx + 1} ---\n${txt || "(No text detected)"}`);
+        } else {
+          chunks.push(txt);
+        }
+      }
+      const combined = chunks.join("\n\n").trim();
+      if (extractOutputEl) extractOutputEl.value = combined;
+      if (extractStatusEl) {
+        const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+        extractStatusEl.textContent = words > 0
+          ? `Extracted ${words} word${words === 1 ? "" : "s"} offline`
+          : "No clear text detected — try Auto Clean or B&W filter first";
+      }
+      if (typeof window.haptic === "function") window.haptic("success");
+    } catch (err) {
+      console.warn("Scanner Extract Text error:", err);
+      if (extractStatusEl) extractStatusEl.textContent = "Offline OCR could not finish — try again.";
+      utils.showToast("OCR Error", "Could not extract text from this scan.", "error");
+    } finally {
+      if (worker) {
+        try { await worker.terminate(); } catch (e) {}
+      }
+      extractTextBusy = false;
+      if (extractRerunBtn) extractRerunBtn.disabled = false;
+    }
+  }
+  if (extractTextBtn) {
+    extractTextBtn.addEventListener("click", () => {
+      if (pages.length === 0 || !extractTextSheet) return;
+      if (stageMode !== "preview") setStageMode("preview");
+      closeDrawers();
+      if (typeof window.haptic === "function") window.haptic("light");
+      if (window.OneoraSheets && typeof window.OneoraSheets.open === "function") {
+        window.OneoraSheets.open(extractTextSheet);
+      } else {
+        extractTextSheet.classList.remove("hidden");
+        extractTextSheet.classList.add("flex");
+      }
+      runScannerExtractText();
+    });
+  }
+  if (extractTextBackdrop) extractTextBackdrop.addEventListener("click", closeExtractTextSheet);
+  if (extractCloseBtn) extractCloseBtn.addEventListener("click", closeExtractTextSheet);
+  if (extractRerunBtn) extractRerunBtn.addEventListener("click", runScannerExtractText);
+  if (extractCopyBtn) {
+    extractCopyBtn.addEventListener("click", async () => {
+      const txt = (extractOutputEl && extractOutputEl.value || "").trim();
+      if (!txt) {
+        utils.showToast("Nothing to Copy", "Extract text first.", "info");
+        return;
+      }
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(txt);
+        } else if (extractOutputEl) {
+          extractOutputEl.select();
+          document.execCommand("copy");
+        }
+        if (typeof window.haptic === "function") window.haptic("success");
+        utils.showToast("Copied", "Extracted text copied to clipboard.");
+      } catch (e) {
+        utils.showToast("Copy Failed", "Select and copy the text manually.", "warning");
+      }
+    });
+  }
+  if (extractDownloadBtn) {
+    extractDownloadBtn.addEventListener("click", () => {
+      const txt = (extractOutputEl && extractOutputEl.value || "").trim();
+      if (!txt) {
+        utils.showToast("Nothing to Save", "Extract text first.", "info");
+        return;
+      }
+      const titleStr = (docTitleInput && docTitleInput.value.trim()) || "ONEORA_Scan";
+      const safeBase = titleStr.replace(/[^a-zA-Z0-9 _-]+/g, "").trim().replace(/\s+/g, "_") || "ONEORA_Scan";
+      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+      utils.downloadBlob(blob, `${safeBase}_text.txt`);
+      if (typeof window.haptic === "function") window.haptic("success");
+      utils.showToast("Saved to Downloads", `"${safeBase}_text.txt" saved.`);
+    });
+  }
+
   function isLiveCamOpen() {
     return Boolean(liveCamModal && !liveCamModal.classList.contains("hidden"));
   }
@@ -3983,18 +4335,21 @@ function initPdfScanner() {
     const mode = scanSettings.scanMode || "document";
     const isBn = getScanLang() === "bn";
     const modeTitles = {
-      document: isBn ? "ডকুমেন্ট স্ক্যান" : "Document",
+      document: isBn ? "ডকুমেন্ট" : "Document",
       idcard: isBn ? "আইডি কার্ড" : "ID Card",
-      book: isBn ? "বইয়ের পাতা" : "Book",
-      photo: isBn ? "ফটো (অরিজিনাল)" : "Photo"
+      book: isBn ? "বই" : "Book",
+      photo: isBn ? "ফটো" : "Photo"
     };
     const modeHints = {
-      document: isBn ? "ডকুমেন্টটি ফ্রেমের ভেতর রাখুন" : "Align document inside frame",
-      idcard: isBn ? "আইডি কার্ডটি ফ্রেমে বসান" : "Place ID card inside the guide",
-      book: isBn ? "বইয়ের দুটি পাতা মাঝের দাগে রাখুন" : "Align book spine with center line",
-      photo: isBn ? "আসল রঙে সম্পূর্ণ ছবি ক্যাপচার হবে" : "Full frame · Original colours kept"
+      document: isBn ? "ডকুমেন্টের দিকে ধরুন" : "Point at a document",
+      idcard: isBn ? "আইডি কার্ড ফ্রেমে ধরুন" : "Align ID card inside frame",
+      book: isBn ? "বইয়ের পাতা মাঝের দাগে রাখুন" : "Align book pages with center line",
+      photo: isBn ? "আসল রঙে ছবি ক্যাপচার" : "Original colour photo"
     };
     if (liveModeTitle) liveModeTitle.textContent = modeTitles[mode] || modeTitles.document;
+    if (liveModesBtnLabel) {
+      liveModesBtnLabel.textContent = mode === "document" ? "Modes" : (modeTitles[mode] || "Modes");
+    }
     if (liveEdgeHint) liveEdgeHint.textContent = modeHints[mode] || modeHints.document;
     liveModeChips.forEach((chip) => {
       const match = chip.getAttribute("data-scan-mode") === mode;
@@ -4011,6 +4366,7 @@ function initPdfScanner() {
       liveSmoothQuad = null;
       updateLiveModeUI();
       saveScanPrefs();
+      closeModesSheet();
       if (typeof window.haptic === "function") window.haptic("select");
     });
   });
@@ -4028,7 +4384,6 @@ function initPdfScanner() {
       if (count > 0) {
         const lastP = pages[count - 1];
         liveThumbStackBtn.classList.remove("hidden");
-        if (liveCamFallbackBtn) liveCamFallbackBtn.classList.add("hidden");
         if (liveThumbStackImg && lastP && lastP.thumbDataUrl) {
           liveThumbStackImg.src = lastP.thumbDataUrl;
         }
@@ -4042,44 +4397,26 @@ function initPdfScanner() {
           setTimeout(() => {
             if (liveThumbBadge) liveThumbBadge.classList.remove("is-badge-bumping");
             if (liveThumbStackBtn) liveThumbStackBtn.classList.remove("is-badge-bumping");
-          }, 420);
+          }, 360);
         }
       } else {
         liveThumbStackBtn.classList.add("hidden");
-        if (liveCamFallbackBtn) liveCamFallbackBtn.classList.remove("hidden");
         liveThumbBadge.textContent = "0";
       }
     }
-    if (!liveMultiPageBar || !liveThumbStrip || !livePageCountEl) return;
+    if (!liveMultiPageBar) return;
     if (count === 0) {
       liveMultiPageBar.classList.add("hidden");
-      liveThumbStrip.innerHTML = "";
+      if (liveThumbStrip) liveThumbStrip.innerHTML = "";
       return;
     }
     liveMultiPageBar.classList.remove("hidden");
-    const isBn = getScanLang() === "bn";
-    livePageCountEl.textContent = isBn
-      ? `${count} পাতা`
-      : `${count} ${count === 1 ? "page" : "pages"}`;
-    liveThumbStrip.innerHTML = "";
-    pages.forEach((p, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "relative shrink-0 w-11 h-14 rounded-xl overflow-hidden border-2 border-white/65 hover:border-[#CBBBFF] transition active:scale-95 bg-white shadow-sm";
-      btn.setAttribute("aria-label", `Crop or review page ${idx + 1}`);
-      btn.innerHTML = `
-        <img src="${p.thumbDataUrl}" alt="Page ${idx + 1}" class="w-full h-full object-cover" />
-        <span class="absolute bottom-0 right-0 bg-[#2B2236]/85 text-white text-[10px] font-extrabold px-1 leading-tight tabular-nums">${idx + 1}</span>
-      `;
-      btn.addEventListener("click", () => {
-        activeIndex = idx;
-        stopLiveCamera(false);
-        renderStudioUI();
-        openCropEditorForPage(pages[idx]);
-      });
-      liveThumbStrip.appendChild(btn);
-    });
-    liveThumbStrip.scrollLeft = liveThumbStrip.scrollWidth;
+    if (livePageCountEl) {
+      const isBn = getScanLang() === "bn";
+      livePageCountEl.textContent = isBn
+        ? `${count} পাতা`
+        : `${count} ${count === 1 ? "page" : "pages"}`;
+    }
   }
   if (liveThumbStackBtn) {
     liveThumbStackBtn.addEventListener("click", () => {
@@ -4094,10 +4431,11 @@ function initPdfScanner() {
     liveTorchOn = Boolean(on);
     if (liveFlashBtn) {
       liveFlashBtn.setAttribute("aria-pressed", liveTorchOn ? "true" : "false");
+      liveFlashBtn.classList.toggle("is-torch-on", liveTorchOn);
     }
     if (liveFlashLabel) {
       const isBn = getScanLang() === "bn";
-      liveFlashLabel.textContent = liveTorchOn ? (isBn ? "চালু" : "On") : (isBn ? "ফ্ল্যাশ" : "Flash");
+      liveFlashLabel.textContent = liveTorchOn ? (isBn ? "চালু" : "On") : (isBn ? "টর্চ" : "Torch");
     }
   }
 
@@ -4358,6 +4696,9 @@ function initPdfScanner() {
     ctx.strokeStyle = color;
     ctx.lineWidth = 3.5;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 6;
     ctx.beginPath();
     ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
     ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
@@ -4365,6 +4706,48 @@ function initPdfScanner() {
     ctx.moveTo(x + len, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - len);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // Smooth White L-shaped corner brackets snapping onto any detected document quadrilateral
+  function drawQuadCornerBrackets(ctx, pts, armLen, color, lineWidth) {
+    if (!pts || pts.length !== 4) return;
+    ctx.save();
+    ctx.strokeStyle = color || "#FFFFFF";
+    ctx.lineWidth = lineWidth || 4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.62)";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const curr = pts[i];
+      const next = pts[(i + 1) % 4];
+      const prev = pts[(i + 3) % 4];
+      const d1x = next.x - curr.x;
+      const d1y = next.y - curr.y;
+      const len1 = Math.hypot(d1x, d1y) || 1;
+      const d2x = prev.x - curr.x;
+      const d2y = prev.y - curr.y;
+      const len2 = Math.hypot(d2x, d2y) || 1;
+      const arm1 = Math.min(armLen, len1 * 0.28);
+      const arm2 = Math.min(armLen, len2 * 0.28);
+      ctx.moveTo(curr.x + (d2x / len2) * arm2, curr.y + (d2y / len2) * arm2);
+      ctx.lineTo(curr.x, curr.y);
+      ctx.lineTo(curr.x + (d1x / len1) * arm1, curr.y + (d1y / len1) * arm1);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function quadAreaNorm(quad) {
+    if (!quad || quad.length !== 4) return 0;
+    let s = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = quad[i];
+      const b = quad[(i + 1) % 4];
+      s += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(s) * 0.5;
   }
 
   function renderLiveOverlayFrame(ts) {
@@ -4385,30 +4768,30 @@ function initPdfScanner() {
     const isBn = getScanLang() === "bn";
 
     if (mode === "document" && liveStream && liveCamVideo && liveCamVideo.videoWidth > 0) {
-      if (ts - liveLastDetectAt > (reduced ? 440 : 240)) {
+      if (ts - liveLastDetectAt > (reduced ? 400 : 200)) {
         liveLastDetectAt = ts;
         requestLiveWorkerDetect(ts);
       }
-      if (liveHintPill) {
-        liveHintPill.classList.toggle("is-partial", Boolean(liveLastPartial));
-        liveHintPill.classList.toggle("is-locked", Boolean(liveLocked && !liveLastPartial));
-      }
+      const detectedArea = liveDetectedQuad ? quadAreaNorm(liveDetectedQuad) : 0;
+      const tooFar = Boolean(liveDetectedQuad && detectedArea > 0 && detectedArea < 0.24);
       if (liveEdgeHint) {
         if (liveCaptureBusy) {
-          liveEdgeHint.textContent = isBn ? "ক্যাপচার হচ্ছে…" : "Capturing…";
+          liveEdgeHint.textContent = isBn ? "এনহ্যান্স হচ্ছে…" : "Enhancing…";
         } else if (liveLastPartial) {
-          liveEdgeHint.textContent = "Keep all 4 corners of the page inside the frame";
+          liveEdgeHint.textContent = isBn ? "চারটি কোণা ফ্রেমের ভেতর রাখুন" : "Keep all 4 corners inside";
+        } else if (tooFar) {
+          liveEdgeHint.textContent = isBn ? "আরও কাছে আনুন" : "Move closer";
         } else if (liveLocked || liveDetectedQuad) {
-          liveEdgeHint.textContent = isBn ? "ডকুমেন্ট পাওয়া গেছে - স্থির রাখুন" : "Document found - Hold steady";
+          liveEdgeHint.textContent = isBn ? "স্থির রাখুন" : "Hold steady";
         } else {
-          liveEdgeHint.textContent = isBn ? "ডকুমেন্টটি ফ্রেমের ভেতর রাখুন" : "Align document inside frame";
+          liveEdgeHint.textContent = isBn ? "ডকুমেন্টের দিকে ধরুন" : "Point at a document";
         }
       }
-      // Drive shutter progress ring & Auto-Capture on steady green lock
+      // Optional Auto-Capture (only when explicitly enabled in Settings)
       if (!liveCaptureBusy) {
-        if (scanSettings.autoCapture !== false && liveLocked && !liveLastPartial) {
+        if (Boolean(scanSettings.autoCapture) && liveLocked && !liveLastPartial && !tooFar) {
           const nowMs = Date.now();
-          if (nowMs - lastAutoCaptureAt > 1500) {
+          if (nowMs - lastAutoCaptureAt > 1600) {
             if (!liveAutoHoldSince) liveAutoHoldSince = nowMs;
             const holdRatio = Math.min(1, (nowMs - liveAutoHoldSince) / 550);
             setShutterProgress(holdRatio, true);
@@ -4420,10 +4803,6 @@ function initPdfScanner() {
           } else {
             setShutterProgress(0.15, true);
           }
-        } else if (liveStableSince > 0 && !liveLastPartial) {
-          const lockProgress = Math.min(0.65, ((ts - liveStableSince) / 550) * 0.65);
-          liveAutoHoldSince = 0;
-          setShutterProgress(lockProgress, false);
         } else {
           liveAutoHoldSince = 0;
           setShutterProgress(0, false);
@@ -4437,40 +4816,20 @@ function initPdfScanner() {
           liveSmoothQuad = mapped;
         } else {
           liveSmoothQuad = liveSmoothQuad.map((prev, i) => ({
-            x: prev.x + (mapped[i].x - prev.x) * 0.32,
-            y: prev.y + (mapped[i].y - prev.y) * 0.32
+            x: prev.x + (mapped[i].x - prev.x) * 0.34,
+            y: prev.y + (mapped[i].y - prev.y) * 0.34
           }));
         }
-        const strokeCol = liveLastPartial ? "#FBBF24" : (liveLocked ? "#10B981" : "#38BDF8");
-        const fillCol = liveLastPartial ? "rgba(251, 191, 36, 0.14)" : (liveLocked ? "rgba(16, 185, 129, 0.20)" : "rgba(56, 189, 248, 0.14)");
-        ctx.save();
-        ctx.fillStyle = fillCol;
-        ctx.strokeStyle = strokeCol;
-        ctx.lineWidth = liveLocked ? 3.5 : 2.8;
-        ctx.beginPath();
-        ctx.moveTo(liveSmoothQuad[0].x, liveSmoothQuad[0].y);
-        for (let i = 1; i < 4; i++) ctx.lineTo(liveSmoothQuad[i].x, liveSmoothQuad[i].y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        liveSmoothQuad.forEach((pt) => {
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, liveLocked ? 6.5 : 5.5, 0, Math.PI * 2);
-          ctx.fillStyle = strokeCol;
-          ctx.fill();
-          ctx.strokeStyle = "#064E3B";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        });
-        ctx.restore();
+        // Crisp WHITE L-shaped corner brackets smoothly snapping onto the detected page (nothing heavy)
+        drawQuadCornerBrackets(ctx, liveSmoothQuad, 28, "#FFFFFF", liveLocked ? 4.2 : 3.6);
       } else {
         liveSmoothQuad = null;
-        const padX = Math.max(24, Math.round(cw * 0.1));
-        const topY = Math.max(88, Math.round(ch * 0.16));
-        const botY = Math.max(200, Math.round(ch * 0.30));
+        const padX = Math.max(26, Math.round(cw * 0.1));
+        const topY = Math.max(92, Math.round(ch * 0.16));
+        const botY = Math.max(210, Math.round(ch * 0.30));
         const boxW = Math.max(120, cw - padX * 2);
         const boxH = Math.max(140, ch - topY - botY);
-        drawBracketCorners(ctx, padX, topY, boxW, boxH, 28, "rgba(255, 255, 255, 0.85)");
+        drawBracketCorners(ctx, padX, topY, boxW, boxH, 26, "rgba(255, 255, 255, 0.72)");
       }
     } else if (mode === "idcard") {
       const maxW = Math.min(cw - 48, 420);
@@ -4478,51 +4837,36 @@ function initPdfScanner() {
       const x = Math.round((cw - maxW) / 2);
       const y = Math.round((ch - boxH) / 2 - 28);
       ctx.save();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
       ctx.beginPath();
       ctx.rect(0, 0, cw, ch);
       ctx.rect(x, y, maxW, boxH);
       ctx.fill("evenodd");
-      ctx.strokeStyle = "rgba(203, 187, 255, 0.92)";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(x, y, maxW, boxH);
       ctx.restore();
-      drawBracketCorners(ctx, x, y, maxW, boxH, 24, "#FFFFFF");
+      drawBracketCorners(ctx, x, y, maxW, boxH, 26, "#FFFFFF");
     } else if (mode === "book") {
-      const padX = Math.max(18, Math.round(cw * 0.06));
+      const padX = Math.max(20, Math.round(cw * 0.06));
       const topY = Math.max(92, Math.round(ch * 0.17));
       const botY = Math.max(210, Math.round(ch * 0.31));
       const boxW = Math.max(140, cw - padX * 2);
       const boxH = Math.max(140, ch - topY - botY);
-      drawBracketCorners(ctx, padX, topY, boxW, boxH, 26, "#CBBBFF");
+      drawBracketCorners(ctx, padX, topY, boxW, boxH, 26, "#FFFFFF");
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
       ctx.setLineDash([7, 6]);
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(cw / 2, topY + 6);
-      ctx.lineTo(cw / 2, topY + boxH - 6);
+      ctx.moveTo(cw / 2, topY + 8);
+      ctx.lineTo(cw / 2, topY + boxH - 8);
       ctx.stroke();
       ctx.restore();
     } else {
-      const padX = Math.max(20, Math.round(cw * 0.07));
-      const topY = Math.max(88, Math.round(ch * 0.15));
-      const botY = Math.max(200, Math.round(ch * 0.30));
+      const padX = Math.max(24, Math.round(cw * 0.08));
+      const topY = Math.max(92, Math.round(ch * 0.16));
+      const botY = Math.max(210, Math.round(ch * 0.30));
       const boxW = Math.max(140, cw - padX * 2);
       const boxH = Math.max(140, ch - topY - botY);
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.30)";
-      ctx.lineWidth = 1;
-      for (let i = 1; i <= 2; i++) {
-        ctx.beginPath();
-        ctx.moveTo(padX + boxW * i / 3, topY);
-        ctx.lineTo(padX + boxW * i / 3, topY + boxH);
-        ctx.moveTo(padX, topY + boxH * i / 3);
-        ctx.lineTo(padX + boxW, topY + boxH * i / 3);
-        ctx.stroke();
-      }
-      ctx.restore();
-      drawBracketCorners(ctx, padX, topY, boxW, boxH, 22, "rgba(255,255,255,0.75)");
+      drawBracketCorners(ctx, padX, topY, boxW, boxH, 22, "rgba(255, 255, 255, 0.72)");
     }
 
     liveEdgeRaf = requestAnimationFrame(renderLiveOverlayFrame);
@@ -4659,10 +5003,123 @@ function initPdfScanner() {
     }
   }
 
-  window.openInstantScanner = function () {
+  function showFreezeEnhanceOverlayFromVideo() {
+    if (!freezeEnhanceOverlay || !freezeCanvas || !liveCamVideo || !liveCamVideo.videoWidth) return;
+    const vw = liveCamVideo.videoWidth;
+    const vh = liveCamVideo.videoHeight;
+    const scale = Math.min(1, 720 / Math.max(vw, vh));
+    freezeCanvas.width = Math.max(64, Math.round(vw * scale));
+    freezeCanvas.height = Math.max(64, Math.round(vh * scale));
+    const fctx = freezeCanvas.getContext("2d");
+    if (fctx) fctx.drawImage(liveCamVideo, 0, 0, freezeCanvas.width, freezeCanvas.height);
+    if (enhanceQuickImg) {
+      enhanceQuickImg.classList.add("hidden");
+      enhanceQuickImg.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    }
+    if (enhanceLabel) enhanceLabel.textContent = "Enhancing…";
+    freezeEnhanceOverlay.classList.remove("hidden");
+  }
+  function revealQuickPreviewInFreezeOverlay(dataUrl) {
+    if (!enhanceQuickImg || !dataUrl) return;
+    enhanceQuickImg.src = dataUrl;
+    enhanceQuickImg.classList.remove("hidden");
+    if (enhanceLabel) enhanceLabel.textContent = "Enhancing…";
+  }
+  function hideFreezeEnhanceOverlay() {
+    if (freezeEnhanceOverlay) freezeEnhanceOverlay.classList.add("hidden");
+    if (enhanceQuickImg) enhanceQuickImg.classList.add("hidden");
+  }
+
+  function resetScannerSession() {
+    try {
+      for (let i = 0; i < pages.length; i++) {
+        const p = pages[i];
+        if (!p) continue;
+        p._hdVersion = (p._hdVersion || 0) + 1;
+        p._hdPromise = null;
+        p.hdJpegBytes = null;
+        p.hdExportKey = "";
+        p.hdUpgrading = false;
+        if (typeof p.previewDataUrl === "string" && p.previewDataUrl.indexOf("blob:") === 0) {
+          try { URL.revokeObjectURL(p.previewDataUrl); } catch (e) {}
+        }
+        if (typeof p.thumbDataUrl === "string" && p.thumbDataUrl.indexOf("blob:") === 0) {
+          try { URL.revokeObjectURL(p.thumbDataUrl); } catch (e) {}
+        }
+        if (p.originalImg && typeof p.originalImg.src === "string" && p.originalImg.src.indexOf("blob:") === 0) {
+          try { URL.revokeObjectURL(p.originalImg.src); } catch (e) {}
+        }
+        if (p.warpedCanvas) {
+          try { p.warpedCanvas.width = 0; p.warpedCanvas.height = 0; } catch (e) {}
+          p.warpedCanvas = null;
+        }
+        p.originalBytes = null;
+        p.originalImg = null;
+        p.cleanupStrokes = [];
+      }
+    } catch (e) {}
+    pages = [];
+    activeIndex = -1;
+    stageMode = "preview";
     retakeTargetIndex = null;
+    cropDraftCorners = null;
+    cropInitialCorners = null;
+    draggingCornerIdx = -1;
+    dragEdgeStart = null;
+    isDrawingCleanup = false;
+    currentCleanupStroke = null;
+    liveDetectedQuad = null;
+    liveSmoothQuad = null;
+    liveCornerHistory = [];
+    liveStableSince = 0;
+    liveLocked = false;
+    liveAutoHoldSince = 0;
+    prevLivePageCount = 0;
+    lastDeletedScanPage = null;
+    if (undoDeleteTimer) {
+      clearTimeout(undoDeleteTimer);
+      undoDeleteTimer = null;
+    }
+    cachedExportResult = null;
+    lastRecoveredScanUrl = "";
+    hideFreezeEnhanceOverlay();
+    if (compareContainer) compareContainer.classList.remove("is-enhancing");
+    if (hdUpgradeStatus) hdUpgradeStatus.classList.add("hidden");
+    if (liveScratchCanvas) {
+      try { liveScratchCanvas.width = 0; liveScratchCanvas.height = 0; } catch (e) {}
+      liveScratchCanvas = null;
+    }
+    if (cameraInput) cameraInput.value = "";
+    if (galleryInput) galleryInput.value = "";
+    if (docTitleInput) {
+      const todayStr = (/* @__PURE__ */ new Date()).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+      docTitleInput.value = "ONEORA Scan " + todayStr;
+    }
+    try { localStorage.removeItem("oneora_scan_draft_v1"); } catch (e) {}
+    try { closeDrawers(); } catch (e) {}
+    try { closeModesSheet(); } catch (e) {}
+    try { closeExtractTextSheet(); } catch (e) {}
+    try { closeScanOptionsSheet(); } catch (e) {}
+    try { renderStudioUI(); } catch (e) {}
+    try { renderLiveMultiPageStrip(); } catch (e) {}
+  }
+  window.resetOneoraScannerSession = resetScannerSession;
+
+  window.openInstantScanner = function () {
+    resetScannerSession();
     openLiveCamera();
   };
+
+  document.addEventListener("oneora:resultclose", (ev) => {
+    if (ev && ev.detail && ev.detail.toolId === "pdfScanner") {
+      resetScannerSession();
+    }
+  });
+  document.addEventListener("oneora:resultaction", (ev) => {
+    if (ev && ev.detail && ev.detail.toolId === "pdfScanner") {
+      resetScannerSession();
+    }
+  });
 
   document.addEventListener("oneora:sectionchange", (ev) => {
     const detail = (ev && ev.detail) || {};
@@ -4672,6 +5129,10 @@ function initPdfScanner() {
         liveOriginSection = "pastelCategoryScreen";
       } else if (liveOriginSection === "pdfScanner") {
         liveOriginSection = "homeDashboard";
+      }
+      // Every fresh entry via "Scan Now", shortcut, or Tools starts with a completely clean 0-page session
+      if (!detail.keepSession) {
+        resetScannerSession();
       }
       if (detail.instantCamera !== false && pages.length === 0) {
         retakeTargetIndex = null;
@@ -4683,6 +5144,8 @@ function initPdfScanner() {
     } else {
       if (detail.sectionId) liveOriginSection = detail.sectionId;
       if (isLiveCamOpen()) stopLiveCamera(false);
+      closeModesSheet();
+      closeExtractTextSheet();
       closeScanOptionsSheet();
     }
   });
@@ -4697,8 +5160,12 @@ function initPdfScanner() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (optionsSheet && !optionsSheet.classList.contains("hidden")) {
+      if (extractTextSheet && !extractTextSheet.classList.contains("hidden")) {
+        closeExtractTextSheet();
+      } else if (optionsSheet && !optionsSheet.classList.contains("hidden")) {
         closeScanOptionsSheet();
+      } else if (modesSheet && !modesSheet.classList.contains("hidden")) {
+        closeModesSheet();
       } else if (isLiveCamOpen()) {
         stopLiveCamera(true);
       }
@@ -4736,12 +5203,14 @@ function initPdfScanner() {
   });
   if (liveCamFallbackBtn) {
     liveCamFallbackBtn.addEventListener("click", () => {
+      closeModesSheet();
       stopLiveCamera(false);
       cameraInput.click();
     });
   }
 
-  function captureVideoFrameAsBlob() {
+  // Ultra-fast direct video frame capture (~15-30ms, zero ImageCapture 1.3s stall)
+  function captureFastVideoFrameImage() {
     return new Promise((resolve) => {
       if (!liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
         resolve(null);
@@ -4752,171 +5221,152 @@ function initPdfScanner() {
       capCanvas.height = liveCamVideo.videoHeight;
       const cctx = capCanvas.getContext("2d");
       cctx.drawImage(liveCamVideo, 0, 0, capCanvas.width, capCanvas.height);
-      if (typeof capCanvas.toBlob === "function") {
-        capCanvas.toBlob((blob) => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            try {
-              const dataUrl = capCanvas.toDataURL("image/jpeg", 0.95);
-              fetch(dataUrl).then((r) => r.blob()).then(resolve).catch(() => resolve(null));
-            } catch (e) {
-              resolve(null);
-            }
-          }
-        }, "image/jpeg", 0.95);
-      } else {
-        try {
-          const dataUrl = capCanvas.toDataURL("image/jpeg", 0.95);
-          fetch(dataUrl).then((r) => r.blob()).then(resolve).catch(() => resolve(null));
-        } catch (e) {
-          resolve(null);
-        }
-      }
+      const dataUrl = capCanvas.toDataURL("image/jpeg", 0.94);
+      releaseCanvasMemory(capCanvas);
+      const img = new Image();
+      img.onload = () => resolve({ img, dataUrl });
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
     });
-  }
-
-  // Fast single-shot high-resolution capture via ImageCapture.takePhoto (capped ~2560px for instant encode)
-  // with automatic 2nd-shot retry ONLY when the first shot is blurry; falls back to crisp 1080p video frame immediately.
-  async function captureSharpestStillBurst() {
-    const track = getLiveVideoTrack();
-    let imageCapture = null;
-    let photoOpts = null;
-    if (track && typeof window.ImageCapture === "function") {
-      try {
-        imageCapture = new window.ImageCapture(track);
-        if (typeof imageCapture.getPhotoCapabilities === "function") {
-          const pCaps = await Promise.race([
-            imageCapture.getPhotoCapabilities(),
-            new Promise((r) => setTimeout(() => r(null), 350))
-          ]);
-          if (pCaps) {
-            photoOpts = {};
-            if (pCaps.imageWidth && pCaps.imageWidth.max) {
-              photoOpts.imageWidth = Math.min(2560, pCaps.imageWidth.max);
-            }
-            if (pCaps.imageHeight && pCaps.imageHeight.max) {
-              photoOpts.imageHeight = Math.min(2560, pCaps.imageHeight.max);
-            }
-          }
-        }
-      } catch (e) {
-        imageCapture = null;
-      }
-    }
-
-    async function grabSingleShot() {
-      let blob = null;
-      if (imageCapture && typeof imageCapture.takePhoto === "function") {
-        try {
-          const takePromise = photoOpts && Object.keys(photoOpts).length > 0
-            ? imageCapture.takePhoto(photoOpts)
-            : imageCapture.takePhoto();
-          blob = await Promise.race([
-            takePromise,
-            new Promise((r) => setTimeout(() => r(null), 1300))
-          ]);
-        } catch (takeErr) {
-          imageCapture = null;
-          blob = null;
-        }
-      }
-      if (!blob) {
-        imageCapture = null;
-        blob = await captureVideoFrameAsBlob();
-      }
-      if (!blob) return null;
-      try {
-        const img = await loadImageFromFile(blob);
-        const sharp = await cvUtils.measureSharpnessAsync(img);
-        return { blob, img, variance: sharp.variance, isBlurry: sharp.isBlurry };
-      } catch (err) {
-        return { blob, img: null, variance: 50, isBlurry: false };
-      }
-    }
-
-    const first = await grabSingleShot();
-    if (!first) return null;
-    // Fast path: if first shot is crisp, return immediately (~3x faster than 3-shot burst!)
-    if (!first.isBlurry) return first;
-    // Only take a single quick retry if motion blur was detected
-    await new Promise((r) => setTimeout(r, 90));
-    const second = await grabSingleShot();
-    if (!second) return first;
-    return second.variance >= first.variance ? second : first;
   }
 
   if (liveCamCaptureBtn && liveCamVideo) {
     liveCamCaptureBtn.addEventListener("click", async () => {
       if (liveCaptureBusy) return;
       if (!liveCamVideo.videoWidth || !liveCamVideo.videoHeight) {
-        utils.showToast("Camera Starting", "Wait a second for the camera preview, or tap Native / Gallery.", "info");
+        utils.showToast("Camera Starting", "Wait a second for the camera preview, or import from Gallery.", "info");
         return;
       }
       liveCaptureBusy = true;
-      setShutterProgress(0.88, true);
-      if (liveEdgeHint) liveEdgeHint.textContent = "Capturing…";
+      setShutterProgress(0.9, true);
       if (typeof window.haptic === "function") window.haptic("medium");
       if (shutterFlashEl && !isReducedMotion()) {
-        shutterFlashEl.style.opacity = "0.92";
+        shutterFlashEl.style.opacity = "0.72";
         setTimeout(() => {
           shutterFlashEl.style.opacity = "0";
-        }, 140);
+        }, 100);
       }
 
-      // Snapshot locked viewfinder quad before capture so we can reuse it instantly
-      const lockedQuadSnapshot = (liveLocked && !liveLastPartial && Array.isArray(liveDetectedQuad) && liveDetectedQuad.length === 4)
+      // 0ms: Immediately freeze the live frame with the soft glowing rainbow/violet "Enhancing..." card
+      showFreezeEnhanceOverlayFromVideo();
+
+      const lockedQuadSnapshot = (Array.isArray(liveDetectedQuad) && liveDetectedQuad.length === 4 && !liveLastPartial)
         ? liveDetectedQuad.map((c) => ({ x: c.x, y: c.y }))
         : null;
       const vidW = liveCamVideo.videoWidth || 0;
       const vidH = liveCamVideo.videoHeight || 0;
+      const hadPagesBefore = pages.length > 0;
+      const wasRetake = retakeTargetIndex !== null;
 
       try {
-        const best = await captureSharpestStillBurst();
-        if (!best || !best.blob) {
-          utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+        const frame = await captureFastVideoFrameImage();
+        if (!frame || !frame.img) {
+          hideFreezeEnhanceOverlay();
+          utils.showToast("Capture Failed", "Please try again or use System Camera.", "error");
           return;
         }
-        const now = Date.now();
-        // Reject severe motion blur with "Hold steady" (allow second deliberate tap within 4.5s)
-        if (best.isBlurry && (now - lastBlurRejectAt > 4500)) {
-          lastBlurRejectAt = now;
-          if (liveEdgeHint) liveEdgeHint.textContent = "Hold steady — image was blurry";
-          if (typeof window.haptic === "function") window.haptic("error");
-          utils.showToast("Hold steady", "Photo looked slightly blurry. Hold steady and tap again.", "warning");
-          return;
-        }
-        lastBlurRejectAt = 0;
         lastAutoCaptureAt = Date.now();
+        const img = await normalizeScanImageMemory(frame.img);
+        const activeMode = scanSettings.scanMode || "document";
+        const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
+        const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
 
-        const wasRetake = retakeTargetIndex !== null;
-        if (wasRetake) stopLiveCamera(false);
-
-        let f;
-        try {
-          f = new File([best.blob], "scan_" + Date.now() + ".jpg", { type: best.blob.type || "image/jpeg" });
-        } catch (e) {
-          best.blob.name = "scan_" + Date.now() + ".jpg";
-          f = best.blob;
-        }
-        // Only reuse locked live quad if still aspect ratio matches viewfinder aspect ratio
-        let preDetectedCorners = null;
-        if (lockedQuadSnapshot && best.img && vidW > 0 && vidH > 0) {
-          const imgW = best.img.naturalWidth || best.img.width || 0;
-          const imgH = best.img.naturalHeight || best.img.height || 0;
-          if (imgW > 0 && imgH > 0) {
-            const arDiff = Math.abs((imgW / imgH) - (vidW / vidH));
-            if (arDiff < 0.08) preDetectedCorners = lockedQuadSnapshot;
+        let corners = [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 }
+        ];
+        let detConfidence = 1;
+        let detLowConfidence = false;
+        let detPartial = false;
+        if (shouldAutoCrop) {
+          let preQuad = null;
+          if (lockedQuadSnapshot && vidW > 0 && vidH > 0) {
+            const imgW = img.naturalWidth || img.width || 0;
+            const imgH = img.naturalHeight || img.height || 0;
+            if (imgW > 0 && imgH > 0 && Math.abs((imgW / imgH) - (vidW / vidH)) < 0.08) {
+              preQuad = lockedQuadSnapshot;
+            }
+          }
+          if (preQuad) {
+            corners = preQuad;
+            detConfidence = 0.88;
+          } else {
+            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 420 });
+            if (det && Array.isArray(det.corners) && det.corners.length === 4) {
+              corners = det.corners;
+              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.72;
+              detLowConfidence = Boolean(det.lowConfidence);
+              detPartial = Boolean(det.partialPage);
+            }
           }
         }
-        await handleIncomingScanFiles([f], true, {
-          keepLiveOpen: !wasRetake,
-          preloadedImg: best.img || null,
-          preDetectedCorners
-        });
+
+        const newPage = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          originalImg: img,
+          originalBytes: new Uint8Array(0),
+          originalMime: "image/jpeg",
+          corners,
+          autoCorners: corners.map((c) => ({ x: c.x, y: c.y })),
+          confidence: detConfidence,
+          lowConfidence: detLowConfidence,
+          partialPage: detPartial,
+          scanMode: activeMode,
+          isFullPage: isCornersFullPage(corners),
+          pendingAutoRotate: activeMode !== "photo",
+          warpedCanvas: null,
+          cleanupStrokes: [],
+          filter: defaultMode,
+          brightness: 0,
+          contrast: 0,
+          sharpness: 0,
+          rotationSteps: 0,
+          previewDataUrl: "",
+          thumbDataUrl: "",
+          hdJpegBytes: null,
+          hdExportKey: "",
+          hdUpgrading: true,
+          _hdVersion: 0,
+          _hdPromise: null
+        };
+
+        // Fast preview pass (<= 0.5s): crop + Auto Clean low-res preview immediately
+        await refreshPagePreview(newPage, { fastPass: true, scheduleHd: false });
+        revealQuickPreviewInFreezeOverlay(newPage.previewDataUrl);
+
+        if (wasRetake && pages[retakeTargetIndex]) {
+          pages[retakeTargetIndex] = newPage;
+          activeIndex = retakeTargetIndex;
+          retakeTargetIndex = null;
+        } else {
+          pages.push(newPage);
+          activeIndex = pages.length - 1;
+        }
+
+        // Kick off full-quality HD upgrade + JPEG pre-encode silently in background
+        upgradePageToHdInBackground(newPage);
+
+        // Let the user glimpse the crisp enhanced reveal (~140ms) before settling
+        await new Promise((r) => setTimeout(r, isReducedMotion() ? 20 : 150));
+        hideFreezeEnhanceOverlay();
+
+        if (!hadPagesBefore || wasRetake) {
+          // Single-page instant feel: go straight to clean Result Screen (with glowing HD finish)
+          stopLiveCamera(false);
+          setStageMode("preview");
+          renderStudioUI();
+          renderLiveMultiPageStrip({ bump: true });
+        } else {
+          // User tapped "Keep scanning": keep camera open & bump the compact thumbnail badge
+          renderStudioUI();
+          renderLiveMultiPageStrip({ bump: true });
+        }
       } catch (err) {
         console.error("Capture error:", err);
-        utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
+        hideFreezeEnhanceOverlay();
+        utils.showToast("Capture Failed", "Please try again or use System Camera.", "error");
       } finally {
         liveCaptureBusy = false;
         setShutterProgress(0, false);
@@ -4936,6 +5386,7 @@ function initPdfScanner() {
     openLiveCamera();
   });
   if (addGalleryBtn) addGalleryBtn.addEventListener("click", () => {
+    closeDrawers();
     retakeTargetIndex = null;
     galleryInput.click();
   });
@@ -4962,15 +5413,12 @@ function initPdfScanner() {
       return;
     }
     if (!keepLiveOpen) {
-      utils.showLoader(`Detecting & Cropping (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})...`, "text-cyan-400");
-      await new Promise((r) => setTimeout(r, 20));
+      utils.showLoader(`Enhancing (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})…`, "text-cyan-400");
+      await new Promise((r) => setTimeout(r, 15));
     }
     let importedCount = 0;
-    let lowConfidencePage = null;
-    let partialPageDetected = false;
     try {
       const activeMode = scanSettings.scanMode || "document";
-      // Default preview shows CROPPED + Bright Document enhanced result (Photo mode keeps original)
       const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
       const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
       for (let fIdx = 0; fIdx < filesArr.length; fIdx++) {
@@ -4998,16 +5446,13 @@ function initPdfScanner() {
           if (fIdx === 0 && Array.isArray(options.preDetectedCorners) && options.preDetectedCorners.length === 4) {
             corners = options.preDetectedCorners;
             detConfidence = 0.85;
-            detLowConfidence = false;
-            detPartial = false;
           } else {
-            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 560 });
+            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 480 });
             if (det && Array.isArray(det.corners) && det.corners.length === 4) {
               corners = det.corners;
               detConfidence = typeof det.confidence === "number" ? det.confidence : 0.7;
               detLowConfidence = Boolean(det.lowConfidence);
               detPartial = Boolean(det.partialPage);
-              if (detPartial) partialPageDetected = true;
             }
           }
         }
@@ -5033,9 +5478,14 @@ function initPdfScanner() {
           sharpness: 0,
           rotationSteps: 0,
           previewDataUrl: "",
-          thumbDataUrl: ""
+          thumbDataUrl: "",
+          hdJpegBytes: null,
+          hdExportKey: "",
+          hdUpgrading: true,
+          _hdVersion: 0,
+          _hdPromise: null
         };
-        await refreshPagePreview(newPage);
+        await refreshPagePreview(newPage, { fastPass: true, scheduleHd: false });
         if (retakeTargetIndex !== null && pages[retakeTargetIndex]) {
           pages[retakeTargetIndex] = newPage;
           activeIndex = retakeTargetIndex;
@@ -5044,43 +5494,18 @@ function initPdfScanner() {
           pages.push(newPage);
           activeIndex = pages.length - 1;
         }
-        if (detLowConfidence && shouldAutoCrop) {
-          lowConfidencePage = newPage;
-        }
+        upgradePageToHdInBackground(newPage);
         importedCount += 1;
       }
       if (importedCount > 0) {
+        if (isLiveCamOpen() && !keepLiveOpen) stopLiveCamera(false);
+        setStageMode("preview");
         renderStudioUI();
-        renderLiveMultiPageStrip();
-        // Low confidence: automatically open the crop editor with best-guess corners
-        if (lowConfidencePage && filesArr.length === 1) {
-          if (isLiveCamOpen()) stopLiveCamera(false);
-          activeIndex = pages.indexOf(lowConfidencePage);
-          if (activeIndex < 0) activeIndex = pages.length - 1;
-          renderStudioUI();
-          openCropEditorForPage(
-            pages[activeIndex],
-            partialPageDetected
-              ? "Keep all 4 corners of the page inside the frame — adjust handles & tap Apply Crop"
-              : "Edges uncertain — fine-tune corners or edge midpoints & tap Apply Crop"
-          );
-          utils.showToast("Check Document Edges", "Drag corners or edge midpoints to refine crop, then tap Apply Crop.", "info");
-        } else {
-          setStageMode("preview");
-          if (partialPageDetected) {
-            utils.showToast("Partial Page", "Keep all 4 corners of the page inside the frame", "warning");
-          } else if (keepLiveOpen) {
-            utils.showToast("Page Added", `Page ${pages.length} cropped & enhanced (${filterLabels[defaultMode] || "Bright Document"}). Tap Done when finished.`);
-          } else {
-            if (isLiveCamOpen()) stopLiveCamera(false);
-            const modeLabel = filterLabels[defaultMode] || "Bright Document";
-            utils.showToast("Scan Ready", `${importedCount} page${importedCount > 1 ? "s" : ""} auto-cropped in ${modeLabel} mode.`);
-          }
-        }
+        renderLiveMultiPageStrip({ bump: true });
       }
     } catch (err) {
       console.error("Scan ingest error:", err);
-      utils.showToast("Scan Error", "Could not read photo from camera. Try Gallery import.", "error");
+      utils.showToast("Scan Error", "Could not read photo. Try another image.", "error");
     } finally {
       retakeTargetIndex = null;
       if (!keepLiveOpen) utils.hideLoader();
@@ -5093,8 +5518,7 @@ function initPdfScanner() {
   });
   galleryInput.addEventListener("change", (e) => {
     const fl = e.target.files ? Array.from(e.target.files) : [];
-    const stayLive = isLiveCamOpen() && Boolean(liveStream);
-    handleIncomingScanFiles(fl, false, { keepLiveOpen: stayLive });
+    handleIncomingScanFiles(fl, false, { keepLiveOpen: false });
     galleryInput.value = "";
   });
   let lastRecoveredScanUrl = "";
@@ -5104,7 +5528,7 @@ function initPdfScanner() {
     try {
       const openTool = window.openOneoraTool || window.openPdfBondhuTool;
       if (typeof openTool === "function") {
-        openTool("pdfScanner", { instantCamera: false });
+        openTool("pdfScanner", { instantCamera: false, keepSession: true });
       }
       const resp = await fetch(localUrl, { cache: "no-store" });
       if (!resp.ok) {
@@ -5186,8 +5610,8 @@ function initPdfScanner() {
     const wantSearchable = Boolean(scanSettings.searchablePdf);
     const exportFormat = scanSettings.exportFormat === "png" ? "png" : "jpeg";
     if (!silentLoader) {
-      utils.showLoader(wantSearchable ? "Compiling Searchable HD PDF (Offline OCR)..." : "Compiling HD PDF...", "text-cyan-400");
-      await new Promise((r) => setTimeout(r, 20));
+      utils.showLoader(wantSearchable ? "Compiling Searchable PDF…" : "Saving PDF…", "text-cyan-400");
+      await new Promise((r) => setTimeout(r, 10));
     }
     let ocrWorker = null;
     let ocrFont = null;
@@ -5196,9 +5620,9 @@ function initPdfScanner() {
     try {
       if (window.OneoraLoader) await window.OneoraLoader.load("pdflib");
       const pdfDoc = await window.PDFLib.PDFDocument.create();
-      const qMode = scanSettings.qualityMode || "high";
-      const exportQuality = Math.max(0.92, qMode === "original" ? 0.96 : qMode === "high" ? 0.95 : 0.92);
-      const exportMaxDim = qMode === "original" ? 4096 : qMode === "high" ? 3200 : 2400;
+      const dimsCfg = getExportDims();
+      const exportQuality = dimsCfg.quality;
+      const exportMaxDim = dimsCfg.maxDim;
       if (wantSearchable) {
         try {
           if (window.OneoraLoader) await window.OneoraLoader.load("tesseract");
@@ -5225,10 +5649,21 @@ function initPdfScanner() {
       }
       for (let pIdx = 0; pIdx < pages.length; pIdx++) {
         const pageObj = pages[pIdx];
+        // If background HD pre-encode is still finishing, wait for it so we reuse its JPEG buffer directly!
+        if (pageObj._hdPromise) {
+          try { await pageObj._hdPromise; } catch (e) {}
+        }
         const isUnmodified = isCornersFullPage(pageObj.corners) && pageObj.filter === "original" && pageObj.brightness === 0 && pageObj.contrast === 0 && pageObj.sharpness === 0 && pageObj.rotationSteps === 0 && (!pageObj.cleanupStrokes || pageObj.cleanupStrokes.length === 0);
         let img = null;
         let renderedCanvas = null;
-        if (isUnmodified && pageObj.originalBytes && pageObj.originalBytes.length > 0 && exportFormat === "jpeg") {
+        if (exportFormat === "jpeg" && pageObj.hdJpegBytes && pageObj.hdExportKey === getPageHdExportKey(pageObj)) {
+          try {
+            img = await pdfDoc.embedJpg(pageObj.hdJpegBytes);
+          } catch (e) {
+            img = null;
+          }
+        }
+        if (!img && isUnmodified && pageObj.originalBytes && pageObj.originalBytes.length > 0 && exportFormat === "jpeg") {
           const mime = (pageObj.originalMime || "").toLowerCase();
           try {
             if (mime === "image/jpeg" || mime === "image/jpg") {
@@ -5247,6 +5682,8 @@ function initPdfScanner() {
             img = await pdfDoc.embedPng(pngBytes);
           } else {
             const jpgBytes = await canvasToBytesAsync(renderedCanvas, "image/jpeg", exportQuality);
+            pageObj.hdJpegBytes = jpgBytes;
+            pageObj.hdExportKey = getPageHdExportKey(pageObj);
             img = await pdfDoc.embedJpg(jpgBytes);
           }
         }
@@ -5281,8 +5718,8 @@ function initPdfScanner() {
         pdfPage.drawImage(img, { x, y, width: drawW, height: drawH });
         if (ocrWorker && ocrFont) {
           try {
-            if (!silentLoader) utils.showLoader(`Offline OCR searchable layer: Page ${pIdx + 1} of ${pages.length}...`, "text-cyan-400");
-            const ocrCanvas = renderedCanvas || await renderPageCanvasAsync(pageObj, 1800);
+            if (!silentLoader) utils.showLoader(`Offline OCR layer: Page ${pIdx + 1} of ${pages.length}…`, "text-cyan-400");
+            const ocrCanvas = renderedCanvas || await renderPageCanvasAsync(pageObj, 1600);
             const ocrRes = await ocrWorker.recognize(ocrCanvas);
             const words = ocrRes && ocrRes.data && Array.isArray(ocrRes.data.words) ? ocrRes.data.words : [];
             const scaleX = drawW / Math.max(1, ocrCanvas.width);
@@ -5310,10 +5747,12 @@ function initPdfScanner() {
                 ocrEmbeddedWords++;
               } catch (drawErr) {}
             }
+            if (ocrCanvas !== renderedCanvas) releaseCanvasMemory(ocrCanvas);
           } catch (pageOcrErr) {
             console.warn("Page OCR skipped:", pageOcrErr);
           }
         }
+        if (renderedCanvas) releaseCanvasMemory(renderedCanvas);
       }
       const titleStr = (docTitleInput && docTitleInput.value.trim()) || "ONEORA Scan";
       const safeFileBase = titleStr.replace(/[^a-zA-Z0-9 _-]+/g, "").trim().replace(/\s+/g, "_") || "ONEORA_Scan";
@@ -5354,12 +5793,14 @@ function initPdfScanner() {
       if (res && res.saved) {
         savePdfBtn.setAttribute("data-morph-state", "success");
         if (typeof window.haptic === "function") window.haptic("success");
-        utils.showToast("PDF Saved!", `"${res.filename}" (${pages.length} page${pages.length > 1 ? "s" : ""}, ${compiled.formatTag}${compiled.ocrTag}) ready!`);
+        const savedPageCount = pages.length;
+        utils.showToast("Saved to Downloads", `"${res.filename}" (${savedPageCount} page${savedPageCount > 1 ? "s" : ""}) saved to Downloads.`);
+        resetScannerSession();
         setTimeout(() => {
           savePdfBtn.setAttribute("data-morph-state", "idle");
           savePdfBtn.disabled = false;
           savePdfMorphBusy = false;
-        }, 1350);
+        }, 1250);
       } else {
         savePdfBtn.setAttribute("data-morph-state", "idle");
         savePdfBtn.disabled = false;
@@ -5385,17 +5826,21 @@ function initPdfScanner() {
       if (typeof window.haptic === "function") window.haptic("light");
       try {
         const compiled = await compileScannerPdfDocument(false);
-        const shareFile = new File([compiled.blob], compiled.filename, { type: "application/pdf" });
-        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [shareFile] }))) {
-          await navigator.share({
+        const sharedCount = pages.length;
+        if (typeof window.shareFile === "function") {
+          const shareRes = await window.shareFile(compiled.blob, compiled.filename, {
             title: compiled.titleStr,
-            text: `Scanned PDF (${pages.length} page${pages.length > 1 ? "s" : ""})`,
-            files: [shareFile]
+            text: `Scanned PDF (${sharedCount} page${sharedCount > 1 ? "s" : ""})`,
+            mimeType: "application/pdf"
           });
-          if (typeof window.haptic === "function") window.haptic("success");
+          if (shareRes && shareRes.ok) {
+            if (typeof window.haptic === "function") window.haptic("success");
+            resetScannerSession();
+          }
         } else {
           utils.downloadBlob(compiled.blob, compiled.filename);
           utils.showToast("Ready to Share", `"${compiled.filename}" downloaded — share it from your files.`, "info");
+          resetScannerSession();
         }
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -5416,9 +5861,11 @@ function initPdfScanner() {
           await window.saveBlobToPdfBondhuVault(compiled.blob, compiled.filename, "application/pdf", "Personal");
           if (typeof window.haptic === "function") window.haptic("success");
           utils.showToast("Saved to Vault", `"${compiled.filename}" encrypted and stored in your Vault.`);
+          resetScannerSession();
         } else {
           utils.downloadBlob(compiled.blob, compiled.filename);
           utils.showToast("Saved Locally", `"${compiled.filename}" downloaded to device.`, "info");
+          resetScannerSession();
         }
       } catch (err) {
         console.error("Save scan to Vault failed:", err);

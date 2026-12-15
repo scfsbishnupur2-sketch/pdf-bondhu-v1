@@ -14,4 +14,8 @@
     <string name="shortcut_money_long">Expenses, Budgets &amp; Reports</string>
     <string name="shortcut_scanner_short">Scan to PDF</string>
     <string name="shortcut_scanner_long">Smart Document Scanner</string>
+    <string name="shortcut_increase_pdf_short">Increase PDF</string>
+    <string name="shortcut_increase_pdf_long">Increase PDF Size (KB/MB)</string>
+    <string name="shortcut_increase_img_short">Increase Image</string>
+    <string name="shortcut_increase_img_long">Increase Image Size (KB/MB)</string>
 </resources>

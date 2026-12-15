@@ -16,6 +16,11 @@ var ONEORA_APP_KEY = "";  // Optional app header sent as X-Oneora-Key
 var AI_PROXY_URL = "";
 var FEEDBACK_ENDPOINT = "";
 
+// Feature flags — flip ai: true to re-enable ONEORA AI everywhere without changing tool code.
+var FEATURES = {
+  ai: false
+};
+
 // Single top-level Ads feature flag & placeholder IDs (keep ADS_ENABLED = false for Free-First Launch).
 // Ads only ever appear on Home, Category lists, and Result screens AFTER explicit CMP consent.
 var ADS_ENABLED = false;
@@ -160,6 +165,11 @@ var ADMOB_SLOTS = {
     return !isInstalledAppContext();
   }
 
+  function isAiEnabled() {
+    var flags = global.FEATURES || FEATURES;
+    return Boolean(flags && flags.ai === true);
+  }
+
   function apiUrl(path) {
     var p = String(path || "").trim();
     if (!p) return getApiBase() || "";
@@ -254,7 +264,17 @@ var ADMOB_SLOTS = {
 
   function apiFetch(path, options) {
     var opts = options && typeof options === "object" ? options : {};
-    var isAbsoluteOverride = /^https?:\/\//i.test(String(path || "").trim());
+    var rawPath = String(path || "").trim();
+    if (!isAiEnabled() && /\/api\/ai(\/|$)/i.test(rawPath)) {
+      return Promise.resolve({
+        ok: false,
+        status: 0,
+        code: "FEATURE_DISABLED",
+        data: null,
+        error: "ONEORA AI is upcoming — coming soon."
+      });
+    }
+    var isAbsoluteOverride = /^https?:\/\//i.test(rawPath);
 
     if (!isAbsoluteOverride && !isApiConfigured()) {
       return Promise.resolve({
@@ -407,6 +427,7 @@ var ADMOB_SLOTS = {
   }
 
   function getAiProxyUrl() {
+    if (!isAiEnabled()) return "";
     var explicit = cleanEndpointUrl(AI_PROXY_URL);
     if (explicit) return explicit;
     try {
@@ -496,6 +517,7 @@ var ADMOB_SLOTS = {
   global.OneoraConfig = {
     APP_NAME: APP_NAME,
     APP_VERSION: APP_VERSION,
+    FEATURES: FEATURES,
     ONEORA_API_BASE: getApiBase(),
     ONEORA_APP_KEY: getAppKey(),
     AI_PROXY_URL: getAiProxyUrl(),
@@ -503,6 +525,7 @@ var ADMOB_SLOTS = {
     ADS_ENABLED: Boolean(ADS_ENABLED),
     ADS: ADS_CONFIG,
     isInstalledAppContext: isInstalledAppContext,
+    isAiEnabled: isAiEnabled,
     getApiBase: getApiBase,
     getAppKey: getAppKey,
     isApiConfigured: isApiConfigured,
@@ -511,7 +534,7 @@ var ADMOB_SLOTS = {
     formatApiError: formatApiError,
     getAiProxyUrl: getAiProxyUrl,
     isAiConfigured: function () {
-      return Boolean(getAiProxyUrl());
+      return isAiEnabled() && Boolean(getAiProxyUrl());
     },
     getFeedbackEndpoint: getFeedbackEndpoint,
     isFeedbackConfigured: function () {
@@ -523,6 +546,7 @@ var ADMOB_SLOTS = {
   };
 
   // Expose top-level helpers & backward-compatible aliases
+  global.FEATURES = FEATURES;
   global.apiUrl = apiUrl;
   global.apiFetch = apiFetch;
   global.AI_PROXY_URL = getAiProxyUrl();
@@ -677,4 +701,136 @@ var ADMOB_SLOTS = {
       return false;
     }
   };
+
+  /* ------------------------------------------------------------------------
+     Unified File Sharing Helper — window.shareFile(blob, filename, options)
+     Order of attempts:
+       (a) AndroidBridge.shareBase64File(base64, filename, mimeType)
+       (b) navigator.share({ files: [file], title, text })
+       (c) Save locally + clear user message
+     ------------------------------------------------------------------------ */
+  function inferMimeFromName(filename, fallback) {
+    if (fallback && String(fallback).trim()) return String(fallback).trim();
+    var lower = String(filename || "").toLowerCase();
+    if (/\.pdf$/.test(lower)) return "application/pdf";
+    if (/\.jpe?g$/.test(lower)) return "image/jpeg";
+    if (/\.png$/.test(lower)) return "image/png";
+    if (/\.webp$/.test(lower)) return "image/webp";
+    if (/\.xlsx$/.test(lower)) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if (/\.csv$/.test(lower)) return "text/csv";
+    if (/\.docx$/.test(lower)) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    if (/\.zip$/.test(lower)) return "application/zip";
+    if (/\.txt$/.test(lower)) return "text/plain";
+    return "application/octet-stream";
+  }
+
+  function blobToBase64Payload(blob) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var reader = new FileReader();
+        reader.onloadend = function () {
+          var result = String(reader.result || "");
+          var commaIdx = result.indexOf(",");
+          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+        };
+        reader.onerror = function () {
+          reject(new Error("Could not read file for sharing."));
+        };
+        reader.readAsDataURL(blob);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  function triggerLocalSaveFallback(blob, safeName, mimeType) {
+    try {
+      global.__oneoraSuppressResultOverlay = true;
+      if (global.utils && typeof global.utils.downloadBlob === "function") {
+        global.utils.downloadBlob(blob, safeName);
+      } else if (global.AndroidBridge && typeof global.AndroidBridge.saveBase64File === "function") {
+        blobToBase64Payload(blob).then(function (b64) {
+          global.AndroidBridge.saveBase64File(b64, safeName, mimeType);
+        }).catch(function () {});
+      } else {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+        }, 4000);
+      }
+    } finally {
+      setTimeout(function () {
+        global.__oneoraSuppressResultOverlay = false;
+      }, 150);
+    }
+    if (global.utils && typeof global.utils.showToast === "function") {
+      global.utils.showToast(
+        "Saved to Device",
+        '"' + safeName + '" was saved locally — share it from your Downloads or Files app.',
+        "info"
+      );
+    }
+  }
+
+  function shareFile(blob, filename, options) {
+    if (!blob) return Promise.resolve({ ok: false, method: "none" });
+    var opts = options && typeof options === "object" ? options : {};
+    var safeName = String(filename || "ONEORA_File.pdf").trim() || "ONEORA_File.pdf";
+    var mimeType = inferMimeFromName(safeName, opts.mimeType || blob.type);
+    var shareTitle = opts.title || safeName;
+    var shareText = opts.text || ("Shared via ONEORA: " + safeName);
+
+    // (a) Native Android WebView bridge (preferred on Android APK)
+    var bridge = getBridge();
+    if (bridge && typeof bridge.shareBase64File === "function") {
+      return blobToBase64Payload(blob)
+        .then(function (b64) {
+          bridge.shareBase64File(b64, safeName, mimeType);
+          return { ok: true, method: "android_bridge" };
+        })
+        .catch(function () {
+          triggerLocalSaveFallback(blob, safeName, mimeType);
+          return { ok: true, method: "download_fallback" };
+        });
+    }
+
+    // (b) Web Share API with files
+    try {
+      if (global.navigator && typeof global.navigator.share === "function" && typeof File === "function") {
+        var fileObj = new File([blob], safeName, { type: mimeType });
+        var canShareFiles = !global.navigator.canShare || global.navigator.canShare({ files: [fileObj] });
+        if (canShareFiles) {
+          return global.navigator.share({
+            title: shareTitle,
+            text: shareText,
+            files: [fileObj]
+          }).then(
+            function () {
+              return { ok: true, method: "web_share" };
+            },
+            function (err) {
+              if (err && err.name === "AbortError") {
+                return { ok: false, method: "cancelled" };
+              }
+              triggerLocalSaveFallback(blob, safeName, mimeType);
+              return { ok: true, method: "download_fallback" };
+            }
+          );
+        }
+      }
+    } catch (e) {}
+
+    // (c) Save locally & inform user clearly
+    triggerLocalSaveFallback(blob, safeName, mimeType);
+    return Promise.resolve({ ok: true, method: "download_fallback" });
+  }
+
+  global.shareFile = shareFile;
+  global.OneoraNative.shareFile = shareFile;
 })(window);

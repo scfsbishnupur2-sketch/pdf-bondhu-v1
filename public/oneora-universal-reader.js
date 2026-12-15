@@ -4155,23 +4155,9 @@
         if (!activeBytes) return;
         haptic(10);
         var blob = new Blob([activeBytes], { type: activeMime });
-        if (global.AndroidBridge && typeof global.AndroidBridge.shareBase64File === "function") {
-          var rd = new FileReader();
-          rd.onloadend = function() {
-            var b64 = String(rd.result || "").split(",")[1] || "";
-            global.AndroidBridge.shareBase64File(b64, activeFileName, activeMime);
-          };
-          rd.readAsDataURL(blob);
+        if (typeof global.shareFile === "function") {
+          global.shareFile(blob, activeFileName, { title: activeFileName, mimeType: activeMime });
           return;
-        }
-        try {
-          var fileObj = new File([blob], activeFileName, { type: activeMime });
-          if (navigator.canShare && navigator.canShare({ files: [fileObj] })) {
-            navigator.share({ title: activeFileName, files: [fileObj] }).catch(function() {
-            });
-            return;
-          }
-        } catch (e) {
         }
         if (global.utils && global.utils.downloadBlob) global.utils.downloadBlob(blob, activeFileName);
       });

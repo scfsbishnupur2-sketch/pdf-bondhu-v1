@@ -5560,3 +5560,514 @@ html.oneora-reduce-effects .oneora-ai-bubble-enter {
     transform: none !important;
   }
 }
+
+/* ==========================================================================
+   STAGE 2: PHONE-NATIVE DOCUMENT SCANNER (MINIMAL CAMERA + GLOWING ENHANCE)
+   ========================================================================== */
+
+/* Minimal Camera Top Icons (Close & Torch ONLY) */
+.oneora-cam-min-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease, color 160ms ease;
+}
+
+.oneora-cam-min-icon:active {
+  transform: scale(0.92);
+}
+
+.oneora-cam-min-icon.is-torch-on {
+  background: rgba(250, 204, 21, 0.28);
+  border-color: rgba(250, 204, 21, 0.72);
+  color: #FDE047;
+}
+
+/* Quiet Small Hint Text under the camera frame (NO pill) */
+.oneora-cam-quiet-hint {
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.7);
+  transition: opacity 160ms ease;
+}
+
+/* Compact Thumbnail + Count Badge & Done Button (only after 1st capture) */
+.oneora-cam-mini-thumb {
+  position: relative;
+  width: 48px;
+  height: 58px;
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: transform 220ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-cam-mini-thumb:active {
+  transform: scale(0.93);
+}
+
+.oneora-cam-mini-thumb.is-badge-bumping {
+  animation: oneoraMiniThumbBump 320ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+@keyframes oneoraMiniThumbBump {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.oneora-cam-mini-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #5B3FD0;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #000000;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.oneora-cam-done-btn {
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  color: #17131F;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease;
+}
+
+.oneora-cam-done-btn:active {
+  transform: scale(0.94);
+}
+
+/* Minimal Side Buttons (Gallery & Modes) */
+.oneora-cam-side-min {
+  min-width: 68px;
+  min-height: 54px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 800;
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease;
+}
+
+.oneora-cam-side-min:active {
+  transform: scale(0.93);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Scan Modes Sheet Grid Item */
+.oneora-scan-mode-sheet-item {
+  min-height: 50px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #2B2236;
+  background: var(--oneora-bg, #FAF6F0);
+  border: 1.5px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease, border-color 160ms ease;
+}
+
+html.dark .oneora-scan-mode-sheet-item {
+  color: #F5EEFF;
+  background: #231C35;
+}
+
+.oneora-scan-mode-sheet-item.is-active {
+  background: #E4D9FF;
+  border-color: #5B3FD0;
+  color: #3E26A0;
+}
+
+html.dark .oneora-scan-mode-sheet-item.is-active {
+  background: #332557;
+  border-color: #CBBBFF;
+  color: #FFFFFF;
+}
+
+/* Soft Glowing Rainbow / Violet "Enhancing..." Border (Freeze Overlay & Result HD Pass) */
+@keyframes oneoraRainbowBorderFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes oneoraFreezeSnapIn {
+  0% {
+    opacity: 0.88;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.oneora-scan-enhancing-card {
+  position: relative;
+  width: min(82vw, 350px);
+  max-height: 64vh;
+  aspect-ratio: 3 / 4;
+  padding: 3.5px;
+  border-radius: 22px;
+  background: linear-gradient(125deg, #8B5CF6, #EC4899, #38BDF8, #A855F7, #6366F1, #F472B6);
+  background-size: 280% 280%;
+  box-shadow:
+    0 0 28px 4px rgba(139, 92, 246, 0.58),
+    0 0 54px 8px rgba(236, 72, 153, 0.28),
+    0 20px 44px rgba(0, 0, 0, 0.65);
+  animation:
+    oneoraFreezeSnapIn 260ms var(--ease-spring, cubic-bezier(0.2, 0.9, 0.2, 1)) both,
+    oneoraRainbowBorderFlow 2.2s linear infinite;
+}
+
+.oneora-scan-enhancing-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 19px;
+  overflow: hidden;
+  background: #141022;
+}
+
+.oneora-scan-compare-box.is-enhancing {
+  padding: 3px;
+  background: linear-gradient(125deg, #8B5CF6, #EC4899, #38BDF8, #A855F7, #6366F1);
+  background-size: 260% 260%;
+  box-shadow:
+    0 0 24px 3px rgba(139, 92, 246, 0.45),
+    0 0 42px 6px rgba(56, 189, 248, 0.22),
+    0 14px 30px -12px rgba(43, 34, 54, 0.35);
+  animation: oneoraRainbowBorderFlow 2.2s linear infinite;
+}
+
+.oneora-scan-compare-box.is-enhancing > img {
+  border-radius: 13px;
+  background: #FFFFFF;
+}
+
+/* Simple Single-Row Filter Chips (overrides old tall thumbnail chip) */
+.scan-filter-chip.oneora-scan-simple-chip {
+  flex-direction: row;
+  min-width: auto;
+  min-height: 38px;
+  padding: 0 15px;
+  gap: 0;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: #F4EFFA;
+  color: #463A57;
+  border: 1.5px solid transparent;
+}
+
+html.dark .scan-filter-chip.oneora-scan-simple-chip {
+  background: #231B36;
+  color: #D9CFF0;
+}
+
+.scan-filter-chip.oneora-scan-simple-chip.is-active {
+  background: #5B3FD0;
+  border-color: #5B3FD0;
+  color: #FFFFFF;
+  box-shadow: 0 6px 14px -8px rgba(91, 63, 208, 0.65);
+}
+
+html.dark .scan-filter-chip.oneora-scan-simple-chip.is-active {
+  background: #6D50E8;
+  border-color: #CBBBFF;
+  color: #FFFFFF;
+}
+
+/* Compact 4-Button Result Toolbar (Rotate | Crop | Filters | More) */
+.oneora-scan-compact-btn {
+  min-height: 50px;
+  padding: 6px 4px;
+  border-radius: 16px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #3D334C;
+  background: transparent;
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease, color 160ms ease;
+}
+
+html.dark .oneora-scan-compact-btn {
+  color: #DDD4F2;
+}
+
+.oneora-scan-compact-btn:active {
+  transform: scale(0.94);
+}
+
+.oneora-scan-compact-btn.is-active {
+  background: #ECE4FF;
+  color: #4B2FC0;
+}
+
+html.dark .oneora-scan-compact-btn.is-active {
+  background: #2E224C;
+  color: #E4D9FF;
+}
+
+/* Bottom Pill Actions (Keep scanning | Extract text) */
+.oneora-scan-bottom-pill {
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #2B2236;
+  background: #F4EFFA;
+  border: 1px solid rgba(91, 63, 208, 0.14);
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease;
+}
+
+html.dark .oneora-scan-bottom-pill {
+  color: #F5EEFF;
+  background: #241C38;
+  border-color: rgba(203, 187, 255, 0.16);
+}
+
+.oneora-scan-bottom-pill:active {
+  transform: scale(0.95);
+}
+
+/* More Tools Bottom Sheet Tiles */
+.oneora-scan-more-tile {
+  min-height: 64px;
+  padding: 8px 6px;
+  border-radius: 18px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2B2236;
+  background: var(--oneora-bg, #FAF6F0);
+  border: 1px solid var(--oneora-border, rgba(43, 34, 54, 0.08));
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+html.dark .oneora-scan-more-tile {
+  color: #F5EEFF;
+  background: #231C35;
+}
+
+.oneora-scan-more-tile:active {
+  transform: scale(0.95);
+}
+
+.oneora-scan-more-tile.is-danger {
+  background: #FFE4E6;
+  color: #BE123C;
+  border-color: rgba(225, 29, 72, 0.18);
+}
+
+html.dark .oneora-scan-more-tile.is-danger {
+  background: rgba(159, 18, 57, 0.28);
+  color: #FDA4AF;
+}
+
+html.oneora-reduce-effects .oneora-cam-min-icon {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(0, 0, 0, 0.65) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oneora-scan-enhancing-card,
+  .oneora-scan-compare-box.is-enhancing,
+  .oneora-cam-mini-thumb.is-badge-bumping {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   STAGE 3: FULL-SCREEN PHONE-NATIVE GPS MAP CAMERA
+   ========================================================================== */
+
+.oneora-gps-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 122;
+  background: #000000;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.oneora-gps-topbar {
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.oneora-gps-bottombar {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 72%, rgba(0, 0, 0, 0) 100%);
+}
+
+.oneora-gps-pill {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  background: rgba(0, 0, 0, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease;
+}
+
+.oneora-gps-pill:active {
+  transform: scale(0.94);
+}
+
+.oneora-gps-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #FBBF24;
+  flex-shrink: 0;
+}
+
+.oneora-gps-dot.is-ready {
+  background: #22C55E;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
+}
+
+.oneora-gps-dot.is-denied {
+  background: #FB7185;
+}
+
+.oneora-gps-shutter {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 9999px;
+  border: 4px solid rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  transition: transform 180ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1));
+}
+
+.oneora-gps-shutter:active {
+  transform: scale(0.91);
+}
+
+.oneora-gps-shutter-core {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.14);
+}
+
+.oneora-gps-stamp-card {
+  background: rgba(12, 15, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.oneora-gps-tpl-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #2B2236;
+  background: var(--oneora-bg, #FAF6F0);
+  border: 1.5px solid transparent;
+  transition: transform 200ms var(--ease-press, cubic-bezier(0.3, 1.7, 0.5, 1)), background-color 160ms ease, border-color 160ms ease;
+}
+
+html.dark .oneora-gps-tpl-chip {
+  color: #F5EEFF;
+  background: #231C35;
+}
+
+.oneora-gps-tpl-chip.is-active {
+  background: #E4D9FF;
+  border-color: #5B3FD0;
+  color: #3E26A0;
+}
+
+html.dark .oneora-gps-tpl-chip.is-active {
+  background: #332557;
+  border-color: #CBBBFF;
+  color: #FFFFFF;
+}
+
+html.oneora-reduce-effects .oneora-gps-pill,
+html.oneora-reduce-effects .oneora-gps-stamp-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(12, 15, 24, 0.88) !important;
+}

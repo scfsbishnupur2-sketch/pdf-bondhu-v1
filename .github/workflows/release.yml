@@ -1,0 +1,135 @@
+name: ONEORA Android Play Release (Signed AAB & APK)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-android:
+    name: Build Signed Release AAB & APK (API 36)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configure Android SDK 36
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36" "build-tools;36.0.0"
+          else
+            mkdir -p "$SDK_DIR/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_DIR/licenses/android-sdk-license"
+          fi
+
+      - name: Set up Node.js 22 & Build Web Bundle
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets/www
+          cp -r dist/* android/app/src/main/assets/www/
+          rm -rf android/app/src/main/assets/www/assets/aistudio
+          test -f android/app/src/main/assets/www/index.html
+          test -f android/app/src/main/assets/www/ota-manifest.json
+
+      - name: Restore Release Keystore from GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). See RELEASE_CHECKLIST.md."
+            exit 1
+          fi
+          KEYSTORE_FILE="${{ runner.temp }}/oneora-release.jks"
+          printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build Signed Release AAB & APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ADMOB_APP_ID_RELEASE: ${{ secrets.ADMOB_APP_ID_RELEASE }}
+          ADMOB_BANNER_UNIT_ID_RELEASE: ${{ secrets.ADMOB_BANNER_UNIT_ID_RELEASE }}
+          ADMOB_NATIVE_UNIT_ID_RELEASE: ${{ secrets.ADMOB_NATIVE_UNIT_ID_RELEASE }}
+          ADMOB_REWARDED_UNIT_ID_RELEASE: ${{ secrets.ADMOB_REWARDED_UNIT_ID_RELEASE }}
+        run: |
+          if [ ! -x ./gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.13 --no-daemon
+          fi
+          GRADLE_PROPS=(-PGITHUB_REPO="${{ github.repository }}")
+          if [ -n "$ADMOB_APP_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_APP_ID_RELEASE="$ADMOB_APP_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_BANNER_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_BANNER_UNIT_ID_RELEASE="$ADMOB_BANNER_UNIT_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_NATIVE_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_NATIVE_UNIT_ID_RELEASE="$ADMOB_NATIVE_UNIT_ID_RELEASE")
+          fi
+          if [ -n "$ADMOB_REWARDED_UNIT_ID_RELEASE" ]; then
+            GRADLE_PROPS+=(-PADMOB_REWARDED_UNIT_ID_RELEASE="$ADMOB_REWARDED_UNIT_ID_RELEASE")
+          fi
+          ./gradlew bundleRelease assembleRelease "${GRADLE_PROPS[@]}" --no-daemon
+
+      - name: Verify Signed Release APK & Stage Artifacts
+        run: |
+          VERSION_NAME=$(grep -E '^ONEORA_VERSION_NAME=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          VERSION_CODE=$(grep -E '^ONEORA_VERSION_CODE=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          mkdir -p release-artifacts
+          cp android/app/build/outputs/bundle/release/app-release.aab "release-artifacts/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}.aab"
+          cp android/app/build/outputs/apk/release/app-release.apk "release-artifacts/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}.apk"
+          cp android/app/build/outputs/mapping/release/mapping.txt "release-artifacts/R8-mapping-${VERSION_NAME}-vc${VERSION_CODE}.txt" || true
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "release-artifacts/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}.apk"
+
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name zipalign -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$ZIPALIGN" ]; then
+            "$ZIPALIGN" -c -v 4 "release-artifacts/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}.apk" >/dev/null
+          fi
+          ls -lh release-artifacts
+
+      - name: Upload Signed AAB, APK & R8 Mapping Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: oneora-android-release
+          path: release-artifacts/
+          retention-days: 90
+
+      - name: Clean Up Temporary Keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/oneora-release.jks"

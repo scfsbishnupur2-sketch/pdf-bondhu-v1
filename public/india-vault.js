@@ -23,6 +23,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "pdfReaderTool", cat: "pdf", name: "Document Reader", desc: "All-Document Reader — PDF, Word, Excel, PPT, Photo & ZIP full-screen, ad-free", popular: true, keywords: "read pdf viewer open word doc docx excel xls xlsx csv ppt pptx powerpoint rtf txt photo image zip extract reader ad free night mode sepia search" },
     { id: "pdfScanner", cat: "pdf", name: "Document Scanner", desc: "AI Document Scanner — Auto 4-corner crop, Magic Color & instant PDF", popular: true, keywords: "scan document camera adobe auto crop photo to pdf" },
     { id: "pdfCompress", cat: "pdf", name: "Compress PDF", desc: "Shrink PDF to exact KB or MB size locally", popular: true, keywords: "compress pdf reduce pdf size shrink kb mb small" },
+    { id: "pdfIncreaseSize", cat: "pdf", name: "Increase PDF Size", desc: "Pad PDF up to exact KB or MB size locally without changing pages", popular: true, keywords: "increase pdf size pad pdf bigger kb mb minimum size portal upload" },
     { id: "pdfMerge", cat: "pdf", name: "Merge PDF", desc: "Combine two or more PDFs into one file", popular: true, keywords: "merge pdf merge two pdfs combine join pdf" },
     { id: "pdfSplit", cat: "pdf", name: "Split PDF", desc: "Split & Extract specific pages or page ranges cleanly", popular: false, keywords: "split pdf extract pages cut remove pages" },
     { id: "pdfEdit", cat: "pdf", name: "Edit PDF", desc: "Add text, whiteout, highlight, draw & insert images", popular: true, keywords: "edit pdf write text whiteout highlight draw annotate" },
@@ -39,6 +40,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     // Image Studio
     { id: "passportMaker", cat: "image", name: "Passport Photo", desc: "Passport Photo Maker — 35×45mm India/PAN/Visa photo & A4 sheet", popular: true, keywords: "make passport photo size maker sheet a4 4x6 background" },
     { id: "imageCompress", cat: "image", name: "KB Size Reducer", desc: "Image Size Reducer (KB) — shrink photo to 20KB, 50KB, 100KB or custom", popular: true, keywords: "reduce image size kb compress photo shrink" },
+    { id: "imageIncreaseSize", cat: "image", name: "Increase Image Size", desc: "Increase JPG, PNG or WebP to exact KB or MB size locally", popular: true, keywords: "increase image size kb mb photo pad bigger minimum size upload" },
     { id: "imgToPdf", cat: "image", name: "Images to PDF", desc: "Convert JPG, PNG & WebP photos into a clean PDF", popular: true, keywords: "convert image to pdf jpg to pdf photos album" },
     { id: "imgResize", cat: "image", name: "Signature Resizer", desc: "Signature & ID Photo Resizer — exact px & KB for PAN, SSC, UPSC", popular: false, keywords: "signature resizer id card photo resizer exam form" },
     { id: "idCardMaker", cat: "image", name: "ID Card Maker", desc: "ID Card 2-in-1 A4 Maker — Front & Back Aadhaar/PAN/Voter on 1 page", popular: false, keywords: "id card front back aadhaar pan voter a4 pdf" },
@@ -82,7 +84,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraFinCalcTool", sub: "emi", cat: "finance", name: "Loan & EMI", desc: "Loan & EMI Calculator — Monthly EMI, prepayment savings & amortization table", popular: true, keywords: "emi loan home car personal interest prepayment amortization calculator লোন ইএমআই" },
     { id: "oneoraFinCalcTool", sub: "gst", cat: "finance", name: "GST & Discount", desc: "GST (CGST/SGST/IGST) Add/Remove & Stacked Coupon Discount Calculator", popular: false, keywords: "gst cgst sgst igst tax discount mrp coupon final price shop billing calculator জিএসটি ছাড়" },
     { id: "oneoraFinCalcTool", sub: "trading", cat: "finance", name: "Option Brokerage", desc: "NSE/BSE F&O Option Brokerage, Charges, Breakeven & Scalping Risk-Reward", popular: true, keywords: "option brokerage scalping nifty banknifty sensex stt charges breakeven risk reward position size trading অপশন ব্রোকারেজ" },
-    { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A", popular: true, needsInternet: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
+    { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: (global.FEATURES && global.FEATURES.ai === true) ? "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A" : "Upcoming · Coming soon — Multilingual AI chat & document assistant", popular: Boolean(global.FEATURES && global.FEATURES.ai === true), needsInternet: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
     { id: "oneoraExtrasTab", cat: "pdf", name: "Redact & Pro", desc: "PDF Redact, Collage, Watermark, Password Gen, World Clock & Expiry", popular: false, keywords: "redact flatten pdf collage watermark background color password generator world clock text formatter links emergency helpline expiry" },
     // Smart Tools · Measure Suite
     { id: "oneoraMeasureTool", sub: "photo", cat: "smarttools", name: "Measure", desc: "Photo Ruler, Height & Distance, Screen Ruler, Bubble Level, Volume & Units", popular: true, keywords: "measure photo ruler calibrate line polygon rectangle circle angle height distance level bubble inclinometer volume unit converter পরিমাপ মাপ রুলার" },
@@ -433,6 +435,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         pdfMerge: ["pdflib"],
         pdfSplit: ["pdflib", "pdfjs"],
         pdfCompress: ["pdflib", "pdfjs"],
+        pdfIncreaseSize: ["pdflib"],
         pdfEdit: ["pdflib", "pdfjs"],
         pdfOrganize: ["pdflib", "pdfjs"],
         pdfWatermark: ["pdflib"],
@@ -1329,6 +1332,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     pdfReaderTool: { bg: "from-emerald-500 to-teal-600", svg: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>' },
     pdfScanner: { bg: "from-cyan-500 to-teal-500", svg: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="6" width="10" height="12" rx="1.5"/>' },
     pdfCompress: { bg: "from-rose-500 to-pink-500", svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 11v6"/><path d="m9 14 3 3 3-3"/>' },
+    pdfIncreaseSize: { bg: "from-violet-600 to-indigo-600", svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 17v-6"/><path d="m9 14 3-3 3 3"/>' },
     pdfMerge: { bg: "from-blue-600 to-violet-600", svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="M9 15h6"/>' },
     pdfSplit: { bg: "from-orange-500 to-amber-500", svg: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>' },
     pdfEdit: { bg: "from-indigo-600 to-purple-600", svg: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>' },
@@ -1344,6 +1348,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     pdfMetadataTool: { bg: "from-fuchsia-500 to-purple-600", svg: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>' },
     passportMaker: { bg: "from-sky-500 to-blue-600", svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 21v-2a5 5 0 0 1 10 0v2"/>' },
     imageCompress: { bg: "from-green-500 to-emerald-500", svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>' },
+    imageIncreaseSize: { bg: "from-blue-600 to-sky-500", svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 16V8"/><path d="m9 11 3-3 3 3"/>' },
     imgToPdf: { bg: "from-red-500 to-rose-500", svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>' },
     imgResize: { bg: "from-teal-500 to-cyan-600", svg: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>' },
     idCardMaker: { bg: "from-blue-600 to-indigo-600", svg: '<rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="8" cy="12" r="2"/><line x1="13" y1="10" x2="18" y2="10"/><line x1="13" y1="14" x2="17" y2="14"/>' },
@@ -2662,20 +2667,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         if (!rec) return;
         try {
           const blob = await decryptRecordToBlob(rec);
-          if (global.AndroidBridge && typeof global.AndroidBridge.shareBase64File === "function") {
-            const reader = new FileReader();
-            reader.onloadend = () => global.AndroidBridge.shareBase64File(String(reader.result || ""), rec.name, rec.mimeType || "application/octet-stream");
-            reader.readAsDataURL(blob);
-          } else if (navigator.canShare && navigator.share) {
-            const fileObj = new File([blob], rec.name, { type: rec.mimeType || "application/octet-stream" });
-            if (navigator.canShare({ files: [fileObj] })) {
-              await navigator.share({ title: rec.name, files: [fileObj] });
-              return;
-            }
-          } else {
-            global.utils.downloadBlob(blob, rec.name);
+          if (typeof global.shareFile === "function") {
+            await global.shareFile(blob, rec.name, {
+              title: rec.name,
+              mimeType: rec.mimeType || "application/octet-stream"
+            });
+            return;
           }
+          global.utils.downloadBlob(blob, rec.name);
         } catch (e) {
+          global.utils.showToast("Locked File", "Unlock with your Vault PIN first to share this file.", "error");
         }
       });
     });

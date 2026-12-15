@@ -576,6 +576,16 @@
   }
   function t(key, fallback = "") {
     const lang = getLang();
+    if (key === "searchPlaceholder") {
+      const aiOn = Boolean(global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function"
+        ? global.OneoraConfig.isAiEnabled()
+        : (global.FEATURES && global.FEATURES.ai === true));
+      if (!aiOn) {
+        if (lang === "bn") return "টুলস, পিডিএফ ও ক্যালকুলেটর খুঁজুন…";
+        if (lang === "hi") return "टूल्स, पीडीएफ और कैलकुलेटर खोजें…";
+        return "Search tools, PDFs, calculators…";
+      }
+    }
     return DICT[lang] && DICT[lang][key] || DICT.en[key] || fallback || key;
   }
   function applyTranslations(lang = getLang()) {

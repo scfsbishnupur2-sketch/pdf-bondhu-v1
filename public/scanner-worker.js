@@ -1871,8 +1871,8 @@ var ELLIPSE_15_OFFSETS = (function () {
 })();
 
 var GAUSS_SIGMA8_KERNEL = (function () {
-  var sigma = 8;
-  var rad = 18;
+  var sigma = 6;
+  var rad = 12;
   var k = new Float32Array(rad * 2 + 1);
   var sum = 0;
   for (var i = -rad; i <= rad; i++) {
@@ -1885,7 +1885,7 @@ var GAUSS_SIGMA8_KERNEL = (function () {
 })();
 
 function buildPaperSurfaceFromSmall(small, sw, sh) {
-  // OpenCV fast path: 15px ellipse closing + Gaussian sigma 8
+  // OpenCV fast path: 15px ellipse closing + Gaussian sigma 6
   if (cvInstance && cvInstance.morphologyEx && cvInstance.GaussianBlur) {
     var cv = cvInstance;
     var mat = null, closed = null, blurred = null, kEll = null;
@@ -1896,7 +1896,7 @@ function buildPaperSurfaceFromSmall(small, sw, sh) {
       closed = new cv.Mat();
       blurred = new cv.Mat();
       cv.morphologyEx(mat, closed, cv.MORPH_CLOSE, kEll);
-      cv.GaussianBlur(closed, blurred, new cv.Size(0, 0), 8, 8, cv.BORDER_REPLICATE);
+      cv.GaussianBlur(closed, blurred, new cv.Size(0, 0), 6, 6, cv.BORDER_REPLICATE);
       var outSurf = new Float32Array(sw * sh);
       var bData = blurred.data;
       for (var bi = 0; bi < sw * sh; bi++) {
@@ -1913,8 +1913,8 @@ function buildPaperSurfaceFromSmall(small, sw, sh) {
     }
   }
 
-  // Pure-JS fast separable 15px morphological closing + separable Gaussian sigma=8
-  var rad = 7;
+  // Pure-JS fast separable 13px morphological closing + separable Gaussian sigma=6
+  var rad = 6;
   var tmpM = new Float32Array(sw * sh);
   var dil = new Float32Array(sw * sh);
   var closedArr = new Float32Array(sw * sh);
@@ -1996,8 +1996,8 @@ function buildPaperSurfaceFromSmall(small, sw, sh) {
 }
 
 function flatFieldCorrectRGBA(data, w, h) {
-  // Single-pass strided RGB downscale (6x faster than scanning all pixels 3 separate times)
-  var sw = Math.min(w, 128);
+  // Single-pass strided RGB downscale (~112px surface is smooth & super fast on mid-range phones)
+  var sw = Math.min(w, 112);
   var sh = Math.max(24, Math.round(h * (sw / w)));
   var smallR = new Uint8Array(sw * sh);
   var smallG = new Uint8Array(sw * sh);
@@ -2038,35 +2038,34 @@ function flatFieldCorrectRGBA(data, w, h) {
   var surfG = buildPaperSurfaceFromSmall(smallG, sw, sh);
   var surfB = buildPaperSurfaceFromSmall(smallB, sw, sh);
 
-  // Precompute column bilinear indices once (saves 3x coordinate work per pixel)
+  // Precompute column bilinear indices once
   var colX0 = new Int32Array(w);
   var colX1 = new Int32Array(w);
   var colDx = new Float32Array(w);
   var xScale = (sw - 1) / Math.max(1, w - 1);
   var yScale = (sh - 1) / Math.max(1, h - 1);
-  var x, y;
   for (x = 0; x < w; x++) {
     var fx = x * xScale;
-    var x0 = fx | 0;
-    var x1 = x0 + 1 < sw ? x0 + 1 : sw - 1;
-    colX0[x] = x0;
-    colX1[x] = x1;
-    colDx[x] = fx - x0;
+    var cx0 = fx | 0;
+    var cx1 = cx0 + 1 < sw ? cx0 + 1 : sw - 1;
+    colX0[x] = cx0;
+    colX1[x] = cx1;
+    colDx[x] = fx - cx0;
   }
 
   for (y = 0; y < h; y++) {
     var fy = y * yScale;
-    var y0 = fy | 0;
-    var y1 = y0 + 1 < sh ? y0 + 1 : sh - 1;
-    var dy = fy - y0;
+    var cy0 = fy | 0;
+    var cy1 = cy0 + 1 < sh ? cy0 + 1 : sh - 1;
+    var dy = fy - cy0;
     var omy = 1 - dy;
-    var row0 = y0 * sw;
-    var row1 = y1 * sw;
+    var row0 = cy0 * sw;
+    var row1 = cy1 * sw;
     var pRow = y * w;
 
     for (x = 0; x < w; x++) {
-      var x0 = colX0[x], x1 = colX1[x], dx = colDx[x], omx = 1 - dx;
-      var i00 = row0 + x0, i10 = row0 + x1, i01 = row1 + x0, i11 = row1 + x1;
+      var lx0 = colX0[x], lx1 = colX1[x], dx = colDx[x], omx = 1 - dx;
+      var i00 = row0 + lx0, i10 = row0 + lx1, i01 = row1 + lx0, i11 = row1 + lx1;
       var bgR = (surfR[i00] * omx + surfR[i10] * dx) * omy + (surfR[i01] * omx + surfR[i11] * dx) * dy;
       var bgG = (surfG[i00] * omx + surfG[i10] * dx) * omy + (surfG[i01] * omx + surfG[i11] * dx) * dy;
       var bgB = (surfB[i00] * omx + surfB[i10] * dx) * omy + (surfB[i01] * omx + surfB[i11] * dx) * dy;
@@ -2081,7 +2080,7 @@ function flatFieldCorrectRGBA(data, w, h) {
   }
 }
 
-/* 7.3 Levels Curve with Pure-White Highlight Clip (>~93%) & Hue-Preserving Chromatic Ink */
+/* 7.3 Levels Curve: Pure-White Paper + Crisp Black Text + Vivid Chromatic Ink (Blue/Green/Red Signatures & Stamps) */
 function buildLevelsLUT(blackPt, whitePt, gamma) {
   var lut = new Uint8Array(256);
   var span = Math.max(1, whitePt - blackPt);
@@ -2096,7 +2095,7 @@ function buildLevelsLUT(blackPt, whitePt, gamma) {
 function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, keepColor) {
   var lut = buildLevelsLUT(blackPt, whitePt, gamma);
   var len = (w * h) << 2;
-  var i, r, g, b, maxC, minC, lum, lr, lg, lb;
+  var i, r, g, b, maxC, minC, chroma, lum, lr, lg, lb;
 
   if (!keepColor) {
     for (i = 0; i < len; i += 4) {
@@ -2114,13 +2113,24 @@ function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, k
     b = data[i + 2];
     maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
     minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    chroma = maxC - minC;
     lum = (r * 77 + g * 150 + b * 29) >> 8;
 
-    // Fast integer check: lum >= whiteSnapCutoff && sat < 0.16 (avoid division!)
-    if (lum >= whiteSnapCutoff && (maxC - minC) * 25 < (maxC << 2)) {
+    // Pure white paper snap for low-chroma bright paper pixels (zero gray cast or shadow blotches)
+    if (lum >= whiteSnapCutoff && chroma * 25 < (maxC << 2)) {
       data[i] = 255;
       data[i + 1] = 255;
       data[i + 2] = 255;
+      continue;
+    }
+
+    // Crisp neutral black/gray ink (text strokes): map cleanly to neutral dark tone with zero colour fringe
+    if (chroma < 20 && lum < whiteSnapCutoff) {
+      var nl = lut[lum];
+      if (nl >= whiteSnapCutoff) nl = 255;
+      data[i] = nl;
+      data[i + 1] = nl;
+      data[i + 2] = nl;
       continue;
     }
 
@@ -2128,29 +2138,30 @@ function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, k
     lg = lut[g];
     lb = lut[b];
 
-    // Hue-preserving boost ONLY for visibly saturated ink (sat > 0.18 && lum > 8)
-    if (lum > 8 && (maxC - minC) * 100 > maxC * 18) {
+    // Hue-preserving saturation boost for coloured signatures, pens & stamps (blue, green, red, purple)
+    if (lum > 8 && chroma >= 20 && chroma * 100 > maxC * 16) {
       var targetLum = lut[lum];
       var ratio = targetLum / lum;
       var pr = r * ratio; if (pr > 255) pr = 255;
       var pg = g * ratio; if (pg > 255) pg = 255;
       var pb = b * ratio; if (pb > 255) pb = 255;
-      pr = targetLum + (pr - targetLum) * 1.12;
-      pg = targetLum + (pg - targetLum) * 1.12;
-      pb = targetLum + (pb - targetLum) * 1.12;
+      // Lift chroma slightly so blue/green/red signatures pop vividly on white paper
+      pr = targetLum + (pr - targetLum) * 1.18;
+      pg = targetLum + (pg - targetLum) * 1.18;
+      pb = targetLum + (pb - targetLum) * 1.18;
       if (pr < 0) pr = 0; else if (pr > 255) pr = 255;
       if (pg < 0) pg = 0; else if (pg > 255) pg = 255;
       if (pb < 0) pb = 0; else if (pb > 255) pb = 255;
-      lr = (pr * 0.7 + lr * 0.3 + 0.5) | 0;
-      lg = (pg * 0.7 + lg * 0.3 + 0.5) | 0;
-      lb = (pb * 0.7 + lb * 0.3 + 0.5) | 0;
+      lr = (pr * 0.74 + lr * 0.26 + 0.5) | 0;
+      lg = (pg * 0.74 + lg * 0.26 + 0.5) | 0;
+      lb = (pb * 0.74 + lb * 0.26 + 0.5) | 0;
     }
 
     var outLum = (lr * 77 + lg * 150 + lb * 29) >> 8;
     if (outLum >= whiteSnapCutoff) {
       var outMax = lr > lg ? (lr > lb ? lr : lb) : (lg > lb ? lg : lb);
       var outMin = lr < lg ? (lr < lb ? lr : lb) : (lg < lb ? lg : lb);
-      if ((outMax - outMin) * 50 < outMax * 7) {
+      if ((outMax - outMin) * 50 < outMax * 8) {
         data[i] = 255;
         data[i + 1] = 255;
         data[i + 2] = 255;
@@ -2273,7 +2284,7 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
       for (x = 0; x < w; x++) {
         var p = pRow + x;
         var v = lum[p];
-        if (v >= 240) { claheLum[p] = v; continue; }
+        if (v >= 238) { claheLum[p] = v; continue; }
         var o0 = colTx0[x] + v;
         var o1 = colTx1[x] + v;
         var wxv = colWx[x];
@@ -2289,10 +2300,10 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
   // Apply CLAHE luminance back to RGB without shifting hues or dirtying bright white paper
   for (i = 0; i < n; i++) {
     var oldL = lum[i];
-    if (oldL >= 240) continue; // Keep pure white paper spotless
+    if (oldL >= 238) continue; // Keep pure white paper spotless
     var newL = claheLum[i];
-    var paperFade = oldL > 210 ? (240 - oldL) * 0.0333333 : 1.0;
-    var targetL = oldL + (newL - oldL) * (0.55 * paperFade);
+    var paperFade = oldL > 205 ? (238 - oldL) * 0.0303 : 1.0;
+    var targetL = oldL + (newL - oldL) * (0.48 * paperFade);
     idx = i << 2;
     if (oldL > 4) {
       var ratio = targetL / oldL;
@@ -2350,10 +2361,10 @@ function applyUnsharpLuminanceRadius(data, w, h, amount) {
     for (x = 0; x < w; x++) {
       var p = y0 + x;
       var origL = lum[p];
-      if (origL >= 244) continue; // Never sharpen paper background
+      if (origL >= 242) continue; // Never sharpen paper background
       var blur = (tmp[ym2 + x] + tmp[yp2 + x]) * w2 + (tmp[ym1 + x] + tmp[yp1 + x]) * w1 + tmp[p] * w0;
       var diff = origL - blur;
-      if (diff > -4.5 && diff < 4.5) continue;
+      if (diff > -5 && diff < 5) continue;
       var boost = diff * amount;
       if (boost < -64) boost = -64;
       else if (boost > 64) boost = 64;
@@ -2369,18 +2380,17 @@ function applyUnsharpLuminanceRadius(data, w, h, amount) {
   }
 }
 
-/* 7.6 B&W Mode: Adaptive Threshold on Flattened Image + Isolated-Pixel Despeckle */
+/* 7.6 B&W Mode: Clean Adaptive Threshold on Flattened Image + 2-Pass Despeckle (Zero Noisy B&W) */
 function enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj) {
-  // Light denoise + flat-field first so shadows vanish before thresholding
-  lightDenoiseRGBA(data, w, h);
+  // Flat-field first so uneven lighting & shadows vanish cleanly before thresholding
   flatFieldCorrectRGBA(data, w, h);
 
   var n = w * h;
   var lum = new Uint8Array(n);
   var i, idx, x, y;
   for (i = 0; i < n; i++) {
-    idx = i * 4;
-    lum[i] = clamp(Math.round(data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114), 0, 255);
+    idx = i << 2;
+    lum[i] = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
   }
 
   // Summed-area table (integral image) for O(1) adaptive window mean
@@ -2397,9 +2407,9 @@ function enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj) {
     }
   }
 
-  var rad = clamp(Math.round(Math.min(w, h) * 0.022), 11, 27);
-  // Sensitivity offset C tuned by brightness/contrast/text-boost sliders
-  var C = clamp(15 - bAdj * 0.22 + cAdj * 0.14 - (sAdj / 100) * 4, 5, 32);
+  var rad = clamp(Math.round(Math.min(w, h) * 0.024), 11, 27);
+  // Higher C offset keeps paper completely spotless white (no grainy speckles)
+  var C = clamp(20 - bAdj * 0.22 + cAdj * 0.14 - (sAdj / 100) * 4, 8, 34);
   var bin = new Uint8Array(n); // 1 = black ink, 0 = white paper
 
   for (y = 0; y < h; y++) {
@@ -2410,11 +2420,11 @@ function enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj) {
     for (x = 0; x < w; x++) {
       var p = y * w + x;
       var v = lum[p];
-      if (v >= 224) {
+      if (v >= 216) {
         bin[p] = 0;
         continue;
       }
-      if (v <= 88) {
+      if (v <= 82) {
         bin[p] = 1;
         continue;
       }
@@ -2427,25 +2437,27 @@ function enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj) {
     }
   }
 
-  // 3x3 Despeckle pass: remove isolated stray 1-2px noise dots without breaking thin strokes
+  // 3x3 Despeckle pass: remove isolated 1-2px noise dots & fill tiny 1px pinholes inside ink strokes
   var clean = new Uint8Array(bin);
   for (y = 1; y < h - 1; y++) {
     var row = y * w;
     for (x = 1; x < w - 1; x++) {
       var p2 = row + x;
-      if (bin[p2] === 1) {
-        var nb =
-          bin[p2 - w - 1] + bin[p2 - w] + bin[p2 - w + 1] +
-          bin[p2 - 1] + bin[p2 + 1] +
-          bin[p2 + w - 1] + bin[p2 + w] + bin[p2 + w + 1];
-        if (nb <= 1) clean[p2] = 0;
+      var nb =
+        bin[p2 - w - 1] + bin[p2 - w] + bin[p2 - w + 1] +
+        bin[p2 - 1] + bin[p2 + 1] +
+        bin[p2 + w - 1] + bin[p2 + w] + bin[p2 + w + 1];
+      if (bin[p2] === 1 && nb <= 2) {
+        clean[p2] = 0;
+      } else if (bin[p2] === 0 && nb >= 7) {
+        clean[p2] = 1;
       }
     }
   }
 
   for (i = 0; i < n; i++) {
-    var outV = clean[i] ? 14 : 255;
-    idx = i * 4;
+    var outV = clean[i] ? 12 : 255;
+    idx = i << 2;
     data[idx] = outV;
     data[idx + 1] = outV;
     data[idx + 2] = outV;
@@ -2468,43 +2480,46 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness, fastPr
   var bAdj = Number(brightness) || 0;
   var cAdj = Number(contrast) || 0;
   var sAdj = Number(sharpness) || 0; // Text boost slider (0..100)
-  var boostAmt = 0.68 + (sAdj / 100) * 0.45; // Default ~0.68 (within 0.6-0.8), up to ~1.13
+  var boostAmt = 0.72 + (sAdj / 100) * 0.45;
 
-  if (mode === 'magic' || mode === 'vivid' || mode === 'autopro' || mode === 'whiteboard') {
-    // Bright Document (default): (HD denoise) -> Flat-field RGB -> Levels -> CLAHE -> Unsharp
-    if (!fastPreview) lightDenoiseRGBA(data, w, h);
+  if (mode === 'magic' || mode === 'autoclean' || mode === 'vivid' || mode === 'autopro' || mode === 'whiteboard') {
+    // Auto Clean (default): Flat-field background normalisation -> pure white paper + crisp black text + vivid coloured ink -> unsharp
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 70, 228, 1.2, 237, true);
-    applyLuminanceCLAHE(data, w, h, 2.0);
-    applyUnsharpLuminanceRadius(data, w, h, boostAmt);
+    applyLevelsRGBA(data, w, h, 72, 224, 1.24, 232, true);
+    if (!fastPreview) {
+      applyLuminanceCLAHE(data, w, h, 1.75);
+    }
+    applyUnsharpLuminanceRadius(data, w, h, fastPreview ? 0.58 : boostAmt);
     applyBrightnessContrastRGBA(data, bAdj, cAdj);
     return;
   }
 
   if (mode === 'color') {
-    // Colour mode: gentler white point & black point so vivid photos, stamps & pastel fills stay natural
-    if (!fastPreview) lightDenoiseRGBA(data, w, h);
+    // Colour mode: even lighting with gentler white point so vivid photos, stamps & pastel fills stay rich & natural
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 30, 242, 1.08, 243, true);
-    applyLuminanceCLAHE(data, w, h, 1.6);
-    applyUnsharpLuminanceRadius(data, w, h, 0.58 + (sAdj / 100) * 0.42);
+    applyLevelsRGBA(data, w, h, 28, 240, 1.08, 242, true);
+    if (!fastPreview) {
+      applyLuminanceCLAHE(data, w, h, 1.5);
+    }
+    applyUnsharpLuminanceRadius(data, w, h, 0.55 + (sAdj / 100) * 0.42);
     applyBrightnessContrastRGBA(data, bAdj, cAdj);
     return;
   }
 
   if (mode === 'gray') {
-    // Grayscale mode: clean white paper, sharp dark text, zero colour noise
-    if (!fastPreview) lightDenoiseRGBA(data, w, h);
+    // Grayscale mode: pure white paper, crisp dark text, zero colour noise
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 64, 230, 1.18, 237, false);
-    applyLuminanceCLAHE(data, w, h, 2.0);
-    applyUnsharpLuminanceRadius(data, w, h, boostAmt);
+    applyLevelsRGBA(data, w, h, 68, 226, 1.2, 233, false);
+    if (!fastPreview) {
+      applyLuminanceCLAHE(data, w, h, 1.85);
+    }
+    applyUnsharpLuminanceRadius(data, w, h, fastPreview ? 0.58 : boostAmt);
     applyBrightnessContrastRGBA(data, bAdj, cAdj);
     return;
   }
 
   if (mode === 'bw') {
-    // B&W mode: adaptive threshold on flattened image + 3x3 despeckle
+    // B&W mode: clean adaptive threshold on flattened page + despeckle (no noisy dots)
     enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj);
     return;
   }

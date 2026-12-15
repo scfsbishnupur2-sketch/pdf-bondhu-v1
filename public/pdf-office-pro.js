@@ -859,11 +859,21 @@
         const finalName = rawName.toLowerCase().endsWith(".zip") ? rawName : `${rawName}.zip`;
         global.utils.downloadBlob(blob, finalName);
         global.utils.showToast("ZIP Created!", `Saved "${finalName}" (${global.utils.formatBytes(blob.size)}).`);
+        filesToZip = [];
+        createInput.value = "";
+        renderZipQueue();
       } catch (err) {
         console.error(err);
         global.utils.showToast("Error", "Could not create ZIP archive.", "error");
       } finally {
         global.utils.hideLoader();
+      }
+    });
+    document.addEventListener("oneora:resultclose", (ev) => {
+      if (ev && ev.detail && ev.detail.toolId === "zipStudioTool") {
+        filesToZip = [];
+        createInput.value = "";
+        renderZipQueue();
       }
     });
     extractInput.addEventListener("change", async (e) => {
@@ -1816,22 +1826,9 @@
         var _a, _b;
         if (!rawBytes) return;
         const blob = new Blob([rawBytes], { type: "application/pdf" });
-        if (global.AndroidBridge && typeof global.AndroidBridge.shareBase64File === "function") {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const b64 = String(reader.result || "").split(",")[1] || "";
-            global.AndroidBridge.shareBase64File(b64, currentFileName, "application/pdf");
-          };
-          reader.readAsDataURL(blob);
+        if (typeof global.shareFile === "function") {
+          await global.shareFile(blob, currentFileName, { title: currentFileName, mimeType: "application/pdf" });
           return;
-        }
-        try {
-          const fileObj = new File([blob], currentFileName, { type: "application/pdf" });
-          if (navigator.canShare && navigator.canShare({ files: [fileObj] })) {
-            await navigator.share({ title: currentFileName, files: [fileObj] });
-            return;
-          }
-        } catch (e) {
         }
         (_b = (_a = global.utils) == null ? void 0 : _a.downloadBlob) == null ? void 0 : _b.call(_a, blob, currentFileName);
       });
@@ -3637,22 +3634,9 @@ ${s.blocks.map((b) => b.type === "bullet" ? "• " + b.text : b.rows.map((r) => 
         var _a, _b;
         if (!activeBytes) return;
         const blob = new Blob([activeBytes], { type: activeMime });
-        if (global.AndroidBridge && typeof global.AndroidBridge.shareBase64File === "function") {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const b64 = String(reader.result || "").split(",")[1] || "";
-            global.AndroidBridge.shareBase64File(b64, activeFileName, activeMime);
-          };
-          reader.readAsDataURL(blob);
+        if (typeof global.shareFile === "function") {
+          await global.shareFile(blob, activeFileName, { title: activeFileName, mimeType: activeMime });
           return;
-        }
-        try {
-          const f = new File([blob], activeFileName, { type: activeMime });
-          if (navigator.canShare && navigator.canShare({ files: [f] })) {
-            await navigator.share({ title: activeFileName, files: [f] });
-            return;
-          }
-        } catch (e) {
         }
         (_b = (_a = global.utils) == null ? void 0 : _a.downloadBlob) == null ? void 0 : _b.call(_a, blob, activeFileName);
       });

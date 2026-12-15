@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PDFBondhu"
+rootProject.name = "ONEORA"
 include(":app")

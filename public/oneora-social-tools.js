@@ -136,7 +136,15 @@
     return cc + ph;
   }
 
+  function isAiFeatureEnabled() {
+    if (global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function") {
+      return global.OneoraConfig.isAiEnabled();
+    }
+    return Boolean(global.FEATURES && global.FEATURES.ai === true);
+  }
+
   function getAiProxyUrl() {
+    if (!isAiFeatureEnabled()) return "";
     if (global.OneoraConfig && typeof global.OneoraConfig.getAiProxyUrl === "function") {
       return global.OneoraConfig.getAiProxyUrl();
     }
@@ -148,6 +156,7 @@
   }
 
   function isAiConfigured() {
+    if (!isAiFeatureEnabled()) return false;
     if (global.OneoraConfig && typeof global.OneoraConfig.isAiConfigured === "function") {
       return global.OneoraConfig.isAiConfigured();
     }
@@ -680,6 +689,10 @@
   }
 
   async function runAiSocialGenerator(root) {
+    if (!isAiFeatureEnabled()) {
+      notifyToast("Upcoming — Coming Soon", "AI caption generation is coming soon. Use Offline Starter Templates right now!", "info");
+      return;
+    }
     var topic = String(state.aiTopic || "").trim();
     if (!topic) {
       notifyToast("Add a Topic", "Describe your post, shop offer, or vibe first.", "error");
@@ -752,6 +765,7 @@
 
   function renderAiSocialPanel(store) {
     var online = navigator.onLine !== false;
+    var aiEnabled = isAiFeatureEnabled();
     var aiConfigured = isAiConfigured();
     return (
       '<div class="space-y-4">' +
@@ -761,22 +775,26 @@
               '<div class="flex items-center gap-2 flex-wrap">' +
                 '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#5B3FD0] dark:text-[#CBBBFF]">Creator Studio · ক্যাপশন ও বায়ো</p>' +
                 '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ' +
-                  (!aiConfigured
+                  (!aiEnabled
                     ? "bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]"
-                    : online
-                      ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]"
-                      : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]") +
-                  '">' + (!aiConfigured ? "AI is not set up yet" : (online ? "Online · Ready" : "Needs internet")) + "</span>" +
+                    : !aiConfigured
+                      ? "bg-[#FFF1A8] dark:bg-[#3A3219] text-[#6E5000] dark:text-[#FFE88E]"
+                      : online
+                        ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]"
+                        : "bg-[#FFD6D6] dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF]") +
+                  '">' + (!aiEnabled ? "Upcoming · Coming soon" : (!aiConfigured ? "AI is not set up yet" : (online ? "Online · Ready" : "Needs internet"))) + "</span>" +
               "</div>" +
               '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF] mt-0.5">AI Caption, Bio &amp; Hashtag Generator</h3>' +
             "</div>" +
           "</div>" +
 
-          (!aiConfigured
-            ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]">AI is not set up yet (set <code>ONEORA_API_BASE</code> in <code>oneora-config.js</code>). Use <strong>Offline Starter Templates</strong> below right away!</div>'
-            : (!online
-                ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">Needs internet. Live AI generation requires a connection, or use <strong>Offline Starter Templates</strong> below right away.</div>'
-                : "")) +
+          (!aiEnabled
+            ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]"><strong>Upcoming — Coming soon:</strong> Live AI generation will be enabled in a future update. Tap <strong>Use Offline Starter Templates</strong> below for instant offline Bengali, English &amp; Banglish captions!</div>'
+            : !aiConfigured
+              ? '<div class="rounded-[18px] p-3.5 bg-[#FFF1A8]/90 dark:bg-[#3A3219] text-xs font-bold text-[#4A3600] dark:text-[#FFE88E]">AI is not set up yet (set <code>ONEORA_API_BASE</code> in <code>oneora-config.js</code>). Use <strong>Offline Starter Templates</strong> below right away!</div>'
+              : (!online
+                  ? '<div class="rounded-[18px] p-3.5 bg-[#FFE7C2]/80 dark:bg-[#3D2E1D] text-xs font-bold text-[#5C3400] dark:text-[#FDE68A]">Needs internet. Live AI generation requires a connection, or use <strong>Offline Starter Templates</strong> below right away.</div>'
+                  : "")) +
 
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +
             '<div>' +
@@ -821,10 +839,12 @@
           "</div>" +
 
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
-            '<button type="button" id="socAiGenBtn" ' + (state.aiBusy ? "disabled" : "") + ' class="py-3.5 px-4 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold min-h-[48px] shadow-sm">' +
-              (state.aiBusy ? "Generating with AI..." : "Generate with AI · তৈরি করুন") +
-            "</button>" +
-            '<button type="button" id="socAiOfflineBtn" class="py-3.5 px-4 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[48px]">Use Offline Starter Templates</button>' +
+            (aiEnabled
+              ? '<button type="button" id="socAiGenBtn" ' + (state.aiBusy ? "disabled" : "") + ' class="py-3.5 px-4 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold min-h-[48px] shadow-sm">' +
+                  (state.aiBusy ? "Generating with AI..." : "Generate with AI · তৈরি করুন") +
+                "</button>"
+              : '<button type="button" id="socAiGenBtn" disabled class="py-3.5 px-4 rounded-full bg-[#E4D9FF]/70 dark:bg-[#2F244D]/70 text-[#5B3FD0]/75 dark:text-[#CBBBFF]/75 text-xs sm:text-sm font-extrabold min-h-[48px] cursor-not-allowed">AI Generator · Coming Soon</button>') +
+            '<button type="button" id="socAiOfflineBtn" class="py-3.5 px-4 rounded-full ' + (aiEnabled ? 'bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A]' : 'bg-[#5B3FD0] hover:bg-[#4A30B8] text-white shadow-sm') + ' text-xs font-extrabold min-h-[48px]">Use Offline Starter Templates</button>' +
           "</div>" +
 
           (state.aiError
@@ -1073,13 +1093,10 @@
       shImgBtn.addEventListener("click", function() {
         if (!state.imgOutBlob) return;
         var fname = getImgFilename();
-        try {
-          var file = new File([state.imgOutBlob], fname, { type: state.imgFormat });
-          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-            navigator.share({ title: "ONEORA Social Image", files: [file] }).catch(function() {});
-            return;
-          }
-        } catch (e) {}
+        if (typeof global.shareFile === "function") {
+          global.shareFile(state.imgOutBlob, fname, { title: "ONEORA Social Image", mimeType: state.imgFormat });
+          return;
+        }
         if (dlImgBtn) dlImgBtn.click();
       });
     }
