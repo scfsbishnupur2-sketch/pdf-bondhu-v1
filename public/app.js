@@ -651,13 +651,13 @@ const scanWorkerBridge = /* @__PURE__ */ (() => {
 })();
 const cvUtils = {
   isReady: () => (typeof cv !== "undefined" && cv.Mat) || Boolean(scanWorkerBridge.getEngineStatus().ready),
-  // Variance of Laplacian sharpness check via Web Worker (~480px copy)
+  // Variance of Laplacian sharpness check via Web Worker (~320px copy)
   measureSharpnessAsync: async (imageOrCanvas) => {
     try {
       const natW = imageOrCanvas.naturalWidth || imageOrCanvas.videoWidth || imageOrCanvas.width;
       const natH = imageOrCanvas.naturalHeight || imageOrCanvas.videoHeight || imageOrCanvas.height;
       if (!natW || !natH) return { variance: 0, isBlurry: true };
-      const scale = Math.min(1, 480 / Math.max(natW, natH));
+      const scale = Math.min(1, 320 / Math.max(natW, natH));
       const dw = Math.max(64, Math.round(natW * scale));
       const dh = Math.max(64, Math.round(natH * scale));
       const c = document.createElement("canvas");
@@ -667,15 +667,15 @@ const cvUtils = {
       ctx.drawImage(imageOrCanvas, 0, 0, dw, dh);
       const imgData = ctx.getImageData(0, 0, dw, dh);
       const buf = imgData.data.buffer;
-      const res = await scanWorkerBridge.call("measureSharpness", { rgba: buf, width: dw, height: dh }, [buf], 8000);
+      const res = await scanWorkerBridge.call("measureSharpness", { rgba: buf, width: dw, height: dh }, [buf], 5000);
       if (res && typeof res.variance === "number") return res;
     } catch (e) {}
     return { variance: 100, isBlurry: false };
   },
-  // Off-thread multi-strategy edge detection on ~720px copy (full-res stays untouched!)
+  // Off-thread multi-strategy edge detection on compact copy (full-res stays untouched!)
   detectDocumentCornersAsync: async (imageElement, opts) => {
     const options = opts || {};
-    const targetDim = options.maxDim || 720;
+    const targetDim = options.maxDim || 560;
     try {
       const natW = imageElement.naturalWidth || imageElement.videoWidth || imageElement.width;
       const natH = imageElement.naturalHeight || imageElement.videoHeight || imageElement.height;
@@ -689,7 +689,7 @@ const cvUtils = {
       ctx.drawImage(imageElement, 0, 0, dw, dh);
       const imgData = ctx.getImageData(0, 0, dw, dh);
       const buf = imgData.data.buffer;
-      const res = await scanWorkerBridge.call("detectEdges", { rgba: buf, width: dw, height: dh }, [buf], 15000);
+      const res = await scanWorkerBridge.call("detectEdges", { rgba: buf, width: dw, height: dh, fast: Boolean(options.fast) }, [buf], 12000);
       if (res && Array.isArray(res.corners) && res.corners.length === 4) {
         return {
           corners: cvUtils.orderPoints(res.corners),
@@ -720,7 +720,49 @@ const cvUtils = {
       engine: "purejs"
     };
   },
-  // Off-thread full-resolution bicubic perspective warp + hue-preserving filter + auto-rotate
+  // Fast off-thread enhance-only pass on an already-warped canvas (instant filter & slider updates)
+  enhanceCanvasAsync: async (warpedCanvas, opts) => {
+    const options = opts || {};
+    const filter = options.filter || "magic";
+    const brightness = Number(options.brightness) || 0;
+    const contrast = Number(options.contrast) || 0;
+    const sharpness = Number(options.sharpness) || 0;
+    const fastPreview = Boolean(options.fastPreview);
+    if (filter === "original" && brightness === 0 && contrast === 0 && sharpness === 0) {
+      const out = document.createElement("canvas");
+      out.width = warpedCanvas.width;
+      out.height = warpedCanvas.height;
+      out.getContext("2d").drawImage(warpedCanvas, 0, 0);
+      return out;
+    }
+    try {
+      const w = warpedCanvas.width;
+      const h = warpedCanvas.height;
+      const sctx = warpedCanvas.getContext("2d", { willReadFrequently: true });
+      const imgData = sctx.getImageData(0, 0, w, h);
+      const buf = imgData.data.buffer;
+      const res = await scanWorkerBridge.call("enhanceOnly", {
+        rgba: buf,
+        width: w,
+        height: h,
+        filter,
+        brightness,
+        contrast,
+        sharpness,
+        fastPreview
+      }, [buf], 15000);
+      if (res && res.rgba && res.width && res.height) {
+        const outCanvas = document.createElement("canvas");
+        outCanvas.width = res.width;
+        outCanvas.height = res.height;
+        const octx = outCanvas.getContext("2d");
+        octx.putImageData(new ImageData(new Uint8ClampedArray(res.rgba), res.width, res.height), 0, 0);
+        return outCanvas;
+      }
+    } catch (e) {}
+    return cvUtils.enhanceScanCanvas(warpedCanvas, filter, { brightness, contrast, sharpness }, Math.max(warpedCanvas.width, warpedCanvas.height));
+  },
+  // Off-thread perspective warp + hue-preserving filter + auto-rotate
   warpAndEnhanceAsync: async (imageElement, corners, opts) => {
     const options = opts || {};
     const maxDim = Math.max(800, options.maxDim || 2400);
@@ -732,6 +774,8 @@ const cvUtils = {
     const scanMode = options.scanMode || "document";
     const trimEdge = options.trimEdge !== false;
     const autoRotate = Boolean(options.autoRotate);
+    const fastPreview = Boolean(options.fastPreview);
+    const returnWarped = Boolean(options.returnWarped);
     try {
       const natW = imageElement.naturalWidth || imageElement.width;
       const natH = imageElement.naturalHeight || imageElement.height;
@@ -759,13 +803,22 @@ const cvUtils = {
         octx.imageSmoothingQuality = "high";
         octx.drawImage(imageElement, 0, 0, outCanvas.width, outCanvas.height);
         outCanvas._autoRotationSteps = 0;
+        if (returnWarped) {
+          const wCopy = document.createElement("canvas");
+          wCopy.width = outCanvas.width;
+          wCopy.height = outCanvas.height;
+          wCopy.getContext("2d").drawImage(outCanvas, 0, 0);
+          outCanvas._warpedCanvas = wCopy;
+        }
         return outCanvas;
       }
-      // Keep full-resolution source (capped only by device safe pixel limit)
+      // Scale source proportionally for preview (avoid copying 35MB 3200px buffer for a 1200px preview!)
       let srcW = natW;
       let srcH = natH;
       const srcLong = Math.max(srcW, srcH);
-      const srcLimit = Math.min(4096, Math.max(maxDim, 3200));
+      const srcLimit = fastPreview
+        ? Math.min(2048, Math.max(maxDim, Math.round(maxDim * 1.35)))
+        : Math.min(4096, Math.max(maxDim, 3200));
       if (srcLong > srcLimit) {
         const sr = srcLimit / srcLong;
         srcW = Math.round(srcW * sr);
@@ -781,14 +834,16 @@ const cvUtils = {
       srcCanvas.height = Math.max(64, srcH);
       const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
       sctx.imageSmoothingEnabled = true;
-      sctx.imageSmoothingQuality = "high";
+      sctx.imageSmoothingQuality = fastPreview ? "medium" : "high";
       sctx.drawImage(imageElement, 0, 0, srcCanvas.width, srcCanvas.height);
       const srcImgData = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
       const srcBuf = srcImgData.data.buffer;
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
       const res = await scanWorkerBridge.call("warpAndEnhance", {
         rgba: srcBuf,
-        srcW: srcCanvas.width,
-        srcH: srcCanvas.height,
+        srcW,
+        srcH,
         corners,
         maxDim,
         filter,
@@ -797,7 +852,9 @@ const cvUtils = {
         sharpness,
         scanMode,
         trimEdge,
-        autoRotate
+        autoRotate,
+        fastPreview,
+        returnWarped
       }, [srcBuf], 30000);
       if (res && res.rgba && res.width && res.height) {
         const outCanvas = document.createElement("canvas");
@@ -807,6 +864,13 @@ const cvUtils = {
         const outData = new ImageData(new Uint8ClampedArray(res.rgba), res.width, res.height);
         octx.putImageData(outData, 0, 0);
         outCanvas._autoRotationSteps = res.autoRotationSteps || 0;
+        if (res.warpedRgba) {
+          const wCanvas = document.createElement("canvas");
+          wCanvas.width = res.width;
+          wCanvas.height = res.height;
+          wCanvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(res.warpedRgba), res.width, res.height), 0, 0);
+          outCanvas._warpedCanvas = wCanvas;
+        }
         return outCanvas;
       }
     } catch (e) {
@@ -2627,29 +2691,25 @@ function initPdfScanner() {
   function ensureScannerOpenCV() {
     if (cvWarmupTriggered) return;
     cvWarmupTriggered = true;
-    if (cvProgressUnsub) {
-      try { cvProgressUnsub(); } catch (e) {}
-    }
-    cvProgressUnsub = scanWorkerBridge.onEvent("cvProgress", function(info) {
-      if (!cvProgressPill) return;
-      const pct = info && typeof info.pct === "number" ? info.pct : 0;
-      if (pct >= 100) {
-        cvProgressPill.textContent = "Scanner engine ready";
-        setTimeout(function() {
-          if (cvProgressPill) cvProgressPill.classList.add("hidden");
-        }, 700);
-      } else if (pct > 0) {
-        cvProgressPill.textContent = info.phase === "compiling"
-          ? "Preparing vision engine…"
-          : ("Loading vision engine " + pct + "%…");
-        cvProgressPill.classList.remove("hidden");
+    // Skip heavy 10.3MB OpenCV WASM download/compile on low-RAM phones — fast pure-JS worker runs instantly
+    const caps = window.OneoraCapabilities;
+    if (caps && caps.isLowRam) return;
+    // Defer WASM warmup so opening the camera and live viewfinder never stall on worker thread
+    setTimeout(function() {
+      if (cvProgressUnsub) {
+        try { cvProgressUnsub(); } catch (e) {}
       }
-    });
-    scanWorkerBridge.initOpenCV().then(function() {
-      if (cvProgressPill) {
-        setTimeout(function() { cvProgressPill.classList.add("hidden"); }, 800);
-      }
-    });
+      cvProgressUnsub = scanWorkerBridge.onEvent("cvProgress", function(info) {
+        if (!cvProgressPill) return;
+        const pct = info && typeof info.pct === "number" ? info.pct : 0;
+        if (pct >= 100) {
+          cvProgressPill.classList.add("hidden");
+        }
+      });
+      scanWorkerBridge.initOpenCV().then(function() {
+        if (cvProgressPill) cvProgressPill.classList.add("hidden");
+      });
+    }, 3200);
   }
   function isCornersFullPage(corners) {
     if (!corners || corners.length !== 4) return true;
@@ -2787,9 +2847,28 @@ function initPdfScanner() {
     }
     ctx.restore();
   }
-  async function renderPageCanvasAsync(page, maxDim = 2400) {
+  async function renderPageCanvasAsync(page, maxDim = 2400, opts = {}) {
+    const isPreview = Boolean(opts && opts.isPreview);
     const isFull = isCornersFullPage(page.corners);
     const runAutoRotate = Boolean(page.pendingAutoRotate);
+
+    // Fast path for interactive preview (filter chips, brightness/contrast/sharpness sliders, rotate):
+    // reuse cached warpedCanvas instead of re-warping the full-res photo every time!
+    if (isPreview && page.warpedCanvas && !runAutoRotate && (page._warpedMaxDim || 0) >= maxDim) {
+      const enhanced = await cvUtils.enhanceCanvasAsync(page.warpedCanvas, {
+        filter: page.filter,
+        brightness: page.brightness,
+        contrast: page.contrast,
+        sharpness: page.sharpness,
+        fastPreview: true
+      });
+      const deltaSteps = ((page.rotationSteps || 0) - (page._warpedBaseRotation || 0) + 4) % 4;
+      const rotated = deltaSteps === 0 ? enhanced : rotateCanvas90(enhanced, deltaSteps);
+      if (rotated !== enhanced) releaseCanvasMemory(enhanced);
+      applyCleanupStrokesToCanvas(rotated, page.cleanupStrokes);
+      return rotated;
+    }
+
     const enhanced = await cvUtils.warpAndEnhanceAsync(page.originalImg, page.corners, {
       maxDim,
       filter: page.filter,
@@ -2799,8 +2878,23 @@ function initPdfScanner() {
       isFullPage: isFull,
       scanMode: page.scanMode || scanSettings.scanMode || "document",
       trimEdge: !isFull,
-      autoRotate: runAutoRotate
+      autoRotate: runAutoRotate,
+      fastPreview: isPreview,
+      returnWarped: isPreview
     });
+    if (isPreview && enhanced && enhanced._warpedCanvas) {
+      if (page.warpedCanvas && page.warpedCanvas !== enhanced._warpedCanvas) {
+        releaseCanvasMemory(page.warpedCanvas);
+      }
+      page.warpedCanvas = enhanced._warpedCanvas;
+      page._warpedMaxDim = maxDim;
+      page._warpedBaseRotation = runAutoRotate
+        ? ((page.rotationSteps || 0) + (enhanced._autoRotationSteps || 0)) % 4
+        : 0;
+      page._croppedOrigKey = "";
+      page._filterThumbsKey = "";
+      enhanced._warpedCanvas = null;
+    }
     let rotated = enhanced;
     if (runAutoRotate) {
       const autoSteps = enhanced && typeof enhanced._autoRotationSteps === "number" ? enhanced._autoRotationSteps : 0;
@@ -2808,9 +2902,9 @@ function initPdfScanner() {
       if (autoSteps !== 0) {
         page.rotationSteps = (page.rotationSteps + autoSteps) % 4;
       }
-      // Worker already rotated the pixels by autoSteps; only apply any prior manual rotation if present
     } else {
       rotated = rotateCanvas90(enhanced, page.rotationSteps);
+      if (rotated !== enhanced) releaseCanvasMemory(enhanced);
     }
     applyCleanupStrokesToCanvas(rotated, page.cleanupStrokes);
     return rotated;
@@ -2848,9 +2942,10 @@ function initPdfScanner() {
   }
   function buildFilterThumbnailsForPage(page) {
     if (!page || !page.warpedCanvas) return;
-    const key = String(page.rotationSteps || 0) + "_" + page.warpedCanvas.width + "x" + page.warpedCanvas.height;
+    const deltaSteps = ((page.rotationSteps || 0) - (page._warpedBaseRotation || 0) + 4) % 4;
+    const key = String(deltaSteps) + "_" + page.warpedCanvas.width + "x" + page.warpedCanvas.height;
     if (page._filterThumbsKey === key && page._filterThumbs) return;
-    const rotatedBase = rotateCanvas90(page.warpedCanvas, page.rotationSteps || 0);
+    const rotatedBase = deltaSteps === 0 ? page.warpedCanvas : rotateCanvas90(page.warpedCanvas, deltaSteps);
     const tiny = document.createElement("canvas");
     const r = Math.min(1, 96 / Math.max(rotatedBase.width, rotatedBase.height));
     tiny.width = Math.max(36, Math.round(rotatedBase.width * r));
@@ -2974,33 +3069,38 @@ function initPdfScanner() {
     cachedExportResult = null;
     const caps = window.OneoraCapabilities;
     const isLowRam = Boolean(caps && caps.isLowRam);
-    const previewCap = isLowRam ? 1200 : 1600;
-    const origCompareCap = isLowRam ? 1024 : 1400;
-    const previewCanvas = await renderPageCanvasAsync(page, previewCap);
-    page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.92);
+    const previewCap = isLowRam ? 1024 : 1280;
+    const origCompareCap = isLowRam ? 900 : 1120;
+    const previewCanvas = await renderPageCanvasAsync(page, previewCap, { isPreview: true });
+    page.previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.90);
     if (page.warpedCanvas) {
-      const origRotated = rotateCanvas90(page.warpedCanvas, page.rotationSteps || 0);
-      const origSmall = document.createElement("canvas");
-      const oRatio = Math.min(1, origCompareCap / Math.max(origRotated.width, origRotated.height));
-      origSmall.width = Math.max(64, Math.round(origRotated.width * oRatio));
-      origSmall.height = Math.max(64, Math.round(origRotated.height * oRatio));
-      const oCtx = origSmall.getContext("2d");
-      oCtx.imageSmoothingEnabled = true;
-      oCtx.imageSmoothingQuality = "high";
-      oCtx.drawImage(origRotated, 0, 0, origSmall.width, origSmall.height);
-      applyCleanupStrokesToCanvas(origSmall, page.cleanupStrokes);
-      page.croppedOriginalDataUrl = origSmall.toDataURL("image/jpeg", 0.88);
-      releaseCanvasMemory(origSmall);
-      if (origRotated !== page.warpedCanvas) releaseCanvasMemory(origRotated);
+      const deltaSteps = ((page.rotationSteps || 0) - (page._warpedBaseRotation || 0) + 4) % 4;
+      const origKey = deltaSteps + "_" + page.warpedCanvas.width + "x" + page.warpedCanvas.height + "_" + (page.cleanupStrokes ? page.cleanupStrokes.length : 0);
+      if (page._croppedOrigKey !== origKey || !page.croppedOriginalDataUrl) {
+        const origRotated = deltaSteps === 0 ? page.warpedCanvas : rotateCanvas90(page.warpedCanvas, deltaSteps);
+        const origSmall = document.createElement("canvas");
+        const oRatio = Math.min(1, origCompareCap / Math.max(origRotated.width, origRotated.height));
+        origSmall.width = Math.max(64, Math.round(origRotated.width * oRatio));
+        origSmall.height = Math.max(64, Math.round(origRotated.height * oRatio));
+        const oCtx = origSmall.getContext("2d");
+        oCtx.imageSmoothingEnabled = true;
+        oCtx.imageSmoothingQuality = "medium";
+        oCtx.drawImage(origRotated, 0, 0, origSmall.width, origSmall.height);
+        applyCleanupStrokesToCanvas(origSmall, page.cleanupStrokes);
+        page.croppedOriginalDataUrl = origSmall.toDataURL("image/jpeg", 0.85);
+        page._croppedOrigKey = origKey;
+        releaseCanvasMemory(origSmall);
+        if (origRotated !== page.warpedCanvas) releaseCanvasMemory(origRotated);
+      }
       buildFilterThumbnailsForPage(page);
     }
     const thumbCanvas = document.createElement("canvas");
-    const ratio = Math.min(1, 180 / Math.max(previewCanvas.width, previewCanvas.height));
+    const ratio = Math.min(1, 160 / Math.max(previewCanvas.width, previewCanvas.height));
     thumbCanvas.width = Math.max(40, Math.round(previewCanvas.width * ratio));
     thumbCanvas.height = Math.max(40, Math.round(previewCanvas.height * ratio));
     const tCtx = thumbCanvas.getContext("2d");
     tCtx.drawImage(previewCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-    page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.82);
+    page.thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.78);
     releaseCanvasMemory(thumbCanvas);
     if (previewCanvas !== page.warpedCanvas) releaseCanvasMemory(previewCanvas);
     // Keep only the active page's uncompressed warpedCanvas in GPU RAM for 20-page 3 GB phone stability
@@ -4165,9 +4265,9 @@ function initPdfScanner() {
       const d = Math.hypot(corners[i].x - avg[i].x, corners[i].y - avg[i].y);
       if (d > maxDrift) maxDrift = d;
     }
-    if (n >= 4 && maxDrift < 0.024) {
+    if (n >= 3 && maxDrift < 0.026) {
       if (!liveStableSince) liveStableSince = nowTs;
-      if (nowTs - liveStableSince >= 800) {
+      if (nowTs - liveStableSince >= 550) {
         if (!liveLocked) {
           liveLocked = true;
           if (typeof window.haptic === "function") window.haptic("medium");
@@ -4185,12 +4285,13 @@ function initPdfScanner() {
   }
 
   function requestLiveWorkerDetect(nowTs) {
-    if (liveDetectInFlight || !liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) return;
+    if (liveDetectInFlight || liveCaptureBusy || !liveCamVideo || !liveCamVideo.videoWidth || !liveCamVideo.videoHeight) return;
     liveDetectInFlight = true;
     if (!liveScratchCanvas) liveScratchCanvas = document.createElement("canvas");
     const vw = liveCamVideo.videoWidth;
     const vh = liveCamVideo.videoHeight;
-    const scale = Math.min(1, 420 / Math.max(vw, vh));
+    // Compact 240px viewfinder frame keeps live detection under ~10-15ms with silky 30+ FPS preview
+    const scale = Math.min(1, 240 / Math.max(vw, vh));
     const sw = Math.max(64, Math.round(vw * scale));
     const sh = Math.max(64, Math.round(vh * scale));
     if (liveScratchCanvas.width !== sw || liveScratchCanvas.height !== sh) {
@@ -4211,7 +4312,7 @@ function initPdfScanner() {
       return;
     }
     const buf = imgData.data.buffer;
-    scanWorkerBridge.call("detectEdges", { rgba: buf, width: sw, height: sh }, [buf], 4000).then((res) => {
+    scanWorkerBridge.call("detectEdges", { rgba: buf, width: sw, height: sh, fast: true }, [buf], 3000).then((res) => {
       if (!isLiveCamOpen()) return;
       if (res && res.detected && !res.lowConfidence && Array.isArray(res.corners) && res.corners.length === 4) {
         liveLastPartial = Boolean(res.partialPage);
@@ -4284,7 +4385,7 @@ function initPdfScanner() {
     const isBn = getScanLang() === "bn";
 
     if (mode === "document" && liveStream && liveCamVideo && liveCamVideo.videoWidth > 0) {
-      if (ts - liveLastDetectAt > (reduced ? 420 : 180)) {
+      if (ts - liveLastDetectAt > (reduced ? 440 : 240)) {
         liveLastDetectAt = ts;
         requestLiveWorkerDetect(ts);
       }
@@ -4294,7 +4395,7 @@ function initPdfScanner() {
       }
       if (liveEdgeHint) {
         if (liveCaptureBusy) {
-          liveEdgeHint.textContent = isBn ? "ক্যাপচার হচ্ছে…" : "Capturing sharpest still…";
+          liveEdgeHint.textContent = isBn ? "ক্যাপচার হচ্ছে…" : "Capturing…";
         } else if (liveLastPartial) {
           liveEdgeHint.textContent = "Keep all 4 corners of the page inside the frame";
         } else if (liveLocked || liveDetectedQuad) {
@@ -4307,9 +4408,9 @@ function initPdfScanner() {
       if (!liveCaptureBusy) {
         if (scanSettings.autoCapture !== false && liveLocked && !liveLastPartial) {
           const nowMs = Date.now();
-          if (nowMs - lastAutoCaptureAt > 1800) {
+          if (nowMs - lastAutoCaptureAt > 1500) {
             if (!liveAutoHoldSince) liveAutoHoldSince = nowMs;
-            const holdRatio = Math.min(1, (nowMs - liveAutoHoldSince) / 750);
+            const holdRatio = Math.min(1, (nowMs - liveAutoHoldSince) / 550);
             setShutterProgress(holdRatio, true);
             if (holdRatio >= 1) {
               lastAutoCaptureAt = nowMs;
@@ -4320,7 +4421,7 @@ function initPdfScanner() {
             setShutterProgress(0.15, true);
           }
         } else if (liveStableSince > 0 && !liveLastPartial) {
-          const lockProgress = Math.min(0.65, ((ts - liveStableSince) / 800) * 0.65);
+          const lockProgress = Math.min(0.65, ((ts - liveStableSince) / 550) * 0.65);
           liveAutoHoldSince = 0;
           setShutterProgress(lockProgress, false);
         } else {
@@ -4512,8 +4613,8 @@ function initPdfScanner() {
       const res = await caps.requestCamera({
         video: {
           facingMode: { ideal: "environment" },
-          width: { ideal: 3840 },
-          height: { ideal: 2160 }
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
         },
         audio: false
       });
@@ -4675,8 +4776,8 @@ function initPdfScanner() {
     });
   }
 
-  // Capture a burst of 3 high-resolution stills 120ms apart via ImageCapture.takePhoto (max size)
-  // and select the sharpest using Variance of Laplacian; reject severe blur with "Hold steady".
+  // Fast single-shot high-resolution capture via ImageCapture.takePhoto (capped ~2560px for instant encode)
+  // with automatic 2nd-shot retry ONLY when the first shot is blurry; falls back to crisp 1080p video frame immediately.
   async function captureSharpestStillBurst() {
     const track = getLiveVideoTrack();
     let imageCapture = null;
@@ -4685,13 +4786,18 @@ function initPdfScanner() {
       try {
         imageCapture = new window.ImageCapture(track);
         if (typeof imageCapture.getPhotoCapabilities === "function") {
-          const pCaps = await imageCapture.getPhotoCapabilities();
-          photoOpts = {};
-          if (pCaps && pCaps.imageWidth && pCaps.imageWidth.max) {
-            photoOpts.imageWidth = Math.min(4096, pCaps.imageWidth.max);
-          }
-          if (pCaps && pCaps.imageHeight && pCaps.imageHeight.max) {
-            photoOpts.imageHeight = Math.min(4096, pCaps.imageHeight.max);
+          const pCaps = await Promise.race([
+            imageCapture.getPhotoCapabilities(),
+            new Promise((r) => setTimeout(() => r(null), 350))
+          ]);
+          if (pCaps) {
+            photoOpts = {};
+            if (pCaps.imageWidth && pCaps.imageWidth.max) {
+              photoOpts.imageWidth = Math.min(2560, pCaps.imageWidth.max);
+            }
+            if (pCaps.imageHeight && pCaps.imageHeight.max) {
+              photoOpts.imageHeight = Math.min(2560, pCaps.imageHeight.max);
+            }
           }
         }
       } catch (e) {
@@ -4699,37 +4805,45 @@ function initPdfScanner() {
       }
     }
 
-    const candidates = [];
-    for (let shot = 0; shot < 3; shot++) {
-      if (shot > 0) {
-        await new Promise((r) => setTimeout(r, 120));
-      }
+    async function grabSingleShot() {
       let blob = null;
       if (imageCapture && typeof imageCapture.takePhoto === "function") {
         try {
-          blob = photoOpts && Object.keys(photoOpts).length > 0
-            ? await imageCapture.takePhoto(photoOpts)
-            : await imageCapture.takePhoto();
+          const takePromise = photoOpts && Object.keys(photoOpts).length > 0
+            ? imageCapture.takePhoto(photoOpts)
+            : imageCapture.takePhoto();
+          blob = await Promise.race([
+            takePromise,
+            new Promise((r) => setTimeout(() => r(null), 1300))
+          ]);
         } catch (takeErr) {
           imageCapture = null;
-          blob = await captureVideoFrameAsBlob();
+          blob = null;
         }
-      } else {
+      }
+      if (!blob) {
+        imageCapture = null;
         blob = await captureVideoFrameAsBlob();
       }
-      if (blob) {
-        try {
-          const img = await loadImageFromFile(blob);
-          const sharp = await cvUtils.measureSharpnessAsync(img);
-          candidates.push({ blob: blob, variance: sharp.variance, isBlurry: sharp.isBlurry });
-        } catch (err) {
-          candidates.push({ blob: blob, variance: 50, isBlurry: false });
-        }
+      if (!blob) return null;
+      try {
+        const img = await loadImageFromFile(blob);
+        const sharp = await cvUtils.measureSharpnessAsync(img);
+        return { blob, img, variance: sharp.variance, isBlurry: sharp.isBlurry };
+      } catch (err) {
+        return { blob, img: null, variance: 50, isBlurry: false };
       }
     }
-    if (candidates.length === 0) return null;
-    candidates.sort((a, b) => b.variance - a.variance);
-    return candidates[0];
+
+    const first = await grabSingleShot();
+    if (!first) return null;
+    // Fast path: if first shot is crisp, return immediately (~3x faster than 3-shot burst!)
+    if (!first.isBlurry) return first;
+    // Only take a single quick retry if motion blur was detected
+    await new Promise((r) => setTimeout(r, 90));
+    const second = await grabSingleShot();
+    if (!second) return first;
+    return second.variance >= first.variance ? second : first;
   }
 
   if (liveCamCaptureBtn && liveCamVideo) {
@@ -4741,14 +4855,21 @@ function initPdfScanner() {
       }
       liveCaptureBusy = true;
       setShutterProgress(0.88, true);
-      if (liveEdgeHint) liveEdgeHint.textContent = "Capturing sharpest still…";
+      if (liveEdgeHint) liveEdgeHint.textContent = "Capturing…";
       if (typeof window.haptic === "function") window.haptic("medium");
       if (shutterFlashEl && !isReducedMotion()) {
         shutterFlashEl.style.opacity = "0.92";
         setTimeout(() => {
           shutterFlashEl.style.opacity = "0";
-        }, 160);
+        }, 140);
       }
+
+      // Snapshot locked viewfinder quad before capture so we can reuse it instantly
+      const lockedQuadSnapshot = (liveLocked && !liveLastPartial && Array.isArray(liveDetectedQuad) && liveDetectedQuad.length === 4)
+        ? liveDetectedQuad.map((c) => ({ x: c.x, y: c.y }))
+        : null;
+      const vidW = liveCamVideo.videoWidth || 0;
+      const vidH = liveCamVideo.videoHeight || 0;
 
       try {
         const best = await captureSharpestStillBurst();
@@ -4778,9 +4899,23 @@ function initPdfScanner() {
           best.blob.name = "scan_" + Date.now() + ".jpg";
           f = best.blob;
         }
-        await handleIncomingScanFiles([f], true, { keepLiveOpen: !wasRetake });
+        // Only reuse locked live quad if still aspect ratio matches viewfinder aspect ratio
+        let preDetectedCorners = null;
+        if (lockedQuadSnapshot && best.img && vidW > 0 && vidH > 0) {
+          const imgW = best.img.naturalWidth || best.img.width || 0;
+          const imgH = best.img.naturalHeight || best.img.height || 0;
+          if (imgW > 0 && imgH > 0) {
+            const arDiff = Math.abs((imgW / imgH) - (vidW / vidH));
+            if (arDiff < 0.08) preDetectedCorners = lockedQuadSnapshot;
+          }
+        }
+        await handleIncomingScanFiles([f], true, {
+          keepLiveOpen: !wasRetake,
+          preloadedImg: best.img || null,
+          preDetectedCorners
+        });
       } catch (err) {
-        console.error("Burst capture error:", err);
+        console.error("Capture error:", err);
         utils.showToast("Capture Failed", "Please try Native camera instead.", "error");
       } finally {
         liveCaptureBusy = false;
@@ -4838,7 +4973,8 @@ function initPdfScanner() {
       // Default preview shows CROPPED + Bright Document enhanced result (Photo mode keeps original)
       const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
       const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
-      for (const file of filesArr) {
+      for (let fIdx = 0; fIdx < filesArr.length; fIdx++) {
+        const file = filesArr[fIdx];
         let originalBytes = new Uint8Array(0);
         try {
           if (typeof file.arrayBuffer === "function") {
@@ -4847,7 +4983,7 @@ function initPdfScanner() {
         } catch (bufErr) {
           originalBytes = new Uint8Array(0);
         }
-        const rawImg = await loadImageFromFile(file);
+        const rawImg = (fIdx === 0 && options.preloadedImg) ? options.preloadedImg : await loadImageFromFile(file);
         const img = await normalizeScanImageMemory(rawImg);
         let corners = [
           { x: 0, y: 0 },
@@ -4859,13 +4995,20 @@ function initPdfScanner() {
         let detLowConfidence = false;
         let detPartial = false;
         if (shouldAutoCrop) {
-          const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 720 });
-          if (det && Array.isArray(det.corners) && det.corners.length === 4) {
-            corners = det.corners;
-            detConfidence = typeof det.confidence === "number" ? det.confidence : 0.7;
-            detLowConfidence = Boolean(det.lowConfidence);
-            detPartial = Boolean(det.partialPage);
-            if (detPartial) partialPageDetected = true;
+          if (fIdx === 0 && Array.isArray(options.preDetectedCorners) && options.preDetectedCorners.length === 4) {
+            corners = options.preDetectedCorners;
+            detConfidence = 0.85;
+            detLowConfidence = false;
+            detPartial = false;
+          } else {
+            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 560 });
+            if (det && Array.isArray(det.corners) && det.corners.length === 4) {
+              corners = det.corners;
+              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.7;
+              detLowConfidence = Boolean(det.lowConfidence);
+              detPartial = Boolean(det.partialPage);
+              if (detPartial) partialPageDetected = true;
+            }
           }
         }
         const guessedMime = (file.type && file.type.indexOf("image/") === 0) ? file.type : "image/jpeg";

@@ -294,20 +294,19 @@ function lineFromPoints(p1, p2) {
 
 /* Compute per-channel colour-gradient map (RGB + Lab-like opponent chroma) so white paper
  * on white cloth / stacked sheets still produces detectable edges! */
-function buildFeatureMaps(data, w, h) {
+function buildFeatureMaps(data, w, h, fastMode) {
   var n = w * h;
   var lum = new Float32Array(n);
   var chR = new Float32Array(n);
   var chG = new Float32Array(n);
   var chB = new Float32Array(n);
-  var chA = new Float32Array(n); // R - G
   var chO = new Float32Array(n); // B - (R+G)/2
   var sat = new Float32Array(n);
   var val = new Float32Array(n);
 
   var i, idx, r, g, b, mx, mn;
   for (i = 0; i < n; i++) {
-    idx = i * 4;
+    idx = i << 2;
     r = data[idx];
     g = data[idx + 1];
     b = data[idx + 2];
@@ -315,12 +314,38 @@ function buildFeatureMaps(data, w, h) {
     chG[i] = g;
     chB[i] = b;
     lum[i] = r * 0.299 + g * 0.587 + b * 0.114;
-    chA[i] = r - g;
     chO[i] = b - (r + g) * 0.5;
     mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
     val[i] = mx;
     sat[i] = mx > 1 ? ((mx - mn) * 255 / mx) : 0;
+  }
+
+  var colorGrad = new Float32Array(n);
+  var maxGrad = 1;
+  var x, y, row, p;
+
+  if (fastMode) {
+    // Fast live-viewfinder gradient: luminance + opponent-chroma Sobel (~5x faster than 5-channel smoothed Sobel)
+    for (y = 1; y < h - 1; y++) {
+      row = y * w;
+      for (x = 1; x < w - 1; x++) {
+        p = row + x;
+        var tl = p - w - 1, tc = p - w, tr = p - w + 1;
+        var ml = p - 1, mr = p + 1;
+        var bl = p + w - 1, bc = p + w, br = p + w + 1;
+        var gxL = -lum[tl] + lum[tr] - 2 * lum[ml] + 2 * lum[mr] - lum[bl] + lum[br];
+        var gyL = -lum[tl] - 2 * lum[tc] - lum[tr] + lum[bl] + 2 * lum[bc] + lum[br];
+        var gL = (gxL < 0 ? -gxL : gxL) + (gyL < 0 ? -gyL : gyL);
+        var gxO = -chO[tl] + chO[tr] - 2 * chO[ml] + 2 * chO[mr] - chO[bl] + chO[br];
+        var gyO = -chO[tl] - 2 * chO[tc] - chO[tr] + chO[bl] + 2 * chO[bc] + chO[br];
+        var gO = ((gxO < 0 ? -gxO : gxO) + (gyO < 0 ? -gyO : gyO)) * 1.6;
+        var mag = (gO > gL ? gO : gL) * 0.25;
+        colorGrad[p] = mag;
+        if (mag > maxGrad) maxGrad = mag;
+      }
+    }
+    return { lum: lum, chR: chR, chG: chG, chB: chB, chO: chO, sat: sat, val: val, colorGrad: colorGrad, maxGrad: maxGrad };
   }
 
   // Fast 3x3 box-smoothed RGB+opponent channels for clean cloth-texture suppression before Sobel
@@ -329,7 +354,6 @@ function buildFeatureMaps(data, w, h) {
   var sB = new Float32Array(n);
   var sA = new Float32Array(n);
   var sO = new Float32Array(n);
-  var x, y, row, p;
   for (y = 1; y < h - 1; y++) {
     row = y * w;
     for (x = 1; x < w - 1; x++) {
@@ -344,44 +368,42 @@ function buildFeatureMaps(data, w, h) {
   }
 
   // Colour-gradient magnitude (max of RGB & boosted opponent-chroma Sobel gradients)
-  var colorGrad = new Float32Array(n);
-  var maxGrad = 1;
   for (y = 2; y < h - 2; y++) {
     row = y * w;
     for (x = 2; x < w - 2; x++) {
       p = row + x;
-      var tl = p - w - 1, tc = p - w, tr = p - w + 1;
-      var ml = p - 1, mr = p + 1;
-      var bl = p + w - 1, bc = p + w, br = p + w + 1;
+      var tl2 = p - w - 1, tc2 = p - w, tr2 = p - w + 1;
+      var ml2 = p - 1, mr2 = p + 1;
+      var bl2 = p + w - 1, bc2 = p + w, br2 = p + w + 1;
 
-      var gxR = -sR[tl] + sR[tr] - 2 * sR[ml] + 2 * sR[mr] - sR[bl] + sR[br];
-      var gyR = -sR[tl] - 2 * sR[tc] - sR[tr] + sR[bl] + 2 * sR[bc] + sR[br];
+      var gxR = -sR[tl2] + sR[tr2] - 2 * sR[ml2] + 2 * sR[mr2] - sR[bl2] + sR[br2];
+      var gyR = -sR[tl2] - 2 * sR[tc2] - sR[tr2] + sR[bl2] + 2 * sR[bc2] + sR[br2];
       var gR = (gxR < 0 ? -gxR : gxR) + (gyR < 0 ? -gyR : gyR);
 
-      var gxG = -sG[tl] + sG[tr] - 2 * sG[ml] + 2 * sG[mr] - sG[bl] + sG[br];
-      var gyG = -sG[tl] - 2 * sG[tc] - sG[tr] + sG[bl] + 2 * sG[bc] + sG[br];
+      var gxG = -sG[tl2] + sG[tr2] - 2 * sG[ml2] + 2 * sG[mr2] - sG[bl2] + sG[br2];
+      var gyG = -sG[tl2] - 2 * sG[tc2] - sG[tr2] + sG[bl2] + 2 * sG[bc2] + sG[br2];
       var gG = (gxG < 0 ? -gxG : gxG) + (gyG < 0 ? -gyG : gyG);
 
-      var gxB = -sB[tl] + sB[tr] - 2 * sB[ml] + 2 * sB[mr] - sB[bl] + sB[br];
-      var gyB = -sB[tl] - 2 * sB[tc] - sB[tr] + sB[bl] + 2 * sB[bc] + sB[br];
+      var gxB = -sB[tl2] + sB[tr2] - 2 * sB[ml2] + 2 * sB[mr2] - sB[bl2] + sB[br2];
+      var gyB = -sB[tl2] - 2 * sB[tc2] - sB[tr2] + sB[bl2] + 2 * sB[bc2] + sB[br2];
       var gB = (gxB < 0 ? -gxB : gxB) + (gyB < 0 ? -gyB : gyB);
 
-      var gxA = -sA[tl] + sA[tr] - 2 * sA[ml] + 2 * sA[mr] - sA[bl] + sA[br];
-      var gyA = -sA[tl] - 2 * sA[tc] - sA[tr] + sA[bl] + 2 * sA[bc] + sA[br];
+      var gxA = -sA[tl2] + sA[tr2] - 2 * sA[ml2] + 2 * sA[mr2] - sA[bl2] + sA[br2];
+      var gyA = -sA[tl2] - 2 * sA[tc2] - sA[tr2] + sA[bl2] + 2 * sA[bc2] + sA[br2];
       var gA = ((gxA < 0 ? -gxA : gxA) + (gyA < 0 ? -gyA : gyA)) * 1.65;
 
-      var gxO = -sO[tl] + sO[tr] - 2 * sO[ml] + 2 * sO[mr] - sO[bl] + sO[br];
-      var gyO = -sO[tl] - 2 * sO[tc] - sO[tr] + sO[bl] + 2 * sO[bc] + sO[br];
-      var gO = ((gxO < 0 ? -gxO : gxO) + (gyO < 0 ? -gyO : gyO)) * 1.75;
+      var gxO2 = -sO[tl2] + sO[tr2] - 2 * sO[ml2] + 2 * sO[mr2] - sO[bl2] + sO[br2];
+      var gyO2 = -sO[tl2] - 2 * sO[tc2] - sO[tr2] + sO[bl2] + 2 * sO[bc2] + sO[br2];
+      var gO2 = ((gxO2 < 0 ? -gxO2 : gxO2) + (gyO2 < 0 ? -gyO2 : gyO2)) * 1.75;
 
-      var mag = gR;
-      if (gG > mag) mag = gG;
-      if (gB > mag) mag = gB;
-      if (gA > mag) mag = gA;
-      if (gO > mag) mag = gO;
-      mag *= 0.25;
-      colorGrad[p] = mag;
-      if (mag > maxGrad) maxGrad = mag;
+      var mag2 = gR;
+      if (gG > mag2) mag2 = gG;
+      if (gB > mag2) mag2 = gB;
+      if (gA > mag2) mag2 = gA;
+      if (gO2 > mag2) mag2 = gO2;
+      mag2 *= 0.25;
+      colorGrad[p] = mag2;
+      if (mag2 > maxGrad) maxGrad = mag2;
     }
   }
 
@@ -592,7 +614,7 @@ function opencvApproxContourToQuad(cv, contour, w, h) {
   return res;
 }
 
-function runOpenCVStrategies(rgbaData, w, h, maps) {
+function runOpenCVStrategies(rgbaData, w, h, maps, skipGrabCut) {
   var cv = cvInstance;
   if (!cv || !cv.Mat) return [];
   var candidates = [];
@@ -607,13 +629,9 @@ function runOpenCVStrategies(rgbaData, w, h, maps) {
     gray = new cv.Mat();
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
 
-    /* ---------- STRATEGY A: Bilateral/Gaussian + Adaptive Canny + Dilate/Close + Contours ---------- */
+    /* ---------- STRATEGY A: Fast Gaussian + Adaptive Canny + Dilate/Close + Contours ---------- */
     smooth = new cv.Mat();
-    try {
-      cv.bilateralFilter(gray, smooth, 7, 55, 55, cv.BORDER_DEFAULT);
-    } catch (eB) {
-      cv.GaussianBlur(gray, smooth, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
-    }
+    cv.GaussianBlur(gray, smooth, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
 
     // Estimate median luminance on sampled pixels for adaptive Canny thresholds
     var hist = new Int32Array(256);
@@ -751,7 +769,7 @@ function runOpenCVStrategies(rgbaData, w, h, maps) {
     }
 
     /* ---------- STRATEGY C: Low-Saturation/High-Value Paper Mask + Centre-Seeded GrabCut ---------- */
-    if (typeof cv.grabCut === 'function') {
+    if (!skipGrabCut && typeof cv.grabCut === 'function') {
       var gcW = Math.min(w, 220);
       var gcScale = gcW / w;
       var gcH = Math.max(48, Math.round(h * gcScale));
@@ -1333,35 +1351,43 @@ function downsampleRgbaForDetect(src, w, h, maxDim) {
   return { data: out, w: dw, h: dh };
 }
 
-function detectDocumentEdges(rgbaBuf, w, h) {
+function detectDocumentEdges(rgbaBuf, w, h, fastMode) {
   var data = new Uint8ClampedArray(rgbaBuf);
-  // Downscale cleanly to ~320px for smooth, fast, cloth-weave-resistant feature maps & pure-JS strategies
-  var ds = downsampleRgbaForDetect(data, w, h, 320);
-  var maps = buildFeatureMaps(ds.data, ds.w, ds.h);
+  // Live viewfinder uses compact ~180px pure-JS path; stills use ~320px + full strategies
+  var ds = downsampleRgbaForDetect(data, w, h, fastMode ? 180 : 320);
+  var maps = buildFeatureMaps(ds.data, ds.w, ds.h, fastMode);
 
-  var rawCandidates = [];
-  if (cvInstance) {
-    rawCandidates = rawCandidates.concat(runOpenCVStrategies(data, w, h, maps));
-  }
-  rawCandidates = rawCandidates.concat(runPureJSStrategies(ds.data, ds.w, ds.h, maps));
+  var rawCandidates = runPureJSStrategies(ds.data, ds.w, ds.h, maps);
 
   var best = null;
   var bestRaw = null;
   var bestStrategy = 'fallback';
   var bestPartialHint = false;
 
-  for (var i = 0; i < rawCandidates.length; i++) {
-    var c = rawCandidates[i];
-    var scored = scoreCandidateQuad(c.pts, maps, ds.w, ds.h, c.weight);
-    if (scored && (!best || scored.score > best.score)) {
-      best = scored;
-      bestRaw = c.pts;
-      bestStrategy = c.strategy;
-      bestPartialHint = Boolean(c.partialHint);
+  function evalCandidates(list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      var scored = scoreCandidateQuad(c.pts, maps, ds.w, ds.h, c.weight);
+      if (scored && (!best || scored.score > best.score)) {
+        best = scored;
+        bestRaw = c.pts;
+        bestStrategy = c.strategy;
+        bestPartialHint = Boolean(c.partialHint);
+      }
     }
   }
 
-  var engine = cvInstance ? 'opencv' : 'purejs';
+  evalCandidates(rawCandidates);
+
+  // Only invoke heavier OpenCV strategies for still captures (never block live viewfinder),
+  // and skip slow GrabCut whenever fast strategies already found a confident page (>= 0.60)
+  if (!fastMode && cvInstance) {
+    var alreadyConfident = Boolean(best && best.score >= 0.60);
+    var cvCands = runOpenCVStrategies(data, w, h, maps, alreadyConfident);
+    evalCandidates(cvCands);
+  }
+
+  var engine = (!fastMode && cvInstance) ? 'opencv' : 'purejs';
 
   if (!best) {
     // Low-confidence best-guess inset (NEVER silently pretend full-page is high confidence!)
@@ -1565,7 +1591,70 @@ function warpPerspectiveBicubicPureJS(srcData, srcW, srcH, srcPts, dstW, dstH) {
   return out;
 }
 
-function warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH) {
+function warpPerspectiveBilinearPureJS(srcData, srcW, srcH, srcPts, dstW, dstH) {
+  var dstPts = [
+    { x: 0, y: 0 },
+    { x: dstW - 1, y: 0 },
+    { x: dstW - 1, y: dstH - 1 },
+    { x: 0, y: dstH - 1 }
+  ];
+  var H = computeHomography(srcPts, dstPts);
+  var h0 = H[0], h1 = H[1], h2 = H[2];
+  var h3 = H[3], h4 = H[4], h5 = H[5];
+  var h6 = H[6], h7 = H[7], h8 = H[8];
+  var out = new Uint8ClampedArray(dstW * dstH * 4);
+  var maxX = srcW - 2;
+  var maxY = srcH - 2;
+  var srcW4 = srcW << 2;
+
+  for (var y = 0; y < dstH; y++) {
+    var yNumX = h1 * y + h2;
+    var yNumY = h4 * y + h5;
+    var yDen = h7 * y + h8;
+    var dstRow = (y * dstW) << 2;
+
+    for (var x = 0; x < dstW; x++) {
+      var invDen = 1 / (h6 * x + yDen);
+      var sx = (h0 * x + yNumX) * invDen;
+      var sy = (h3 * x + yNumY) * invDen;
+      var ix = sx | 0;
+      if (sx < ix) ix--;
+      var iy = sy | 0;
+      if (sy < iy) iy--;
+      var dstIdx = dstRow + (x << 2);
+
+      if (ix >= 0 && ix <= maxX && iy >= 0 && iy <= maxY) {
+        var fx = sx - ix;
+        var fy = sy - iy;
+        var omx = 1 - fx;
+        var omy = 1 - fy;
+        var w00 = omx * omy;
+        var w10 = fx * omy;
+        var w01 = omx * fy;
+        var w11 = fx * fy;
+        var i00 = (iy * srcW + ix) << 2;
+        var i10 = i00 + 4;
+        var i01 = i00 + srcW4;
+        var i11 = i01 + 4;
+        out[dstIdx]     = (srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11 + 0.5) | 0;
+        out[dstIdx + 1] = (srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11 + 0.5) | 0;
+        out[dstIdx + 2] = (srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11 + 0.5) | 0;
+        out[dstIdx + 3] = 255;
+      } else {
+        var cx = sx < 0 ? 0 : (sx >= srcW - 1 ? srcW - 1 : (sx + 0.5) | 0);
+        var cy = sy < 0 ? 0 : (sy >= srcH - 1 ? srcH - 1 : (sy + 0.5) | 0);
+        var cIdx = (cy * srcW + cx) << 2;
+        out[dstIdx] = srcData[cIdx];
+        out[dstIdx + 1] = srcData[cIdx + 1];
+        out[dstIdx + 2] = srcData[cIdx + 2];
+        out[dstIdx + 3] = 255;
+      }
+    }
+  }
+  return out;
+}
+
+function warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH, fastPreview) {
   if (cvInstance && cvInstance.warpPerspective) {
     var cv = cvInstance;
     var srcMat = null, dstMat = null, srcTri = null, dstTri = null, M = null;
@@ -1586,11 +1675,11 @@ function warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH) {
         0, dstH - 1
       ]);
       M = cv.getPerspectiveTransform(srcTri, dstTri);
-      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(dstW, dstH), cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
+      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(dstW, dstH), fastPreview ? cv.INTER_LINEAR : cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
       var copy = new Uint8ClampedArray(dstMat.data);
       return copy;
     } catch (err) {
-      // Fall through to pure-JS bicubic
+      // Fall through to pure-JS
     } finally {
       if (srcMat) srcMat.delete();
       if (dstMat) dstMat.delete();
@@ -1599,7 +1688,9 @@ function warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH) {
       if (M) M.delete();
     }
   }
-  return warpPerspectiveBicubicPureJS(srcData, srcW, srcH, srcPts, dstW, dstH);
+  return fastPreview
+    ? warpPerspectiveBilinearPureJS(srcData, srcW, srcH, srcPts, dstW, dstH)
+    : warpPerspectiveBicubicPureJS(srcData, srcW, srcH, srcPts, dstW, dstH);
 }
 
 /* Auto-detect sideways (90deg / 270deg) text orientation using horizontal vs vertical
@@ -1793,34 +1884,7 @@ var GAUSS_SIGMA8_KERNEL = (function () {
   return { weights: k, rad: rad };
 })();
 
-function buildChannelPaperSurface(data, w, h, chOffset) {
-  var sw = Math.min(w, 160);
-  var sh = Math.max(24, Math.round(h * (sw / w)));
-  var small = new Uint8Array(sw * sh);
-  var bx = w / sw;
-  var by = h / sh;
-  var sy, sx, y0, y1, x0, x1, y, x, sum, cnt, v;
-
-  // Clean area-average downscale
-  for (sy = 0; sy < sh; sy++) {
-    y0 = Math.floor(sy * by);
-    y1 = Math.min(h, Math.max(y0 + 1, Math.ceil((sy + 1) * by)));
-    for (sx = 0; sx < sw; sx++) {
-      x0 = Math.floor(sx * bx);
-      x1 = Math.min(w, Math.max(x0 + 1, Math.ceil((sx + 1) * bx)));
-      sum = 0;
-      cnt = 0;
-      for (y = y0; y < y1; y++) {
-        var rBase = y * w;
-        for (x = x0; x < x1; x++) {
-          sum += data[((rBase + x) << 2) + chOffset];
-          cnt++;
-        }
-      }
-      small[sy * sw + sx] = (sum / Math.max(1, cnt) + 0.5) | 0;
-    }
-  }
-
+function buildPaperSurfaceFromSmall(small, sw, sh) {
   // OpenCV fast path: 15px ellipse closing + Gaussian sigma 8
   if (cvInstance && cvInstance.morphologyEx && cvInstance.GaussianBlur) {
     var cv = cvInstance;
@@ -1838,7 +1902,7 @@ function buildChannelPaperSurface(data, w, h, chOffset) {
       for (var bi = 0; bi < sw * sh; bi++) {
         outSurf[bi] = bData[bi] < 48 ? 48 : bData[bi];
       }
-      return { surf: outSurf, sw: sw, sh: sh };
+      return outSurf;
     } catch (e) {
       // Fall through to pure-JS closing + Gaussian
     } finally {
@@ -1849,14 +1913,13 @@ function buildChannelPaperSurface(data, w, h, chOffset) {
     }
   }
 
-  // Pure-JS fast separable 15px morphological closing (1D horiz + 1D vert dilate, then erode: ~50x faster!)
+  // Pure-JS fast separable 15px morphological closing + separable Gaussian sigma=8
   var rad = 7;
   var tmpM = new Float32Array(sw * sh);
   var dil = new Float32Array(sw * sh);
   var closedArr = new Float32Array(sw * sh);
-  var rowOff, lo, hi, k, m;
+  var sy, sx, rowOff, lo, hi, k, m, v;
 
-  // Dilate horizontal -> vertical
   for (sy = 0; sy < sh; sy++) {
     rowOff = sy * sw;
     for (sx = 0; sx < sw; sx++) {
@@ -1877,7 +1940,6 @@ function buildChannelPaperSurface(data, w, h, chOffset) {
       dil[rowOff + sx] = m;
     }
   }
-  // Erode horizontal -> vertical
   for (sy = 0; sy < sh; sy++) {
     rowOff = sy * sw;
     for (sx = 0; sx < sw; sx++) {
@@ -1899,7 +1961,6 @@ function buildChannelPaperSurface(data, w, h, chOffset) {
     }
   }
 
-  // Pure-JS separable Gaussian blur (sigma = 8)
   var gWeights = GAUSS_SIGMA8_KERNEL.weights;
   var gRad = GAUSS_SIGMA8_KERNEL.rad;
   var blurredArr = new Float32Array(sw * sh);
@@ -1931,15 +1992,51 @@ function buildChannelPaperSurface(data, w, h, chOffset) {
       blurredArr[rowOff + sx] = accY < 48 ? 48 : accY;
     }
   }
-  return { surf: blurredArr, sw: sw, sh: sh };
+  return blurredArr;
 }
 
 function flatFieldCorrectRGBA(data, w, h) {
-  var sR = buildChannelPaperSurface(data, w, h, 0);
-  var sG = buildChannelPaperSurface(data, w, h, 1);
-  var sB = buildChannelPaperSurface(data, w, h, 2);
-  var sw = sR.sw, sh = sR.sh;
-  var surfR = sR.surf, surfG = sG.surf, surfB = sB.surf;
+  // Single-pass strided RGB downscale (6x faster than scanning all pixels 3 separate times)
+  var sw = Math.min(w, 128);
+  var sh = Math.max(24, Math.round(h * (sw / w)));
+  var smallR = new Uint8Array(sw * sh);
+  var smallG = new Uint8Array(sw * sh);
+  var smallB = new Uint8Array(sw * sh);
+  var bx = w / sw;
+  var by = h / sh;
+  var stepX = bx >= 4 ? 2 : 1;
+  var stepY = by >= 4 ? 2 : 1;
+  var sy, sx, y0, y1, x0, x1, y, x, sumR, sumG, sumB, cnt;
+
+  for (sy = 0; sy < sh; sy++) {
+    y0 = (sy * by) | 0;
+    y1 = Math.min(h, Math.max(y0 + 1, Math.ceil((sy + 1) * by)));
+    var dstRow = sy * sw;
+    for (sx = 0; sx < sw; sx++) {
+      x0 = (sx * bx) | 0;
+      x1 = Math.min(w, Math.max(x0 + 1, Math.ceil((sx + 1) * bx)));
+      sumR = 0; sumG = 0; sumB = 0; cnt = 0;
+      for (y = y0; y < y1; y += stepY) {
+        var rBase = y * w;
+        for (x = x0; x < x1; x += stepX) {
+          var pIdx = (rBase + x) << 2;
+          sumR += data[pIdx];
+          sumG += data[pIdx + 1];
+          sumB += data[pIdx + 2];
+          cnt++;
+        }
+      }
+      var invC = 1 / Math.max(1, cnt);
+      var outP = dstRow + sx;
+      smallR[outP] = (sumR * invC + 0.5) | 0;
+      smallG[outP] = (sumG * invC + 0.5) | 0;
+      smallB[outP] = (sumB * invC + 0.5) | 0;
+    }
+  }
+
+  var surfR = buildPaperSurfaceFromSmall(smallR, sw, sh);
+  var surfG = buildPaperSurfaceFromSmall(smallG, sw, sh);
+  var surfB = buildPaperSurfaceFromSmall(smallB, sw, sh);
 
   // Precompute column bilinear indices once (saves 3x coordinate work per pixel)
   var colX0 = new Int32Array(w);
@@ -1998,79 +2095,82 @@ function buildLevelsLUT(blackPt, whitePt, gamma) {
 
 function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, keepColor) {
   var lut = buildLevelsLUT(blackPt, whitePt, gamma);
-  var n = w * h;
-  for (var p = 0; p < n; p++) {
-    var i = p * 4;
-    var r = data[i];
-    var g = data[i + 1];
-    var b = data[i + 2];
-    var maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    var minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    var sat = maxC > 1 ? (maxC - minC) / maxC : 0;
-    var lum = r * 0.299 + g * 0.587 + b * 0.114;
+  var len = (w * h) << 2;
+  var i, r, g, b, maxC, minC, lum, lr, lg, lb;
 
-    if (!keepColor) {
-      var gl = lut[clamp(Math.round(lum), 0, 255)];
-      if (gl >= whiteSnapCutoff) gl = 255;
-      data[i] = data[i + 1] = data[i + 2] = gl;
-      continue;
+  if (!keepColor) {
+    for (i = 0; i < len; i += 4) {
+      lum = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+      lr = lut[lum];
+      if (lr >= whiteSnapCutoff) lr = 255;
+      data[i] = data[i + 1] = data[i + 2] = lr;
     }
+    return;
+  }
 
-    // Values above ~93% (low-saturation paper) snap to pure white (no speckle)
-    if (lum >= whiteSnapCutoff && sat < 0.16) {
+  for (i = 0; i < len; i += 4) {
+    r = data[i];
+    g = data[i + 1];
+    b = data[i + 2];
+    maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    lum = (r * 77 + g * 150 + b * 29) >> 8;
+
+    // Fast integer check: lum >= whiteSnapCutoff && sat < 0.16 (avoid division!)
+    if (lum >= whiteSnapCutoff && (maxC - minC) * 25 < (maxC << 2)) {
       data[i] = 255;
       data[i + 1] = 255;
       data[i + 2] = 255;
       continue;
     }
 
-    var lr = lut[r];
-    var lg = lut[g];
-    var lb = lut[b];
+    lr = lut[r];
+    lg = lut[g];
+    lb = lut[b];
 
-    if (sat > 0.18 && lum > 8) {
-      // Hue-preserving luminance-scaled levels for coloured signatures, stamps & pens
-      var targetLum = lut[clamp(Math.round(lum), 0, 255)];
+    // Hue-preserving boost ONLY for visibly saturated ink (sat > 0.18 && lum > 8)
+    if (lum > 8 && (maxC - minC) * 100 > maxC * 18) {
+      var targetLum = lut[lum];
       var ratio = targetLum / lum;
-      // Gently preserve chromatic saturation so green signatures & blue ink stay vivid
-      var pr = clamp(r * ratio, 0, 255);
-      var pg = clamp(g * ratio, 0, 255);
-      var pb = clamp(b * ratio, 0, 255);
-      // Boost chroma slightly away from gray midpoint so signatures look crisp on white paper
-      var cBoost = 1.12;
-      pr = clamp(targetLum + (pr - targetLum) * cBoost, 0, 255);
-      pg = clamp(targetLum + (pg - targetLum) * cBoost, 0, 255);
-      pb = clamp(targetLum + (pb - targetLum) * cBoost, 0, 255);
-      // Blend 70% hue-preserving + 30% direct RGB levels
-      lr = Math.round(pr * 0.7 + lr * 0.3);
-      lg = Math.round(pg * 0.7 + lg * 0.3);
-      lb = Math.round(pb * 0.7 + lb * 0.3);
+      var pr = r * ratio; if (pr > 255) pr = 255;
+      var pg = g * ratio; if (pg > 255) pg = 255;
+      var pb = b * ratio; if (pb > 255) pb = 255;
+      pr = targetLum + (pr - targetLum) * 1.12;
+      pg = targetLum + (pg - targetLum) * 1.12;
+      pb = targetLum + (pb - targetLum) * 1.12;
+      if (pr < 0) pr = 0; else if (pr > 255) pr = 255;
+      if (pg < 0) pg = 0; else if (pg > 255) pg = 255;
+      if (pb < 0) pb = 0; else if (pb > 255) pb = 255;
+      lr = (pr * 0.7 + lr * 0.3 + 0.5) | 0;
+      lg = (pg * 0.7 + lg * 0.3 + 0.5) | 0;
+      lb = (pb * 0.7 + lb * 0.3 + 0.5) | 0;
     }
 
-    var outLum = lr * 0.299 + lg * 0.587 + lb * 0.114;
-    var outMax = lr > lg ? (lr > lb ? lr : lb) : (lg > lb ? lg : lb);
-    var outMin = lr < lg ? (lr < lb ? lr : lb) : (lg < lb ? lg : lb);
-    var outSat = outMax > 1 ? (outMax - outMin) / outMax : 0;
-    if (outLum >= whiteSnapCutoff && outSat < 0.14) {
-      data[i] = 255;
-      data[i + 1] = 255;
-      data[i + 2] = 255;
-    } else {
-      data[i] = clamp(lr, 0, 255);
-      data[i + 1] = clamp(lg, 0, 255);
-      data[i + 2] = clamp(lb, 0, 255);
+    var outLum = (lr * 77 + lg * 150 + lb * 29) >> 8;
+    if (outLum >= whiteSnapCutoff) {
+      var outMax = lr > lg ? (lr > lb ? lr : lb) : (lg > lb ? lg : lb);
+      var outMin = lr < lg ? (lr < lb ? lr : lb) : (lg < lb ? lg : lb);
+      if ((outMax - outMin) * 50 < outMax * 7) {
+        data[i] = 255;
+        data[i + 1] = 255;
+        data[i + 2] = 255;
+        continue;
+      }
     }
+    data[i] = lr;
+    data[i + 1] = lg;
+    data[i + 2] = lb;
   }
 }
 
-/* 7.4 CLAHE on Luminance Only (clip limit ~2.0, 8x8 tiles, white-paper noise protected) */
+/* 7.4 CLAHE on Luminance Only (clip limit ~2.0, 8x8 tiles, flat Uint8Array LUTs for 20x speed) */
 function applyLuminanceCLAHE(data, w, h, clipLimit) {
   var n = w * h;
   var lum = new Uint8Array(n);
   var i, idx;
   for (i = 0; i < n; i++) {
-    idx = i * 4;
-    lum[i] = clamp(Math.round(data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114), 0, 255);
+    idx = i << 2;
+    lum[i] = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
   }
 
   var claheLum = null;
@@ -2093,13 +2193,14 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
     }
   }
 
-  // Pure-JS 8x8 tile-interpolated CLAHE fallback
+  // Pure-JS 8x8 tile-interpolated CLAHE with single flat Uint8Array(64*256) LUT
   if (!claheLum) {
     var tilesX = 8;
     var tilesY = 8;
     var tileW = Math.max(8, Math.ceil(w / tilesX));
     var tileH = Math.max(8, Math.ceil(h / tilesY));
-    var luts = new Array(tilesX * tilesY);
+    var flatLuts = new Uint8Array(tilesX * tilesY * 256);
+    var hist = new Int32Array(256);
     var ty, tx, y0, y1, x0, x1, y, x, bin;
 
     for (ty = 0; ty < tilesY; ty++) {
@@ -2108,7 +2209,7 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
       for (tx = 0; tx < tilesX; tx++) {
         x0 = tx * tileW;
         x1 = Math.min(w, (tx + 1) * tileW);
-        var hist = new Int32Array(256);
+        hist.fill(0);
         var area = 0;
         for (y = y0; y < y1; y++) {
           var row = y * w;
@@ -2117,9 +2218,9 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
             area++;
           }
         }
-        var lut = new Uint8Array(256);
+        var lutOff = (ty * tilesX + tx) << 8;
         if (area > 0) {
-          var limit = Math.max(1, Math.round((clipLimit || 2.0) * (area / 256)));
+          var limit = Math.max(1, ((clipLimit || 2.0) * (area / 256) + 0.5) | 0);
           var excess = 0;
           for (bin = 0; bin < 256; bin++) {
             if (hist[bin] > limit) {
@@ -2127,16 +2228,17 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
               hist[bin] = limit;
             }
           }
-          var addPerBin = Math.floor(excess / 256);
+          var addPerBin = excess >> 8;
           var cdf = 0;
+          var scale255 = 255 / area;
           for (bin = 0; bin < 256; bin++) {
             cdf += hist[bin] + addPerBin;
-            lut[bin] = clamp(Math.round((cdf * 255) / area), 0, 255);
+            var mapped = (cdf * scale255 + 0.5) | 0;
+            flatLuts[lutOff + bin] = mapped > 255 ? 255 : mapped;
           }
         } else {
-          for (bin = 0; bin < 256; bin++) lut[bin] = bin;
+          for (bin = 0; bin < 256; bin++) flatLuts[lutOff + bin] = bin;
         }
-        luts[ty * tilesX + tx] = lut;
       }
     }
 
@@ -2152,8 +2254,8 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
       if (tx0 < 0) { tx0 = 0; wx = 0; }
       else if (tx0 >= tilesX - 1) { tx0 = tilesX - 1; tx1 = tilesX - 1; wx = 0; }
       if (tx1 >= tilesX) tx1 = tilesX - 1;
-      colTx0[x] = tx0;
-      colTx1[x] = tx1;
+      colTx0[x] = tx0 << 8;
+      colTx1[x] = tx1 << 8;
       colWx[x] = wx;
     }
     for (y = 0; y < h; y++) {
@@ -2165,15 +2267,19 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
       else if (ty0 >= tilesY - 1) { ty0 = tilesY - 1; ty1 = tilesY - 1; wy = 0; }
       if (ty1 >= tilesY) ty1 = tilesY - 1;
       var omy = 1 - wy;
-      var row0Base = ty0 * tilesX;
-      var row1Base = ty1 * tilesX;
+      var row0Base = (ty0 * tilesX) << 8;
+      var row1Base = (ty1 * tilesX) << 8;
       var pRow = y * w;
       for (x = 0; x < w; x++) {
-        var tx0 = colTx0[x], tx1 = colTx1[x], wx = colWx[x];
         var p = pRow + x;
         var v = lum[p];
-        var top = luts[row0Base + tx0][v] * (1 - wx) + luts[row0Base + tx1][v] * wx;
-        var bot = luts[row1Base + tx0][v] * (1 - wx) + luts[row1Base + tx1][v] * wx;
+        if (v >= 240) { claheLum[p] = v; continue; }
+        var o0 = colTx0[x] + v;
+        var o1 = colTx1[x] + v;
+        var wxv = colWx[x];
+        var omx = 1 - wxv;
+        var top = flatLuts[row0Base + o0] * omx + flatLuts[row0Base + o1] * wxv;
+        var bot = flatLuts[row1Base + o0] * omx + flatLuts[row1Base + o1] * wxv;
         var interp = (top * omy + bot * wy + 0.5) | 0;
         claheLum[p] = interp > 255 ? 255 : interp;
       }
@@ -2185,21 +2291,27 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
     var oldL = lum[i];
     if (oldL >= 240) continue; // Keep pure white paper spotless
     var newL = claheLum[i];
-    // Smoothly attenuate CLAHE near paper white (215..240) & blend gently (55%) so text pops without artifacts
-    var paperFade = oldL > 210 ? (240 - oldL) / 30 : 1.0;
-    var blend = 0.55 * paperFade;
-    var targetL = oldL + (newL - oldL) * blend;
-    idx = i * 4;
+    var paperFade = oldL > 210 ? (240 - oldL) * 0.0333333 : 1.0;
+    var targetL = oldL + (newL - oldL) * (0.55 * paperFade);
+    idx = i << 2;
     if (oldL > 4) {
-      var ratio = clamp(targetL / oldL, 0.55, 1.45);
-      data[idx] = clamp(Math.round(data[idx] * ratio), 0, 255);
-      data[idx + 1] = clamp(Math.round(data[idx + 1] * ratio), 0, 255);
-      data[idx + 2] = clamp(Math.round(data[idx + 2] * ratio), 0, 255);
+      var ratio = targetL / oldL;
+      if (ratio < 0.55) ratio = 0.55;
+      else if (ratio > 1.45) ratio = 1.45;
+      var nr = (data[idx] * ratio + 0.5) | 0;
+      var ng = (data[idx + 1] * ratio + 0.5) | 0;
+      var nb = (data[idx + 2] * ratio + 0.5) | 0;
+      data[idx]     = nr > 255 ? 255 : nr;
+      data[idx + 1] = ng > 255 ? 255 : ng;
+      data[idx + 2] = nb > 255 ? 255 : nb;
     } else {
-      var delta = targetL - oldL;
-      data[idx] = clamp(Math.round(data[idx] + delta), 0, 255);
-      data[idx + 1] = clamp(Math.round(data[idx + 1] + delta), 0, 255);
-      data[idx + 2] = clamp(Math.round(data[idx + 2] + delta), 0, 255);
+      var delta = (targetL - oldL + 0.5) | 0;
+      var dr = data[idx] + delta;
+      var dg = data[idx + 1] + delta;
+      var db = data[idx + 2] + delta;
+      data[idx]     = dr < 0 ? 0 : (dr > 255 ? 255 : dr);
+      data[idx + 1] = dg < 0 ? 0 : (dg > 255 ? 255 : dg);
+      data[idx + 2] = db < 0 ? 0 : (db > 255 ? 255 : db);
     }
   }
 }
@@ -2208,29 +2320,26 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
 function applyUnsharpLuminanceRadius(data, w, h, amount) {
   if (amount <= 0.01) return;
   var n = w * h;
-  var lum = new Float32Array(n);
+  var lum = new Uint8Array(n);
   var tmp = new Float32Array(n);
   var i, idx, x, y, row;
   for (i = 0; i < n; i++) {
-    idx = i * 4;
-    lum[i] = data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+    idx = i << 2;
+    lum[i] = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
   }
   // Exact 5-tap separable Gaussian weights for sigma = 1.1
   var w0 = 0.38774, w1 = 0.24477, w2 = 0.06136;
+  var wm2 = w - 2;
   for (y = 0; y < h; y++) {
     row = y * w;
-    for (x = 0; x < w; x++) {
-      var xm2 = x >= 2 ? x - 2 : 0;
-      var xm1 = x >= 1 ? x - 1 : 0;
-      var xp1 = x + 1 < w ? x + 1 : w - 1;
-      var xp2 = x + 2 < w ? x + 2 : w - 1;
-      tmp[row + x] =
-        lum[row + xm2] * w2 +
-        lum[row + xm1] * w1 +
-        lum[row + x] * w0 +
-        lum[row + xp1] * w1 +
-        lum[row + xp2] * w2;
+    tmp[row] = lum[row] * (w0 + w1 + w2) + lum[row + 1] * w1 + lum[row + 2] * w2;
+    tmp[row + 1] = lum[row] * (w1 + w2) + lum[row + 1] * w0 + lum[row + 2] * w1 + lum[row + 3] * w2;
+    for (x = 2; x < wm2; x++) {
+      var rp = row + x;
+      tmp[rp] = (lum[rp - 2] + lum[rp + 2]) * w2 + (lum[rp - 1] + lum[rp + 1]) * w1 + lum[rp] * w0;
     }
+    tmp[row + wm2] = lum[row + wm2 - 2] * w2 + lum[row + wm2 - 1] * w1 + lum[row + wm2] * w0 + lum[row + wm2 + 1] * (w1 + w2);
+    tmp[row + w - 1] = lum[row + w - 3] * w2 + lum[row + w - 2] * w1 + lum[row + w - 1] * (w0 + w1 + w2);
   }
   for (y = 0; y < h; y++) {
     var ym2 = (y >= 2 ? y - 2 : 0) * w;
@@ -2242,20 +2351,20 @@ function applyUnsharpLuminanceRadius(data, w, h, amount) {
       var p = y0 + x;
       var origL = lum[p];
       if (origL >= 244) continue; // Never sharpen paper background
-      var blur =
-        tmp[ym2 + x] * w2 +
-        tmp[ym1 + x] * w1 +
-        tmp[p] * w0 +
-        tmp[yp1 + x] * w1 +
-        tmp[yp2 + x] * w2;
+      var blur = (tmp[ym2 + x] + tmp[yp2 + x]) * w2 + (tmp[ym1 + x] + tmp[yp1 + x]) * w1 + tmp[p] * w0;
       var diff = origL - blur;
-      // Noise threshold: ignore flat grain < 4.5 intensity units
-      if (Math.abs(diff) < 4.5) continue;
-      var boost = clamp(diff * amount, -64, 64);
-      idx = p * 4;
-      data[idx] = clamp(Math.round(data[idx] + boost), 0, 255);
-      data[idx + 1] = clamp(Math.round(data[idx + 1] + boost), 0, 255);
-      data[idx + 2] = clamp(Math.round(data[idx + 2] + boost), 0, 255);
+      if (diff > -4.5 && diff < 4.5) continue;
+      var boost = diff * amount;
+      if (boost < -64) boost = -64;
+      else if (boost > 64) boost = 64;
+      var bi = boost >= 0 ? ((boost + 0.5) | 0) : ((boost - 0.5) | 0);
+      idx = p << 2;
+      var r2 = data[idx] + bi;
+      var g2 = data[idx + 1] + bi;
+      var b2 = data[idx + 2] + bi;
+      data[idx]     = r2 < 0 ? 0 : (r2 > 255 ? 255 : r2);
+      data[idx + 1] = g2 < 0 ? 0 : (g2 > 255 ? 255 : g2);
+      data[idx + 2] = b2 < 0 ? 0 : (b2 > 255 ? 255 : b2);
     }
   }
 }
@@ -2354,7 +2463,7 @@ function applyBrightnessContrastRGBA(data, bAdj, cAdj) {
   }
 }
 
-function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness) {
+function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness, fastPreview) {
   var mode = filter || 'magic';
   var bAdj = Number(brightness) || 0;
   var cAdj = Number(contrast) || 0;
@@ -2362,8 +2471,8 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness) {
   var boostAmt = 0.68 + (sAdj / 100) * 0.45; // Default ~0.68 (within 0.6-0.8), up to ~1.13
 
   if (mode === 'magic' || mode === 'vivid' || mode === 'autopro' || mode === 'whiteboard') {
-    // Bright Document (default): Denoise -> Flat-field RGB -> Levels (70 / 228 / 1.2, >93% white) -> CLAHE (2.0) -> Unsharp (0.68+, r=1.1)
-    lightDenoiseRGBA(data, w, h);
+    // Bright Document (default): (HD denoise) -> Flat-field RGB -> Levels -> CLAHE -> Unsharp
+    if (!fastPreview) lightDenoiseRGBA(data, w, h);
     flatFieldCorrectRGBA(data, w, h);
     applyLevelsRGBA(data, w, h, 70, 228, 1.2, 237, true);
     applyLuminanceCLAHE(data, w, h, 2.0);
@@ -2374,7 +2483,7 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness) {
 
   if (mode === 'color') {
     // Colour mode: gentler white point & black point so vivid photos, stamps & pastel fills stay natural
-    lightDenoiseRGBA(data, w, h);
+    if (!fastPreview) lightDenoiseRGBA(data, w, h);
     flatFieldCorrectRGBA(data, w, h);
     applyLevelsRGBA(data, w, h, 30, 242, 1.08, 243, true);
     applyLuminanceCLAHE(data, w, h, 1.6);
@@ -2385,7 +2494,7 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness) {
 
   if (mode === 'gray') {
     // Grayscale mode: clean white paper, sharp dark text, zero colour noise
-    lightDenoiseRGBA(data, w, h);
+    if (!fastPreview) lightDenoiseRGBA(data, w, h);
     flatFieldCorrectRGBA(data, w, h);
     applyLevelsRGBA(data, w, h, 64, 230, 1.18, 237, false);
     applyLuminanceCLAHE(data, w, h, 2.0);
@@ -2465,11 +2574,14 @@ function warpAndEnhance(payload) {
     dstH = Math.max(64, Math.round(dstH * scale));
   }
 
+  var fastPreview = Boolean(payload.fastPreview);
+  var returnWarped = Boolean(payload.returnWarped);
+
   var warped;
   if (isFull && dstW === srcW && dstH === srcH) {
     warped = new Uint8ClampedArray(srcData);
   } else {
-    warped = warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH);
+    warped = warpPerspectiveBicubic(srcData, srcW, srcH, srcPts, dstW, dstH, fastPreview);
   }
 
   var autoRotationSteps = 0;
@@ -2483,13 +2595,29 @@ function warpAndEnhance(payload) {
     }
   }
 
-  enhanceRGBA(warped, dstW, dstH, payload.filter, payload.brightness, payload.contrast, payload.sharpness);
+  var warpedCopy = returnWarped ? new Uint8ClampedArray(warped) : null;
+
+  enhanceRGBA(warped, dstW, dstH, payload.filter, payload.brightness, payload.contrast, payload.sharpness, fastPreview);
 
   return {
     rgba: warped.buffer,
+    warpedRgba: warpedCopy ? warpedCopy.buffer : null,
     width: dstW,
     height: dstH,
     autoRotationSteps: autoRotationSteps,
+    engine: cvInstance ? 'opencv' : 'purejs'
+  };
+}
+
+function enhanceOnly(payload) {
+  var data = new Uint8ClampedArray(payload.rgba);
+  var w = payload.width;
+  var h = payload.height;
+  enhanceRGBA(data, w, h, payload.filter, payload.brightness, payload.contrast, payload.sharpness, Boolean(payload.fastPreview));
+  return {
+    rgba: data.buffer,
+    width: w,
+    height: h,
     engine: cvInstance ? 'opencv' : 'purejs'
   };
 }
@@ -2524,11 +2652,16 @@ self.onmessage = function (ev) {
       var sharp = measureSharpness(payload.rgba, payload.width, payload.height);
       self.postMessage({ id: id, ok: true, result: sharp });
     } else if (cmd === 'detectEdges') {
-      var res = detectDocumentEdges(payload.rgba, payload.width, payload.height);
+      var res = detectDocumentEdges(payload.rgba, payload.width, payload.height, Boolean(payload.fast));
       self.postMessage({ id: id, ok: true, result: res });
     } else if (cmd === 'warpAndEnhance') {
       var out = warpAndEnhance(payload);
-      self.postMessage({ id: id, ok: true, result: out }, [out.rgba]);
+      var xfers = [out.rgba];
+      if (out.warpedRgba) xfers.push(out.warpedRgba);
+      self.postMessage({ id: id, ok: true, result: out }, xfers);
+    } else if (cmd === 'enhanceOnly') {
+      var enh = enhanceOnly(payload);
+      self.postMessage({ id: id, ok: true, result: enh }, [enh.rgba]);
     } else {
       self.postMessage({ id: id, ok: false, error: 'Unknown scanner worker command: ' + cmd });
     }
