@@ -1,0 +1,9 @@
+# ONEORA — Authorized Mobile App Sellers (https://oneora.app/app-ads.txt)
+#
+# HOW TO ACTIVATE GOOGLE ADMOB:
+# 1. Replace pub-0000000000000000 below with your real AdMob Publisher ID.
+# 2. Configure ADMOB_APP_ID_RELEASE and ADMOB_BANNER_UNIT_ID_RELEASE in GitHub Secrets.
+# 3. Enable ADS_ENABLED = true in public/oneora-config.js and build with -PADS_ENABLED=true.
+# 4. Deploy so https://oneora.app/app-ads.txt is publicly reachable.
+#
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
