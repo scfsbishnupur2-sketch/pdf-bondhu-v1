@@ -1,4 +1,4 @@
-name: ONEORA Android Play Release (Signed AAB & APK)
+name: ONEORA Android Build & Play Release
 
 on:
   push:
@@ -10,13 +10,61 @@ permissions:
   contents: read
 
 jobs:
-  release-android:
-    name: Build Signed Release AAB & APK (API 36)
+  android-build:
+    name: Build ONEORA Android (Signed Release on Tags, Debug on Pushes)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Determine Build Mode
+        id: mode
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "is_tag=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_tag=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify Release Secrets on Version Tag
+        if: steps.mode.outputs.is_tag == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ADMOB_APP_ID_RELEASE: ${{ secrets.ADMOB_APP_ID_RELEASE }}
+          ADMOB_BANNER_UNIT_ID_RELEASE: ${{ secrets.ADMOB_BANNER_UNIT_ID_RELEASE }}
+          ADMOB_NATIVE_UNIT_ID_RELEASE: ${{ secrets.ADMOB_NATIVE_UNIT_ID_RELEASE }}
+          ADMOB_REWARDED_UNIT_ID_RELEASE: ${{ secrets.ADMOB_REWARDED_UNIT_ID_RELEASE }}
+        run: |
+          missing=()
+          [ -z "$KEYSTORE_BASE64" ] && missing+=("KEYSTORE_BASE64")
+          [ -z "$KEYSTORE_PASSWORD" ] && missing+=("KEYSTORE_PASSWORD")
+          [ -z "$KEY_ALIAS" ] && missing+=("KEY_ALIAS")
+          [ -z "$KEY_PASSWORD" ] && missing+=("KEY_PASSWORD")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Release tag build FAILED: missing signing secret(s): ${missing[*]}. Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub repository Secrets before tagging a release."
+            exit 1
+          fi
+
+          if [ -z "$ADMOB_APP_ID_RELEASE" ] || [[ "$ADMOB_APP_ID_RELEASE" == ca-app-pub-3940256099942544* ]]; then
+            echo "::error::Release tag build FAILED: ADMOB_APP_ID_RELEASE must be set to your real Google AdMob App ID (cannot be empty or Google's test ID)."
+            exit 1
+          fi
+          if [ -z "$ADMOB_BANNER_UNIT_ID_RELEASE" ] || [[ "$ADMOB_BANNER_UNIT_ID_RELEASE" == ca-app-pub-3940256099942544* ]]; then
+            echo "::error::Release tag build FAILED: ADMOB_BANNER_UNIT_ID_RELEASE must be set to your real Google AdMob Banner Unit ID (cannot be empty or Google's test ID)."
+            exit 1
+          fi
+          if [[ "$ADMOB_NATIVE_UNIT_ID_RELEASE" == ca-app-pub-3940256099942544* ]]; then
+            echo "::error::Release tag build FAILED: ADMOB_NATIVE_UNIT_ID_RELEASE cannot be Google's test ID."
+            exit 1
+          fi
+          if [[ "$ADMOB_REWARDED_UNIT_ID_RELEASE" == ca-app-pub-3940256099942544* ]]; then
+            echo "::error::Release tag build FAILED: ADMOB_REWARDED_UNIT_ID_RELEASE cannot be Google's test ID."
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -52,60 +100,33 @@ jobs:
           rm -rf android/app/src/main/assets/www
           mkdir -p android/app/src/main/assets/www
           cp -r dist/* android/app/src/main/assets/www/
-          rm -rf android/app/src/main/assets/www/assets/aistudio
+          rm -rf android/app/src/main/assets/www/assets/aistudio android/app/src/main/assets/www/tools
           test -f android/app/src/main/assets/www/index.html
           test -f android/app/src/main/assets/www/ota-manifest.json
 
-      - name: Restore Cached Fallback Signing Keystore (when Secrets not set)
-        uses: actions/cache@v4
-        with:
-          path: android/keystore/oneora-fallback.jks
-          key: oneora-fallback-keystore-v1
-
-      - name: Prepare Release Keystore (GitHub Secrets or Persistent Fallback)
+      - name: Decode Release Keystore (Tags Only)
+        if: steps.mode.outputs.is_tag == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          mkdir -p android/keystore
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASS" ] && [ -n "$SECRET_KEY_ALIAS" ] && [ -n "$SECRET_KEY_PASS" ]; then
-            KEYSTORE_FILE="${{ runner.temp }}/oneora-release.jks"
-            printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-            test -s "$KEYSTORE_FILE"
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
-            echo "Using permanent signing keystore from GitHub Secrets."
-          else
-            KEYSTORE_FILE="${{ github.workspace }}/android/keystore/oneora-fallback.jks"
-            if [ ! -f "$KEYSTORE_FILE" ]; then
-              echo "::warning::Signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are not set. Using persistent cached fallback keystore for direct APK testing. Add secrets before Google Play upload (see RELEASE_CHECKLIST.md)."
-              keytool -genkeypair -v \
-                -storetype PKCS12 \
-                -keystore "$KEYSTORE_FILE" \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -alias pdfbondhu \
-                -storepass pdfbondhu123 \
-                -keypass pdfbondhu123 \
-                -dname "CN=ONEORA, OU=Mobile, O=Nayak, L=Kolkata, ST=WB, C=IN"
-            else
-              echo "::warning::Signing secrets not set. Reusing persistent cached fallback keystore."
-            fi
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=pdfbondhu123" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=pdfbondhu" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=pdfbondhu123" >> "$GITHUB_ENV"
-          fi
+          KEYSTORE_FILE="${{ runner.temp }}/oneora-release.jks"
+          printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: Build Signed Release AAB & APK
+      - name: Build Signed Release AAB & APK (Tags Only)
+        if: steps.mode.outputs.is_tag == 'true'
         working-directory: android
         env:
           ADMOB_APP_ID_RELEASE: ${{ secrets.ADMOB_APP_ID_RELEASE }}
@@ -116,13 +137,12 @@ jobs:
           if [ ! -x ./gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
             gradle wrapper --gradle-version 8.13 --no-daemon
           fi
-          GRADLE_PROPS=(-PGITHUB_REPO="${{ github.repository }}")
-          if [ -n "$ADMOB_APP_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_APP_ID_RELEASE="$ADMOB_APP_ID_RELEASE")
-          fi
-          if [ -n "$ADMOB_BANNER_UNIT_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_BANNER_UNIT_ID_RELEASE="$ADMOB_BANNER_UNIT_ID_RELEASE")
-          fi
+          GRADLE_PROPS=(
+            -PGITHUB_REPO="${{ github.repository }}"
+            -PRELEASE_TAG=true
+            -PADMOB_APP_ID_RELEASE="$ADMOB_APP_ID_RELEASE"
+            -PADMOB_BANNER_UNIT_ID_RELEASE="$ADMOB_BANNER_UNIT_ID_RELEASE"
+          )
           if [ -n "$ADMOB_NATIVE_UNIT_ID_RELEASE" ]; then
             GRADLE_PROPS+=(-PADMOB_NATIVE_UNIT_ID_RELEASE="$ADMOB_NATIVE_UNIT_ID_RELEASE")
           fi
@@ -131,7 +151,8 @@ jobs:
           fi
           ./gradlew bundleRelease assembleRelease "${GRADLE_PROPS[@]}" --no-daemon
 
-      - name: Verify Signed Release APK & Stage Artifacts
+      - name: Verify Signed Release APK & Stage Tag Artifacts
+        if: steps.mode.outputs.is_tag == 'true'
         run: |
           VERSION_NAME=$(grep -E '^ONEORA_VERSION_NAME=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
           VERSION_CODE=$(grep -E '^ONEORA_VERSION_CODE=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
@@ -153,12 +174,39 @@ jobs:
           fi
           ls -lh release-artifacts
 
-      - name: Upload Signed AAB, APK & R8 Mapping Artifacts
+      - name: Upload Signed Release Artifacts (Tags Only)
+        if: steps.mode.outputs.is_tag == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: oneora-android-release
           path: release-artifacts/
           retention-days: 90
+
+      - name: Build Debug-Signed APK (Normal Pushes Only)
+        if: steps.mode.outputs.is_tag != 'true'
+        working-directory: android
+        run: |
+          if [ ! -x ./gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.13 --no-daemon
+          fi
+          ./gradlew assembleDebug -PGITHUB_REPO="${{ github.repository }}" --no-daemon
+
+      - name: Stage & Upload Debug APK (Normal Pushes Only)
+        if: steps.mode.outputs.is_tag != 'true'
+        run: |
+          VERSION_NAME=$(grep -E '^ONEORA_VERSION_NAME=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          VERSION_CODE=$(grep -E '^ONEORA_VERSION_CODE=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          mkdir -p debug-artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk "debug-artifacts/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}-debug.apk"
+          ls -lh debug-artifacts
+
+      - name: Upload Debug APK Artifact (Normal Pushes Only)
+        if: steps.mode.outputs.is_tag != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: oneora-android-debug
+          path: debug-artifacts/
+          retention-days: 30
 
       - name: Clean Up Temporary Keystore
         if: always()

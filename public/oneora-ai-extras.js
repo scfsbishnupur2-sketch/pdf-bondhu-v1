@@ -20,7 +20,7 @@
       }
     } catch (e) {}
   }
-  let aiLang = localStorage.getItem("oneora_lang_v2") || localStorage.getItem("pdfBondhuLang_v2") || "en";
+  let aiLang = localStorage.getItem("oneora_lang_v2") || "en";
   function isAiFeatureEnabled() {
     if (global.OneoraConfig && typeof global.OneoraConfig.isAiEnabled === "function") {
       return global.OneoraConfig.isAiEnabled();
@@ -319,13 +319,13 @@
       if (toolsBtn) {
         toolsBtn.addEventListener("click", () => {
           fireHaptic("light");
-          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("allToolsHub");
+          if (typeof global.openOneoraTool === "function") global.openOneoraTool("allToolsHub");
         });
       }
       if (lettersBtn) {
         lettersBtn.addEventListener("click", () => {
           fireHaptic("light");
-          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraVoiceHelperTool", { sub: "letter_drafts" });
+          if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraVoiceHelperTool", { sub: "letter_drafts" });
         });
       }
       return;
@@ -641,7 +641,10 @@
   global.addEventListener("offline", () => {
     if (document.getElementById("oneoraAiRoot")) renderAi();
   });
-  let extraSubTab = "redact";
+  let extraSubTab = "hub";
+  let extraImgSubTab = "collage";
+  let extraSmartSubTab = "pwd_clock";
+  let extraIndiaSubTab = "expiry";
   let redactPdfBytes = null;
   let redactPdfDoc = null;
   let redactPageNum = 1;
@@ -674,38 +677,148 @@
     }
     document.dispatchEvent(new CustomEvent("oneora:plannerchange"));
   }
-  function renderExtras() {
+  const EXTRAS_TILES = [
+    {
+      id: "redact",
+      title: "PDF Redact",
+      desc: "Permanently black-out and flatten private PDF text.",
+      bg: "#FFD6D6", fg: "#8E1B3B",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>'
+    },
+    {
+      id: "collage",
+      title: "Photo Collage",
+      desc: "Combine 2 to 4 photos into a crisp HD grid.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>'
+    },
+    {
+      id: "watermark",
+      title: "Watermark & BG",
+      desc: "Stamp text watermark or fill transparent PNG backgrounds.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>'
+    },
+    {
+      id: "pwd_clock",
+      title: "World Clock & Quick Key",
+      desc: "Check global timezones and generate strong keys.",
+      bg: "#CFF5FA", fg: "#0C667E",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+    },
+    {
+      id: "text_fmt",
+      title: "Text Formatter",
+      desc: "Count words, clean extra spaces and switch letter case.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>'
+    },
+    {
+      id: "links",
+      title: "Saved Links",
+      desc: "Keep useful portal bookmarks stored offline.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+    },
+    {
+      id: "expiry",
+      title: "Expiry Tracker",
+      desc: "Track Passport, DL, PUC and policy renewal dates.",
+      bg: "#FFF1A8", fg: "#6E5000",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+    },
+    {
+      id: "directory",
+      title: "India Helplines",
+      desc: "Offline emergency numbers and official govt portals.",
+      bg: "#FFD6D6", fg: "#8E1B3B",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'
+    }
+  ];
+  function normalizeExtraSub(tab) {
+    if (!tab || tab === "hub") return "hub";
+    if (tab === "imgpro") return "collage";
+    if (tab === "smartpro") return "pwd_clock";
+    if (tab === "indiadir") return "expiry";
+    return EXTRAS_TILES.some((t) => t.id === tab) ? tab : "hub";
+  }
+  function renderExtrasBodyHtml() {
+    if (extraSubTab === "redact") return renderRedactPanel();
+    if (extraSubTab === "collage") {
+      extraImgSubTab = "collage";
+      return renderImgProSubHtml();
+    }
+    if (extraSubTab === "watermark") {
+      extraImgSubTab = "watermark";
+      return renderImgProSubHtml();
+    }
+    if (extraSubTab === "pwd_clock" || extraSubTab === "text_fmt" || extraSubTab === "links") {
+      extraSmartSubTab = extraSubTab;
+      return renderSmartProSubHtml();
+    }
+    if (extraSubTab === "expiry" || extraSubTab === "directory") {
+      extraIndiaSubTab = extraSubTab;
+      return renderIndiaDirSubHtml();
+    }
+    return "";
+  }
+  function bindExtrasBodyAndInnerTabs(root) {
+    const body = root.querySelector("#oneoraExtrasBody") || root;
+    bindExtrasEvents(body);
+  }
+  function renderExtras(sub) {
     const root = document.getElementById("oneoraExtrasRoot");
     if (!root) return;
-    const tabs = [
-      { id: "redact", label: "PDF Redact & Flatten" },
-      { id: "imgpro", label: "Collage, Watermark & BG" },
-      { id: "smartpro", label: "Password, Clock & Text" },
-      { id: "indiadir", label: "Emergency, Holidays & Expiry" }
-    ];
-    root.innerHTML = `
-      <div class="space-y-5">
-        <div class="pastel-stage3-card p-5 space-y-4">
-          <div>
-            <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#5B3FD0] dark:text-[#CBBBFF]">ONEORA Pro Offline Tools</p>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight mt-0.5">Extra Privacy, Image &amp; Smart Utilities</h2>
-          </div>
-          <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar">
-            ${tabs.map((t) => `
-              <button type="button" data-extra-tab="${t.id}" class="pastel-pill-tab ${extraSubTab === t.id ? "is-active" : ""}">${t.label}</button>
-            `).join("")}
-          </div>
+    if (typeof sub === "string") {
+      extraSubTab = normalizeExtraSub(sub);
+    }
+    if (extraSubTab === "hub") {
+      if (worldClockInterval) { clearInterval(worldClockInterval); worldClockInterval = null; }
+      root.innerHTML = `
+        <div class="oneora-tile-hub-grid is-wide-desktop pb-6">
+          ${EXTRAS_TILES.map((t) => `
+            <button type="button" data-extra-tile="${t.id}" class="oneora-tile-hub-card">
+              <div class="oneora-tile-hub-icon" style="background:${t.bg};color:${t.fg}">${t.icon}</div>
+              <div class="oneora-tile-hub-title">${esc(t.title)}</div>
+              <div class="oneora-tile-hub-desc">${esc(t.desc)}</div>
+            </button>
+          `).join("")}
         </div>
-
+      `;
+      root.querySelectorAll("[data-extra-tile]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = btn.getAttribute("data-extra-tile");
+          if (next) {
+            fireHaptic("light");
+            renderExtras(next);
+          }
+        });
+      });
+      return;
+    }
+    const meta = EXTRAS_TILES.find((t) => t.id === extraSubTab) || EXTRAS_TILES[0];
+    root.innerHTML = `
+      <div class="space-y-4 pb-6">
+        <div class="oneora-subscreen-bar">
+          <button type="button" id="extrasBackHubBtn" class="oneora-subscreen-back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            <span>More Tools</span>
+          </button>
+          <h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">${esc(meta.title)}</h3>
+        </div>
         <div id="oneoraExtrasBody">
-          ${extraSubTab === "redact" ? renderRedactPanel() : ""}
-          ${extraSubTab === "imgpro" ? renderImgProPanel() : ""}
-          ${extraSubTab === "smartpro" ? renderSmartProPanel() : ""}
-          ${extraSubTab === "indiadir" ? renderIndiaDirPanel() : ""}
+          ${renderExtrasBodyHtml()}
         </div>
       </div>
     `;
-    bindExtrasEvents(root);
+    const backBtn = root.querySelector("#extrasBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        fireHaptic("light");
+        renderExtras("hub");
+      });
+    }
+    bindExtrasBodyAndInnerTabs(root);
   }
   function renderRedactPanel() {
     return `
@@ -740,26 +853,9 @@
       </div>
     `;
   }
-  function renderImgProPanel() {
-    return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Photo Collage Maker -->
-        <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-3">
-          <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Offline Photo Collage Maker</h3>
-          <p class="text-xs text-[#647087] dark:text-[#A5ADC2]">Pick 2 to 4 photos to build a crisp HD grid collage locally.</p>
-          <input type="file" id="collageFilesInput" accept="image/*" multiple class="block w-full text-xs text-[#647087] dark:text-[#A5ADC2]" />
-          <div class="flex items-center gap-2">
-            <select id="collageLayoutSelect" class="px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold min-h-[40px]">
-              <option value="2h">2 Photos Side-by-Side</option>
-              <option value="2v">2 Photos Vertical</option>
-              <option value="4g">4 Photos 2×2 Grid</option>
-            </select>
-            <button type="button" id="collageBuildBtn" class="px-4 py-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[40px]">Build &amp; Download Collage</button>
-          </div>
-          <canvas id="collagePreviewCanvas" class="hidden w-full rounded-xl border border-[#E6E9F2] dark:border-[#232C4A]"></canvas>
-        </div>
-
-        <!-- Image Watermark, BG Color & Metadata -->
+  function renderImgProSubHtml() {
+    if (extraImgSubTab === "watermark") {
+      return `
         <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-3">
           <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Image Watermark, BG Fill &amp; Metadata</h3>
           <input type="file" id="imgWmFileInput" accept="image/*" class="block w-full text-xs text-[#647087] dark:text-[#A5ADC2]" />
@@ -776,43 +872,52 @@
             <button type="button" id="imgApplyBgBtn" class="px-4 py-2 rounded-xl bg-[#10152A] dark:bg-[#1D2540] text-white text-xs font-bold min-h-[40px]">Fill Transparent BG &amp; Save</button>
           </div>
         </div>
+      `;
+    }
+    return `
+      <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Offline Photo Collage Maker</h3>
+        <p class="text-xs text-[#647087] dark:text-[#A5ADC2]">Pick 2 to 4 photos to build a crisp HD grid collage locally.</p>
+        <input type="file" id="collageFilesInput" accept="image/*" multiple class="block w-full text-xs text-[#647087] dark:text-[#A5ADC2]" />
+        <div class="flex items-center gap-2">
+          <select id="collageLayoutSelect" class="px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold min-h-[40px]">
+            <option value="2h">2 Photos Side-by-Side</option>
+            <option value="2v">2 Photos Vertical</option>
+            <option value="4g">4 Photos 2×2 Grid</option>
+          </select>
+          <button type="button" id="collageBuildBtn" class="px-4 py-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[40px]">Build &amp; Download Collage</button>
+        </div>
+        <canvas id="collagePreviewCanvas" class="hidden w-full rounded-xl border border-[#E6E9F2] dark:border-[#232C4A]"></canvas>
       </div>
     `;
   }
-  function renderSmartProPanel() {
-    const links = loadLinks();
+  function renderImgProPanel() {
+    const bar = (global.OneoraSegTabs && typeof global.OneoraSegTabs.renderHtml === "function")
+      ? global.OneoraSegTabs.renderHtml({
+          storageKey: "oneora_tab_extras_img",
+          attrName: "data-extra-img-tab",
+          activeTab: extraImgSubTab,
+          equal: true,
+          tabs: [
+            { id: "collage", label: "Photo Collage" },
+            { id: "watermark", label: "Watermark & BG" }
+          ]
+        })
+      : "";
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Password Generator + Device Shortcuts -->
-        <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
-          <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Strong Password Generator</h3>
-          <div class="flex items-center gap-2">
-            <input type="text" id="pwGenOutput" readonly placeholder="Click Generate..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] font-mono text-sm font-bold text-[#14182B] dark:text-[#F5F6FC] min-h-[44px]" />
-            <button type="button" id="pwGenBtn" class="px-4 py-2.5 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[44px]">Generate</button>
-            <button type="button" id="pwCopyBtn" class="px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold min-h-[44px]">Copy</button>
-          </div>
-          <div class="flex items-center gap-3 text-xs font-bold text-[#647087] dark:text-[#A5ADC2]">
-            <label>Length: <input type="number" id="pwLenInput" value="16" min="8" max="48" class="w-16 px-2 py-1 rounded-lg border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] ml-1" /></label>
-            <label class="flex items-center gap-1"><input type="checkbox" id="pwSymbolsCheck" checked class="accent-[#7457E8]" /> Symbols</label>
-          </div>
-
-          <!-- World Clock -->
-          <div class="pt-3 border-t border-[#E6E9F2] dark:border-[#232C4A] space-y-2">
-            <h4 class="text-sm font-extrabold text-[#14182B] dark:text-[#F5F6FC]">World Clock</h4>
-            <div id="worldClockGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs"></div>
-          </div>
-
-          <!-- Android Hardware Shortcuts -->
-          <div class="pt-3 border-t border-[#E6E9F2] dark:border-[#232C4A] flex flex-wrap gap-2">
-            <button type="button" id="androidFlashBtn" class="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold min-h-[40px]">Flashlight Toggle</button>
-            <button type="button" id="androidAlarmBtn" class="px-3.5 py-2 rounded-xl bg-[#F3F0FF] dark:bg-[#7457E8]/20 text-[#7457E8] dark:text-[#C4B5FD] border border-[#7457E8]/25 text-xs font-bold min-h-[40px]">Open System Alarm</button>
-          </div>
-        </div>
-
-        <!-- Text Formatter / Word Counter + Link Saver -->
+      <div class="space-y-4">
+        <div id="extraImgSubBarWrap">${bar}</div>
+        <div id="extraImgSubBody" class="oneora-seg-panel">${renderImgProSubHtml()}</div>
+      </div>
+    `;
+  }
+  function renderSmartProSubHtml() {
+    const links = loadLinks();
+    if (extraSmartSubTab === "text_fmt") {
+      return `
         <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
           <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Text Formatter, Case &amp; Word Counter</h3>
-          <textarea id="txtFmtInput" rows="4" placeholder="Paste or type text here to count words, clean spaces, or change case..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs text-[#14182B] dark:text-[#F5F6FC]"></textarea>
+          <textarea id="txtFmtInput" rows="5" placeholder="Paste or type text here to count words, clean spaces, or change case..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs text-[#14182B] dark:text-[#F5F6FC]"></textarea>
           <div id="txtFmtStats" class="text-[11px] font-bold text-[#7457E8] dark:text-[#C4B5FD] tabular-nums">0 words · 0 characters · 0 lines</div>
           <div class="flex flex-wrap gap-1.5">
             <button type="button" data-txt-op="upper" class="px-3 py-1.5 rounded-lg bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold">UPPER</button>
@@ -821,29 +926,79 @@
             <button type="button" data-txt-op="clean" class="px-3 py-1.5 rounded-lg bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold">Clean Spaces</button>
             <button type="button" data-txt-op="copy" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Copy</button>
           </div>
-
-          <!-- Link Saver -->
-          <div class="pt-3 border-t border-[#E6E9F2] dark:border-[#232C4A] space-y-2">
-            <h4 class="text-sm font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Saved Links &amp; Bookmarks</h4>
-            <form id="linkSaverForm" class="flex gap-2">
-              <input type="text" id="linkTitleInp" required placeholder="Label" class="w-1/3 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs" />
-              <input type="url" id="linkUrlInp" required placeholder="https://..." class="flex-1 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs" />
-              <button type="submit" class="px-3 py-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold">Save</button>
-            </form>
-            <div class="space-y-1.5 max-h-36 overflow-y-auto">
-              ${links.map((l, idx) => `
-                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F6F7FB] dark:bg-[#0C1020] text-xs">
-                  <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-[#7457E8] dark:text-[#C4B5FD] hover:underline truncate">${esc(l.title)}</a>
-                  <button type="button" data-link-del="${idx}" class="text-rose-500 font-bold">✕</button>
-                </div>
-              `).join("")}
-            </div>
+        </div>
+      `;
+    }
+    if (extraSmartSubTab === "links") {
+      return `
+        <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
+          <div>
+            <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Saved Links &amp; Bookmarks</h3>
+            <p class="text-xs text-[#647087] dark:text-[#A5ADC2] mt-0.5">Keep useful portals and quick links offline.</p>
           </div>
+          <form id="linkSaverForm" class="flex gap-2">
+            <input type="text" id="linkTitleInp" required placeholder="Label" class="w-1/3 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs" />
+            <input type="url" id="linkUrlInp" required placeholder="https://..." class="flex-1 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold">Save</button>
+          </form>
+          <div class="space-y-1.5 max-h-60 overflow-y-auto">
+            ${links.length ? links.map((l, idx) => `
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F6F7FB] dark:bg-[#0C1020] text-xs">
+                <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-[#7457E8] dark:text-[#C4B5FD] hover:underline truncate">${esc(l.title)}</a>
+                <button type="button" data-link-del="${idx}" class="text-rose-500 font-bold">✕</button>
+              </div>
+            `).join("") : '<p class="text-xs text-[#647087] dark:text-[#A5ADC2] text-center py-4">No saved bookmarks yet.</p>'}
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
+        <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Strong Password Generator</h3>
+        <div class="flex items-center gap-2">
+          <input type="text" id="pwGenOutput" readonly placeholder="Click Generate..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] font-mono text-sm font-bold text-[#14182B] dark:text-[#F5F6FC] min-h-[44px]" />
+          <button type="button" id="pwGenBtn" class="px-4 py-2.5 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[44px]">Generate</button>
+          <button type="button" id="pwCopyBtn" class="px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold min-h-[44px]">Copy</button>
+        </div>
+        <div class="flex items-center gap-3 text-xs font-bold text-[#647087] dark:text-[#A5ADC2]">
+          <label>Length: <input type="number" id="pwLenInput" value="16" min="8" max="48" class="w-16 px-2 py-1 rounded-lg border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] ml-1" /></label>
+          <label class="flex items-center gap-1"><input type="checkbox" id="pwSymbolsCheck" checked class="accent-[#7457E8]" /> Symbols</label>
+        </div>
+
+        <div class="pt-3 border-t border-[#E6E9F2] dark:border-[#232C4A] space-y-2">
+          <h4 class="text-sm font-extrabold text-[#14182B] dark:text-[#F5F6FC]">World Clock</h4>
+          <div id="worldClockGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+
+        <div class="pt-3 border-t border-[#E6E9F2] dark:border-[#232C4A] flex flex-wrap gap-2">
+          <button type="button" id="androidFlashBtn" class="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold min-h-[40px]">Flashlight Toggle</button>
+          <button type="button" id="androidAlarmBtn" class="px-3.5 py-2 rounded-xl bg-[#F3F0FF] dark:bg-[#7457E8]/20 text-[#7457E8] dark:text-[#C4B5FD] border border-[#7457E8]/25 text-xs font-bold min-h-[40px]">Open System Alarm</button>
         </div>
       </div>
     `;
   }
-  function renderIndiaDirPanel() {
+  function renderSmartProPanel() {
+    const bar = (global.OneoraSegTabs && typeof global.OneoraSegTabs.renderHtml === "function")
+      ? global.OneoraSegTabs.renderHtml({
+          storageKey: "oneora_tab_extras_smart",
+          attrName: "data-extra-smart-tab",
+          activeTab: extraSmartSubTab,
+          equal: true,
+          tabs: [
+            { id: "pwd_clock", label: "Password & Clock" },
+            { id: "text_fmt", label: "Text Formatter" },
+            { id: "links", label: "Saved Links" }
+          ]
+        })
+      : "";
+    return `
+      <div class="space-y-4">
+        <div id="extraSmartSubBarWrap">${bar}</div>
+        <div id="extraSmartSubBody" class="oneora-seg-panel">${renderSmartProSubHtml()}</div>
+      </div>
+    `;
+  }
+  function renderIndiaDirSubHtml() {
     const expiries = loadExpiries();
     const emergency = [
       ["112", "National Emergency (All-in-One)"],
@@ -863,35 +1018,8 @@
       ["Income Tax e-Filing", "https://www.incometax.gov.in"],
       ["IMD Official Weather", "https://mausam.imd.gov.in"]
     ];
-    return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Document Expiry Tracker -->
-        <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
-          <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Document Vault Expiry Tracker</h3>
-          <p class="text-xs text-[#647087] dark:text-[#A5ADC2]">Track Passport, Driving License, Vehicle Insurance, PUC, or Policy renewal dates.</p>
-          <form id="docExpiryForm" class="grid grid-cols-12 gap-2">
-            <input type="text" id="expDocName" required placeholder="Document (e.g. Car Insurance)" class="col-span-6 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-semibold min-h-[40px]" />
-            <input type="date" id="expDocDate" required class="col-span-4 px-2 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold min-h-[40px]" />
-            <button type="submit" class="col-span-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[40px]">Add</button>
-          </form>
-          <div class="space-y-2">
-            ${expiries.length ? expiries.map((ex, idx) => {
-      const daysLeft = Math.ceil(((/* @__PURE__ */ new Date(`${ex.date}T00:00:00`)).getTime() - Date.now()) / 864e5);
-      const badgeCls = daysLeft < 0 ? "text-rose-600" : daysLeft <= 30 ? "text-amber-600" : "text-emerald-600";
+    if (extraIndiaSubTab === "directory") {
       return `
-                <div class="flex items-center justify-between p-3 rounded-2xl bg-[#F6F7FB] dark:bg-[#0C1020] border border-[#E6E9F2] dark:border-[#232C4A] text-xs">
-                  <div>
-                    <p class="font-bold text-[#14182B] dark:text-[#F5F6FC]">${esc(ex.name)}</p>
-                    <p class="text-[11px] font-bold ${badgeCls} tabular-nums">Expires ${esc(ex.date)} (${daysLeft < 0 ? "Expired" : `${daysLeft} days left`})</p>
-                  </div>
-                  <button type="button" data-exp-del="${idx}" class="text-rose-500 font-bold px-2">✕</button>
-                </div>
-              `;
-    }).join("") : '<p class="text-xs text-[#647087] dark:text-[#A5ADC2] text-center py-4">No document expiry alerts added yet.</p>'}
-          </div>
-        </div>
-
-        <!-- India Emergency Numbers & Official Portals -->
         <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
           <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">India Emergency Numbers (Offline)</h3>
           <div class="grid grid-cols-2 gap-2">
@@ -912,6 +1040,52 @@
             </div>
           </div>
         </div>
+      `;
+    }
+    return `
+      <div class="bg-white dark:bg-[#151B2F] rounded-3xl border border-[#E6E9F2] dark:border-[#232C4A] p-5 shadow-sm space-y-4">
+        <h3 class="text-base font-extrabold text-[#14182B] dark:text-[#F5F6FC]">Document Vault Expiry Tracker</h3>
+        <p class="text-xs text-[#647087] dark:text-[#A5ADC2]">Track Passport, Driving License, Vehicle Insurance, PUC, or Policy renewal dates.</p>
+        <form id="docExpiryForm" class="grid grid-cols-12 gap-2">
+          <input type="text" id="expDocName" required placeholder="Document (e.g. Car Insurance)" class="col-span-6 px-3 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-semibold min-h-[40px]" />
+          <input type="date" id="expDocDate" required class="col-span-4 px-2 py-2 rounded-xl border border-[#E6E9F2] dark:border-[#232C4A] bg-[#F6F7FB] dark:bg-[#0C1020] text-xs font-bold min-h-[40px]" />
+          <button type="submit" class="col-span-2 rounded-xl bg-[#7457E8] hover:bg-[#5E42D4] text-white text-xs font-bold min-h-[40px]">Add</button>
+        </form>
+        <div class="space-y-2">
+          ${expiries.length ? expiries.map((ex, idx) => {
+      const daysLeft = Math.ceil(((/* @__PURE__ */ new Date(`${ex.date}T00:00:00`)).getTime() - Date.now()) / 864e5);
+      const badgeCls = daysLeft < 0 ? "text-rose-600" : daysLeft <= 30 ? "text-amber-600" : "text-emerald-600";
+      return `
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-[#F6F7FB] dark:bg-[#0C1020] border border-[#E6E9F2] dark:border-[#232C4A] text-xs">
+                <div>
+                  <p class="font-bold text-[#14182B] dark:text-[#F5F6FC]">${esc(ex.name)}</p>
+                  <p class="text-[11px] font-bold ${badgeCls} tabular-nums">Expires ${esc(ex.date)} (${daysLeft < 0 ? "Expired" : `${daysLeft} days left`})</p>
+                </div>
+                <button type="button" data-exp-del="${idx}" class="text-rose-500 font-bold px-2">✕</button>
+              </div>
+            `;
+    }).join("") : '<p class="text-xs text-[#647087] dark:text-[#A5ADC2] text-center py-4">No document expiry alerts added yet.</p>'}
+        </div>
+      </div>
+    `;
+  }
+  function renderIndiaDirPanel() {
+    const bar = (global.OneoraSegTabs && typeof global.OneoraSegTabs.renderHtml === "function")
+      ? global.OneoraSegTabs.renderHtml({
+          storageKey: "oneora_tab_extras_india",
+          attrName: "data-extra-india-tab",
+          activeTab: extraIndiaSubTab,
+          equal: true,
+          tabs: [
+            { id: "expiry", label: "Expiry Tracker" },
+            { id: "directory", label: "Helplines & Portals" }
+          ]
+        })
+      : "";
+    return `
+      <div class="space-y-4">
+        <div id="extraIndiaSubBarWrap">${bar}</div>
+        <div id="extraIndiaSubBody" class="oneora-seg-panel">${renderIndiaDirSubHtml()}</div>
       </div>
     `;
   }
@@ -934,12 +1108,6 @@
   }
   function bindExtrasEvents(root) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
-    root.querySelectorAll("[data-extra-tab]").forEach((b) => {
-      b.addEventListener("click", () => {
-        extraSubTab = b.getAttribute("data-extra-tab") || "redact";
-        renderExtras();
-      });
-    });
     const redactInp = root.querySelector("#redactPdfInput");
     if (redactInp) {
       redactInp.addEventListener("change", async (e) => {
@@ -1269,13 +1437,19 @@
     },
     renderAi,
     renderExtras,
+    isSubOpen() {
+      return extraSubTab !== "hub";
+    },
+    backToHub() {
+      renderExtras("hub");
+    },
     openAi() {
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraAiTab");
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraAiTab");
       renderAi();
     },
     openExtraSubTab(tab) {
-      extraSubTab = tab || "redact";
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraExtrasTab");
+      extraSubTab = normalizeExtraSub(tab);
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraExtrasTab");
       renderExtras();
     },
     getUpcomingExpiries() {

@@ -57,10 +57,20 @@ var __objRest = (source, exclude) => {
     { id: "debit", label: "Debit Card" },
     { id: "credit", label: "Credit Card" }
   ];
-  let activeSubTab = "overview";
+  let activeSubTab = "hub";
+  let addDefaultType = "expense";
   let txFilterType = "all";
   let txSearchTerm = "";
   let pendingReceiptDataUrl = "";
+  function normalizeMoneyTab(tab) {
+    if (!tab) return "hub";
+    if (tab === "overview") return "dashboard";
+    if (tab === "goals" || tab === "budgets_bills") return "budgets";
+    if (tab === "debts") return "khata";
+    if (tab === "calculators") return "reports";
+    if (["hub", "dashboard", "add", "transactions", "reports", "budgets", "bills", "khata"].includes(tab)) return tab;
+    return "hub";
+  }
   function todayKey(d = /* @__PURE__ */ new Date()) {
     const pad = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -270,73 +280,63 @@ var __objRest = (source, exclude) => {
       notifyToast("PDF Export Failed", err instanceof Error ? err.message : "Could not build PDF.", "error");
     }
   }
+  const MONEY_TILES = [
+    { id: "dashboard", title: "Dashboard", desc: "Balance, monthly spend & summary", bg: "linear-gradient(135deg,#D97706,#F59E0B)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>' },
+    { id: "add", title: "Add Entry", desc: "Log income or expense offline", bg: "linear-gradient(135deg,#5B3FD0,#7C5CFF)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>' },
+    { id: "transactions", title: "Transactions", desc: "Search & filter saved entries", bg: "linear-gradient(135deg,#0284C7,#06B6D4)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>' },
+    { id: "reports", title: "Reports", desc: "6-month trends, PDF & Excel", bg: "linear-gradient(135deg,#059669,#10B981)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>' },
+    { id: "budgets", title: "Budgets", desc: "Monthly limits & savings goals", bg: "linear-gradient(135deg,#7C3AED,#A855F7)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>' },
+    { id: "bills", title: "Bills", desc: "Recurring due dates & reminders", bg: "linear-gradient(135deg,#E11D48,#F43F5E)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>' },
+    { id: "khata", title: "Khata / Udhar", desc: "Party ledger & lent/borrowed", bg: "linear-gradient(135deg,#0D9488,#14B8A6)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>' }
+  ];
+
   function render() {
     const root = document.getElementById("oneoraMoneyRoot");
     if (!root) return;
+    activeSubTab = normalizeMoneyTab(activeSubTab);
     const records = loadRecords();
     const m = computeMetrics(records);
-    const tabs = [
-      { id: "overview", label: "Dashboard" },
-      { id: "khata", label: "Khata · খাতা" },
-      { id: "transactions", label: "Transactions" },
-      { id: "budgets", label: "Budgets & Goals" },
-      { id: "bills", label: "Bills & Debts" },
-      { id: "calculators", label: "Calculators" }
-    ];
-    root.innerHTML = `
-      <div class="space-y-5" data-pastel-cat="lifemoney">
-        <!-- Financial Summary Banner (Life & Money Pastel #FFE7C2 / #3D2E1D) -->
-        <div class="pastel-cat-header p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="flex items-start gap-3.5">
-              <div class="pastel-icon-tile !w-12 !h-12 !rounded-2xl shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
-              </div>
-              <div>
-                <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">Life &amp; Money · Offline-First</p>
-                <h2 class="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">ONEORA Money</h2>
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="moneyQuickExportPdf" class="px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 hover:bg-white text-[#2B2236] dark:text-[#F5EEFF] border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-xs font-extrabold min-h-[44px]">PDF</button>
-              <button type="button" id="moneyQuickExportXlsx" class="px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 hover:bg-white text-[#2B2236] dark:text-[#F5EEFF] border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-xs font-extrabold min-h-[44px]">Excel</button>
-              <button type="button" id="moneyQuickExportCsv" class="px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 hover:bg-white text-[#2B2236] dark:text-[#F5EEFF] border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-xs font-extrabold min-h-[44px]">CSV</button>
-            </div>
-          </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div class="pastel-kpi-tile p-3.5">
-              <p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">Net Balance</p>
-              <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#2B2236] dark:text-[#F5EEFF]">${fmtMoney(m.balance)}</p>
-            </div>
-            <div class="pastel-kpi-tile p-3.5">
-              <p class="text-[11px] font-bold text-[#146347] dark:text-[#86EFAC]">Month Income</p>
-              <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#115E42] dark:text-[#6EE7B7]">${fmtMoney(m.monthIncome)}</p>
-            </div>
-            <div class="pastel-kpi-tile p-3.5">
-              <p class="text-[11px] font-bold text-[#9F1D3A] dark:text-[#FDA4AF]">Month Expense</p>
-              <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#8E1B3B] dark:text-[#FCA5A5]">${fmtMoney(m.monthExpense)}</p>
-            </div>
-            <div class="pastel-kpi-tile p-3.5">
-              <p class="text-[11px] font-bold text-[#8A4600] dark:text-[#FDE68A]">Today's Spend</p>
-              <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#7C3E00] dark:text-[#FCD34D]">${fmtMoney(m.todayExpense)}</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">
-            ${tabs.map((t) => `
-              <button type="button" data-money-tab="${t.id}" class="pastel-pill-tab ${activeSubTab === t.id ? "is-active" : ""}">${t.label}</button>
+    if (activeSubTab === "hub") {
+      root.innerHTML = `
+        <div class="space-y-4 pb-6" data-pastel-cat="lifemoney">
+          <header>
+            <h2 class="text-[28px] sm:text-[32px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight leading-tight">Money Manager</h2>
+            <p class="text-[13px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-1">Track expenses, budgets, bills &amp; Khata on your device.</p>
+          </header>
+          <div class="oneora-tile-hub-grid is-wide-desktop">
+            ${MONEY_TILES.map((t) => `
+              <button type="button" data-money-tile="${t.id}" class="oneora-tile-hub-card">
+                <div class="oneora-tile-hub-icon" style="background:${t.bg}">${t.icon}</div>
+                <div class="oneora-tile-hub-title">${esc(t.title)}</div>
+                <div class="oneora-tile-hub-desc">${esc(t.desc)}</div>
+              </button>
             `).join("")}
           </div>
         </div>
+      `;
+      bindEvents(root);
+      if (global.OneoraKhata && typeof global.OneoraKhata.unmount === "function") {
+        global.OneoraKhata.unmount();
+      }
+      return;
+    }
 
+    const meta = MONEY_TILES.find((t) => t.id === activeSubTab) || MONEY_TILES[0];
+    root.innerHTML = `
+      <div class="space-y-4 pb-6" data-pastel-cat="lifemoney">
+        <div class="oneora-subscreen-bar">
+          <button type="button" id="moneyBackHubBtn" class="oneora-subscreen-back">← Money Manager</button>
+          <span class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${esc(meta.title)}</span>
+        </div>
         <div>
-          ${activeSubTab === "overview" ? renderOverview(records, m) : ""}
-          ${activeSubTab === "khata" ? '<div id="oneoraKhataRoot"></div>' : ""}
+          ${activeSubTab === "dashboard" ? renderDashboard(records, m) : ""}
+          ${activeSubTab === "add" ? renderAddForm() : ""}
           ${activeSubTab === "transactions" ? renderTransactions(records) : ""}
-          ${activeSubTab === "budgets" ? renderBudgetsAndGoals(records, m) : ""}
-          ${activeSubTab === "bills" ? renderBillsAndDebts(records) : ""}
-          ${activeSubTab === "calculators" ? renderCalculators() : ""}
+          ${activeSubTab === "reports" ? renderReports(records, m) : ""}
+          ${activeSubTab === "budgets" ? renderBudgetsView(records, m) : ""}
+          ${activeSubTab === "bills" ? renderBillsView(records, m) : ""}
+          ${activeSubTab === "khata" ? '<div id="oneoraKhataRoot"></div>' : ""}
         </div>
       </div>
     `;
@@ -348,22 +348,37 @@ var __objRest = (source, exclude) => {
         global.OneoraKhata.unmount();
       }
     }
-    if (activeSubTab === "calculators" && global.OneoraFinCalc) {
-      global.OneoraFinCalc.render(root.querySelector("#oneoraMoneyFinCalcEmbed"), null, { embedded: true });
-    }
   }
-  function renderOverview(records, m) {
+  function renderDashboard(records, m) {
     const catEntries = Object.entries(m.catSpend).sort((a, b) => b[1] - a[1]);
-    const maxMonthVal = Math.max(1, ...m.months.map((x) => Math.max(x.inc, x.exp)));
     const now = /* @__PURE__ */ new Date();
     const monthLabel = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
     const dayOfMonth = Math.max(1, now.getDate());
     const dailyAvg = m.monthExpense / dayOfMonth;
     const savingsRate = m.monthIncome > 0 ? Math.max(-100, Math.min(100, Math.round(m.monthSavings / m.monthIncome * 100))) : 0;
     const topCategory = catEntries.length ? `${catEntries[0][0]} (${fmtMoney(catEntries[0][1])})` : "No spend yet";
+    const recentTxs = records.filter((r) => r.recordType === "expense" || r.recordType === "income").slice(0, 4);
     return `
-      <div class="space-y-5">
-        <!-- Monthly Summary Insight Card -->
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="pastel-kpi-tile p-3.5">
+            <p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">Net Balance</p>
+            <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#2B2236] dark:text-[#F5EEFF]">${fmtMoney(m.balance)}</p>
+          </div>
+          <div class="pastel-kpi-tile p-3.5">
+            <p class="text-[11px] font-bold text-[#146347] dark:text-[#86EFAC]">Month Income</p>
+            <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#115E42] dark:text-[#6EE7B7]">${fmtMoney(m.monthIncome)}</p>
+          </div>
+          <div class="pastel-kpi-tile p-3.5">
+            <p class="text-[11px] font-bold text-[#9F1D3A] dark:text-[#FDA4AF]">Month Expense</p>
+            <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#8E1B3B] dark:text-[#FCA5A5]">${fmtMoney(m.monthExpense)}</p>
+          </div>
+          <div class="pastel-kpi-tile p-3.5">
+            <p class="text-[11px] font-bold text-[#8A4600] dark:text-[#FDE68A]">Today's Spend</p>
+            <p class="text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 text-[#7C3E00] dark:text-[#FCD34D]">${fmtMoney(m.todayExpense)}</p>
+          </div>
+        </div>
+
         <div class="pastel-stage3-card p-5 space-y-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -394,96 +409,132 @@ var __objRest = (source, exclude) => {
               <p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA] mt-1">${catEntries.length} active category(ies)</p>
             </div>
           </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" data-money-quick-add="expense" class="py-3 px-4 rounded-full bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-extrabold min-h-[44px] shadow-sm transition">+ Add Expense</button>
+            <button type="button" data-money-quick-add="income" class="py-3 px-4 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold min-h-[44px] transition">+ Add Income</button>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <!-- Quick Add Expense / Income -->
-          <form id="moneyAddTxForm" class="lg:col-span-5 pastel-stage3-card p-5 space-y-3">
-            <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Add Expense / Income</h3>
-            <div class="grid grid-cols-2 gap-2">
-              <select id="moneyTxType" class="pastel-pill-input text-xs font-extrabold">
-                <option value="" disabled>Select type...</option>
-                <option value="expense" selected>Expense (−)</option>
-                <option value="income">Income (+)</option>
-              </select>
-              <input type="number" step="0.01" min="0" id="moneyTxAmount" required placeholder="Amount (₹)" class="pastel-pill-input text-sm font-extrabold tabular-nums" />
-            </div>
-            <input type="text" id="moneyTxTitle" required maxlength="160" placeholder="Description (e.g. Lunch, Petrol, Salary)..." class="pastel-pill-input w-full text-xs" />
-            <div class="grid grid-cols-2 gap-2">
-              <select id="moneyTxCategory" class="pastel-pill-input text-xs font-bold">
-                <option value="" disabled>Select category...</option>
-                ${EXPENSE_CATEGORIES.map((c, idx) => `<option value="${esc(c)}"${idx === 0 ? " selected" : ""}>${esc(c)}</option>`).join("")}
-              </select>
-              <select id="moneyTxMethod" class="pastel-pill-input text-xs font-bold">
-                <option value="" disabled>Payment method...</option>
-                ${PAYMENT_METHODS.map((p, idx) => `<option value="${p.id}"${idx === 0 ? " selected" : ""}>${p.label}</option>`).join("")}
-              </select>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <input type="date" id="moneyTxDate" value="${esc(todayKey())}" class="pastel-pill-input sm:col-span-7 w-full min-w-0 text-xs font-bold tabular-nums" />
-              <label class="sm:col-span-5 cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-[18px] border-2 border-dashed border-[#5B3FD0]/40 bg-[#E4D9FF]/40 dark:bg-[#2D2347] text-xs font-extrabold text-[#432B9F] dark:text-[#E4D9FF] min-h-[44px] whitespace-nowrap">
-                <span id="moneyReceiptLabel">Attach Receipt</span>
-                <input type="file" id="moneyReceiptInput" accept="image/*" class="hidden" />
-              </label>
-            </div>
-            <input type="text" id="moneyTxNotes" maxlength="300" placeholder="Optional notes..." class="pastel-pill-input w-full text-xs" />
-            <button type="submit" class="w-full py-3 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[48px] shadow-sm transition">Save Transaction</button>
-          </form>
-
-          <!-- Charts & Breakdown -->
-          <div class="lg:col-span-7 space-y-4">
-            <!-- 6-Month Income vs Expense Chart -->
-            <div class="pastel-stage3-card p-5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Income vs Expense (6 Months)</h3>
-                <div class="flex items-center gap-3 text-[11px] font-extrabold">
-                  <span class="flex items-center gap-1.5 text-[#115E42] dark:text-[#6EE7B7]"><span class="w-2.5 h-2.5 rounded-full bg-[#15803D]"></span>Income</span>
-                  <span class="flex items-center gap-1.5 text-[#8E1B3B] dark:text-[#FCA5A5]"><span class="w-2.5 h-2.5 rounded-full bg-[#E11D48]"></span>Expense</span>
-                </div>
+        <div class="pastel-stage3-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Recent Entries</h3>
+            <button type="button" id="moneySeeAllTxBtn" class="text-xs font-extrabold text-[#B45309] dark:text-[#FCD34D] min-h-[36px] px-2">View All →</button>
+          </div>
+          ${recentTxs.length ? `<div class="space-y-2">${recentTxs.map((r) => `
+            <div class="pastel-inset-tile flex items-center justify-between gap-3 p-3">
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${esc(r.title)}</p>
+                <p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] truncate">${esc(r.category)} · ${esc(r.dateKey)}</p>
               </div>
-              <div class="grid grid-cols-6 gap-2 items-end h-36 pt-4">
-                ${m.months.map((mo) => {
-      const incH = Math.max(5, Math.round(mo.inc / maxMonthVal * 100));
-      const expH = Math.max(5, Math.round(mo.exp / maxMonthVal * 100));
-      return `
-                    <div class="flex flex-col items-center gap-1.5 h-full justify-end">
-                      <div class="w-full flex items-end justify-center gap-1 h-28">
-                        <div class="w-3.5 sm:w-4 rounded-t-full bg-[#15803D] transition-all" style="height:${incH}%" title="Income: ${fmtMoney(mo.inc)}"></div>
-                        <div class="w-3.5 sm:w-4 rounded-t-full bg-[#E11D48] transition-all" style="height:${expH}%" title="Expense: ${fmtMoney(mo.exp)}"></div>
-                      </div>
-                      <span class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">${esc(mo.label)}</span>
-                    </div>
-                  `;
-    }).join("")}
-              </div>
+              <span class="text-xs font-extrabold tabular-nums shrink-0 ${r.recordType === "income" ? "text-[#115E42] dark:text-[#6EE7B7]" : "text-[#8E1B3B] dark:text-[#FCA5A5]"}">${r.recordType === "income" ? "+" : "−"}${fmtMoney(r.amount)}</span>
             </div>
-
-            <!-- Monthly Category Breakdown -->
-            <div class="pastel-stage3-card p-5 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Spending by Category</h3>
-                <span class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] tabular-nums">Net: ${fmtMoney(m.monthSavings)}</span>
-              </div>
-              ${catEntries.length ? catEntries.slice(0, 6).map(([cat, amt]) => {
-      const pct = m.monthExpense > 0 ? Math.round(amt / m.monthExpense * 100) : 0;
-      return `
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs font-bold">
-                      <span class="text-[#2B2236] dark:text-[#F5EEFF]">${esc(cat)}</span>
-                      <span class="text-[#2B2236] dark:text-[#F5EEFF] tabular-nums">${fmtMoney(amt)} (${pct}%)</span>
-                    </div>
-                    <div class="h-2.5 rounded-full bg-[#FFF7EE] dark:bg-[#17131F] overflow-hidden border border-[#2B2236]/8 dark:border-[#F5EEFF]/10">
-                      <div class="h-full rounded-full bg-[#5B3FD0]" style="width:${pct}%"></div>
-                    </div>
-                  </div>
-                `;
-    }).join("") : `
-                <div class="pastel-empty-state !py-6">
-                  <p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No spending recorded this month</p>
-                  <p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA]">Add your first expense on the left to see live category breakdown.</p>
-                </div>`}
+          `).join("")}</div>` : `<div class="pastel-empty-state !py-5"><p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No transactions recorded yet</p><p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA]">Tap <strong>+ Add Expense</strong> above to record your first entry.</p></div>`}
+        </div>
+      </div>
+    `;
+  }
+  function renderAddForm() {
+    const isInc = addDefaultType === "income";
+    const cats = isInc ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    return `
+      <form id="moneyAddTxForm" class="pastel-stage3-card p-5 space-y-3.5 max-w-2xl mx-auto">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Add Expense / Income</h3>
+          <span class="text-[11px] font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Saved 100% offline</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="moneyTxType" class="pastel-pill-input text-xs font-extrabold">
+            <option value="" disabled>Select type...</option>
+            <option value="expense"${isInc ? "" : " selected"}>Expense (−)</option>
+            <option value="income"${isInc ? " selected" : ""}>Income (+)</option>
+          </select>
+          <input type="number" step="0.01" min="0" id="moneyTxAmount" required placeholder="Amount (₹)" class="pastel-pill-input text-sm font-extrabold tabular-nums" />
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${[50, 100, 200, 500, 1000, 2000].map((v) => `<button type="button" data-money-amt-preset="${v}" class="px-3 py-1.5 rounded-full bg-[var(--oneora-bg)] text-xs font-extrabold min-h-[36px] tabular-nums">₹${v}</button>`).join("")}
+        </div>
+        <input type="text" id="moneyTxTitle" required maxlength="160" placeholder="Description (e.g. Lunch, Petrol, Salary)..." class="pastel-pill-input w-full text-xs" />
+        <div class="grid grid-cols-2 gap-2">
+          <select id="moneyTxCategory" class="pastel-pill-input text-xs font-bold">
+            <option value="" disabled>Select category...</option>
+            ${cats.map((c, idx) => `<option value="${esc(c)}"${idx === 0 ? " selected" : ""}>${esc(c)}</option>`).join("")}
+          </select>
+          <select id="moneyTxMethod" class="pastel-pill-input text-xs font-bold">
+            <option value="" disabled>Payment method...</option>
+            ${PAYMENT_METHODS.map((p, idx) => `<option value="${p.id}"${idx === 0 ? " selected" : ""}>${p.label}</option>`).join("")}
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <input type="date" id="moneyTxDate" value="${esc(todayKey())}" class="pastel-pill-input sm:col-span-7 w-full min-w-0 text-xs font-bold tabular-nums" />
+          <label class="sm:col-span-5 cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-[18px] border-2 border-dashed border-[#5B3FD0]/40 bg-[#E4D9FF]/40 dark:bg-[#2D2347] text-xs font-extrabold text-[#432B9F] dark:text-[#E4D9FF] min-h-[44px] whitespace-nowrap">
+            <span id="moneyReceiptLabel">Attach Receipt</span>
+            <input type="file" id="moneyReceiptInput" accept="image/*" class="hidden" />
+          </label>
+        </div>
+        <input type="text" id="moneyTxNotes" maxlength="300" placeholder="Optional notes..." class="pastel-pill-input w-full text-xs" />
+        <button type="submit" class="w-full py-3 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[48px] shadow-sm transition">Save Transaction</button>
+      </form>
+    `;
+  }
+  function renderReports(records, m) {
+    const catEntries = Object.entries(m.catSpend).sort((a, b) => b[1] - a[1]);
+    const maxMonthVal = Math.max(1, ...m.months.map((x) => Math.max(x.inc, x.exp)));
+    return `
+      <div class="space-y-4">
+        <div class="pastel-stage3-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Income vs Expense (6 Months)</h3>
+            <div class="flex items-center gap-3 text-[11px] font-extrabold">
+              <span class="flex items-center gap-1.5 text-[#115E42] dark:text-[#6EE7B7]"><span class="w-2.5 h-2.5 rounded-full bg-[#15803D]"></span>Income</span>
+              <span class="flex items-center gap-1.5 text-[#8E1B3B] dark:text-[#FCA5A5]"><span class="w-2.5 h-2.5 rounded-full bg-[#E11D48]"></span>Expense</span>
             </div>
           </div>
+          <div class="grid grid-cols-6 gap-2 items-end h-40 pt-4">
+            ${m.months.map((mo) => {
+              const incH = Math.max(5, Math.round(mo.inc / maxMonthVal * 100));
+              const expH = Math.max(5, Math.round(mo.exp / maxMonthVal * 100));
+              return `
+                <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div class="w-full flex items-end justify-center gap-1 h-32">
+                    <div class="w-3.5 sm:w-4 rounded-t-full bg-[#15803D] transition-all" style="height:${incH}%" title="Income: ${fmtMoney(mo.inc)}"></div>
+                    <div class="w-3.5 sm:w-4 rounded-t-full bg-[#E11D48] transition-all" style="height:${expH}%" title="Expense: ${fmtMoney(mo.exp)}"></div>
+                  </div>
+                  <span class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">${esc(mo.label)}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+          <div class="pt-3 border-t border-[#2B2236]/8 dark:border-[#F5EEFF]/10 flex flex-wrap gap-2">
+            <button type="button" data-money-rep-exp="pdf" class="flex-1 min-w-[100px] py-2.5 rounded-full bg-[#D97706] text-white text-xs font-extrabold min-h-[44px]">Download PDF</button>
+            <button type="button" data-money-rep-exp="xlsx" class="flex-1 min-w-[100px] py-2.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold min-h-[44px]">Export Excel</button>
+            <button type="button" data-money-rep-exp="csv" class="flex-1 min-w-[100px] py-2.5 rounded-full bg-[var(--oneora-bg)] text-xs font-extrabold min-h-[44px]">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="pastel-stage3-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Spending by Category</h3>
+            <span class="text-xs font-extrabold text-[#B45309] dark:text-[#FCD34D] tabular-nums">Net: ${fmtMoney(m.monthSavings)}</span>
+          </div>
+          ${catEntries.length ? catEntries.map(([cat, amt]) => {
+            const pct = m.monthExpense > 0 ? Math.round(amt / m.monthExpense * 100) : 0;
+            return `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-bold">
+                  <span class="text-[#2B2236] dark:text-[#F5EEFF]">${esc(cat)}</span>
+                  <span class="text-[#2B2236] dark:text-[#F5EEFF] tabular-nums">${fmtMoney(amt)} (${pct}%)</span>
+                </div>
+                <div class="h-2.5 rounded-full bg-[#FFF7EE] dark:bg-[#17131F] overflow-hidden border border-[#2B2236]/8 dark:border-[#F5EEFF]/10">
+                  <div class="h-full rounded-full bg-[#D97706]" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join("") : `
+            <div class="pastel-empty-state !py-6">
+              <p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No spending recorded this month</p>
+              <p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA]">Open Add Entry to log your first expense.</p>
+            </div>`}
         </div>
       </div>
     `;
@@ -524,18 +575,17 @@ var __objRest = (source, exclude) => {
           `).join("") : `
             <div class="pastel-empty-state">
               <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No matching transactions</p>
-              <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Try clearing your search or switch to Dashboard to log a new entry.</p>
+              <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Try clearing your search or open Add Entry to log a new item.</p>
             </div>`}
         </div>
       </div>
     `;
   }
-  function renderBudgetsAndGoals(records, m) {
+  function renderBudgetsView(records, m) {
     const budgets = records.filter((r) => r.recordType === "budget");
     const goals = records.filter((r) => r.recordType === "goal");
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Monthly & Category Budgets -->
+      <div class="space-y-4 max-w-2xl mx-auto">
         <div class="pastel-stage3-card p-5 space-y-4">
           <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Monthly Budgets</h3>
           <form id="moneyBudgetForm" class="grid grid-cols-12 gap-2">
@@ -545,15 +595,15 @@ var __objRest = (source, exclude) => {
               ${EXPENSE_CATEGORIES.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
             </select>
             <input type="number" min="1" id="budgetLimitInput" required placeholder="Limit (₹)" class="pastel-pill-input col-span-4 text-xs font-bold" />
-            <button type="submit" class="col-span-2 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Set</button>
+            <button type="submit" class="col-span-2 rounded-full bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-extrabold min-h-[44px]">Set</button>
           </form>
 
           <div class="space-y-3">
             ${budgets.length ? budgets.map((b) => {
-      const spent = b.category === "Overall Monthly" ? m.monthExpense : m.catSpend[b.category] || 0;
-      const pct = b.amount > 0 ? Math.min(100, Math.round(spent / b.amount * 100)) : 0;
-      const over = spent > b.amount;
-      return `
+              const spent = b.category === "Overall Monthly" ? m.monthExpense : m.catSpend[b.category] || 0;
+              const pct = b.amount > 0 ? Math.min(100, Math.round(spent / b.amount * 100)) : 0;
+              const over = spent > b.amount;
+              return `
                 <div class="pastel-inset-tile p-4 ${over ? "!border-[#E11D48]" : ""} space-y-2">
                   <div class="flex items-center justify-between text-xs font-extrabold">
                     <span class="text-[#2B2236] dark:text-[#F5EEFF]">${esc(b.category)}</span>
@@ -568,11 +618,10 @@ var __objRest = (source, exclude) => {
                   ${over ? `<p class="text-[11px] font-extrabold text-[#8E1B3B] dark:text-[#FDA4AF]">Over budget by ${fmtMoney(spent - b.amount)}!</p>` : ""}
                 </div>
               `;
-    }).join("") : '<div class="pastel-empty-state !py-6"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Set a monthly or category budget to track spending limits.</p></div>'}
+            }).join("") : '<div class="pastel-empty-state !py-5"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Set a monthly or category budget to track spending limits.</p></div>'}
           </div>
         </div>
 
-        <!-- Savings Goals -->
         <div class="pastel-stage3-card p-5 space-y-4">
           <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Savings Goals</h3>
           <form id="moneyGoalForm" class="grid grid-cols-12 gap-2">
@@ -583,9 +632,9 @@ var __objRest = (source, exclude) => {
 
           <div class="space-y-3">
             ${goals.length ? goals.map((g) => {
-      const target = Math.max(1, Number(g.targetAmount || 1));
-      const pct = Math.min(100, Math.round(Number(g.amount || 0) / target * 100));
-      return `
+              const target = Math.max(1, Number(g.targetAmount || 1));
+              const pct = Math.min(100, Math.round(Number(g.amount || 0) / target * 100));
+              return `
                 <div class="pastel-inset-tile p-4 space-y-2.5">
                   <div class="flex items-center justify-between text-xs font-extrabold">
                     <span class="text-[#2B2236] dark:text-[#F5EEFF]">${esc(g.title)}</span>
@@ -601,18 +650,17 @@ var __objRest = (source, exclude) => {
                   </div>
                 </div>
               `;
-    }).join("") : '<div class="pastel-empty-state !py-6"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Create savings goals for travel, gadgets, or emergency funds.</p></div>'}
+            }).join("") : '<div class="pastel-empty-state !py-5"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Create savings goals for travel, gadgets, or emergency funds.</p></div>'}
           </div>
         </div>
       </div>
     `;
   }
-  function renderBillsAndDebts(records) {
+  function renderBillsView(records, m) {
     const bills = records.filter((r) => r.recordType === "bill");
     const debts = records.filter((r) => r.recordType === "debt");
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Recurring Bills & Subscriptions -->
+      <div class="space-y-4 max-w-2xl mx-auto">
         <div class="pastel-stage3-card p-5 space-y-4">
           <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Bill Reminders &amp; Subscriptions</h3>
           <form id="moneyBillForm" class="space-y-2.5">
@@ -622,7 +670,7 @@ var __objRest = (source, exclude) => {
             </div>
             <div class="grid grid-cols-2 gap-2">
               <input type="number" min="1" max="31" id="billDueDayInput" value="5" placeholder="Due Day (1-31)" class="pastel-pill-input text-xs font-bold" />
-              <button type="submit" class="rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">+ Save Bill</button>
+              <button type="submit" class="rounded-full bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-extrabold min-h-[44px]">+ Save Bill</button>
             </div>
           </form>
 
@@ -634,18 +682,17 @@ var __objRest = (source, exclude) => {
                   <p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">Due Day ${Number(b.dueDay || 1)} · ${b.status === "paid" ? "Paid" : "Pending"}</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="text-xs font-extrabold tabular-nums text-[#5B3FD0] dark:text-[#CBBBFF]">${fmtMoney(b.amount)}</span>
+                  <span class="text-xs font-extrabold tabular-nums text-[#B45309] dark:text-[#FCD34D]">${fmtMoney(b.amount)}</span>
                   <button type="button" data-bill-pay="${b.id}" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold min-h-[44px]">${b.status === "paid" ? "Paid" : "Mark Paid"}</button>
                   <button type="button" data-fin-del="${b.id}" class="w-10 h-10 rounded-full bg-[#FFD6D6]/70 dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold">✕</button>
                 </div>
               </div>
-            `).join("") : '<div class="pastel-empty-state !py-6"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Track electricity, broadband, OTT, and EMI due dates here.</p></div>'}
+            `).join("") : '<div class="pastel-empty-state !py-5"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">Track electricity, broadband, OTT, and EMI due dates here.</p></div>'}
           </div>
         </div>
 
-        <!-- Debt / Borrowed & Lent Tracker -->
         <div class="pastel-stage3-card p-5 space-y-4">
-          <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Debt &amp; Udhaar Tracker</h3>
+          <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Quick Borrowed / Lent Tracker</h3>
           <form id="moneyDebtForm" class="space-y-2.5">
             <div class="grid grid-cols-2 gap-2">
               <input type="text" id="debtPersonInput" required placeholder="Person / Lender name" class="pastel-pill-input text-xs" />
@@ -657,7 +704,7 @@ var __objRest = (source, exclude) => {
                 <option value="To Receive" selected>Lent (To Receive)</option>
                 <option value="To Pay">Borrowed (To Pay)</option>
               </select>
-              <button type="submit" class="rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">+ Track Entry</button>
+              <button type="submit" class="rounded-full bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-extrabold min-h-[44px]">+ Track Entry</button>
             </div>
           </form>
 
@@ -674,93 +721,9 @@ var __objRest = (source, exclude) => {
                   <button type="button" data-fin-del="${d.id}" class="w-10 h-10 rounded-full bg-[#FFD6D6]/70 dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold">✕</button>
                 </div>
               </div>
-            `).join("") : '<div class="pastel-empty-state !py-6"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">No pending borrowed or lent entries.</p></div>'}
+            `).join("") : '<div class="pastel-empty-state !py-5"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">No pending borrowed or lent entries.</p></div>'}
           </div>
         </div>
-      </div>
-    `;
-  }
-  function renderCalculators() {
-    return `
-      <div class="space-y-4">
-        <div id="oneoraMoneyFinCalcEmbed"></div>
-
-        <details class="pastel-stage3-card p-4 sm:p-5">
-          <summary class="text-xs sm:text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] cursor-pointer select-none min-h-[40px] flex items-center justify-between">
-            <span>More Quick Calculators (Compound Interest, Fuel, Bill Split &amp; Salary)</span>
-            <span>▾</span>
-          </summary>
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4">
-          <!-- SIP Calculator -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">SIP Wealth Calculator</h4>
-            <input type="number" id="calcSipAmt" value="5000" placeholder="Monthly SIP (₹)" class="pastel-pill-input w-full text-xs font-bold" />
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcSipRate" value="12" step="0.5" placeholder="Return % p.a." class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcSipYears" value="10" placeholder="Years" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcSipBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Calculate SIP</button>
-            <p id="calcSipOut" class="text-xs font-extrabold text-[#115E42] dark:text-[#6EE7B7] tabular-nums"></p>
-          </div>
-
-          <!-- Compound Interest -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Compound Interest</h4>
-            <input type="number" id="calcCiP" value="100000" placeholder="Principal (₹)" class="pastel-pill-input w-full text-xs font-bold" />
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcCiR" value="8" step="0.5" placeholder="Rate % p.a." class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcCiT" value="5" placeholder="Years" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcCiBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Calculate CI</button>
-            <p id="calcCiOut" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] tabular-nums"></p>
-          </div>
-
-          <!-- Fuel Cost & Mileage -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Fuel Cost &amp; Mileage</h4>
-            <input type="number" id="calcFuelDist" value="120" placeholder="Distance (km)" class="pastel-pill-input w-full text-xs font-bold" />
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcFuelMil" value="45" placeholder="Mileage (km/L)" class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcFuelPrice" value="105" placeholder="Price/L (₹)" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcFuelBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Calculate Fuel</button>
-            <p id="calcFuelOut" class="text-xs font-extrabold text-[#8A4600] dark:text-[#FCD34D] tabular-nums"></p>
-          </div>
-
-          <!-- Discount Calculator -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Discount Calculator</h4>
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcDiscPrice" value="1999" placeholder="MRP (₹)" class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcDiscPct" value="25" placeholder="Discount %" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcDiscBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Calculate Price</button>
-            <p id="calcDiscOut" class="text-xs font-extrabold text-[#8E1B3B] dark:text-[#FCA5A5] tabular-nums"></p>
-          </div>
-
-          <!-- Bill Splitter -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Group Bill Splitter</h4>
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcSplitTotal" value="2400" placeholder="Total Bill (₹)" class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcSplitPeople" value="4" min="1" placeholder="People" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcSplitBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Split Bill</button>
-            <p id="calcSplitOut" class="text-xs font-extrabold text-[#115E42] dark:text-[#6EE7B7] tabular-nums"></p>
-          </div>
-
-          <!-- Salary Take-Home Estimator -->
-          <div class="pastel-stage3-card p-5 space-y-2.5">
-            <h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Monthly Salary Estimator</h4>
-            <div class="grid grid-cols-2 gap-2">
-              <input type="number" id="calcSalCtc" value="600000" placeholder="Annual CTC (₹)" class="pastel-pill-input text-xs font-bold" />
-              <input type="number" id="calcSalDed" value="12" placeholder="Deduction %" class="pastel-pill-input text-xs font-bold" />
-            </div>
-            <button type="button" id="calcSalBtn" class="w-full py-2.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Estimate In-Hand</button>
-            <p id="calcSalOut" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] tabular-nums"></p>
-          </div>
-          </div>
-        </details>
       </div>
     `;
   }
@@ -771,13 +734,68 @@ var __objRest = (source, exclude) => {
     } catch (e) {}
   }
   function bindEvents(root) {
-    root.querySelectorAll("[data-money-tab]").forEach((btn) => {
+    root.querySelectorAll("[data-money-tile]").forEach((btn) => {
       btn.addEventListener("click", () => {
         moneyHaptic("select");
-        activeSubTab = btn.getAttribute("data-money-tab") || "overview";
+        activeSubTab = normalizeMoneyTab(btn.getAttribute("data-money-tile"));
         render();
       });
     });
+
+    const backHubBtn = root.querySelector("#moneyBackHubBtn");
+    if (backHubBtn) {
+      backHubBtn.addEventListener("click", () => {
+        moneyHaptic("light");
+        activeSubTab = "hub";
+        render();
+      });
+    }
+
+    root.querySelectorAll("[data-money-quick-add]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        moneyHaptic("select");
+        addDefaultType = btn.getAttribute("data-money-quick-add") === "income" ? "income" : "expense";
+        activeSubTab = "add";
+        render();
+        const amtInp = document.getElementById("moneyTxAmount");
+        if (amtInp) setTimeout(() => amtInp.focus(), 60);
+      });
+    });
+
+    root.querySelectorAll("[data-open-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (typeof global.openOneoraTool === "function") {
+          global.openOneoraTool(btn.getAttribute("data-open-tool"), { sub: btn.getAttribute("data-open-sub") || "" });
+        }
+      });
+    });
+
+    const seeAllBtn = root.querySelector("#moneySeeAllTxBtn");
+    if (seeAllBtn) {
+      seeAllBtn.addEventListener("click", () => {
+        moneyHaptic("select");
+        activeSubTab = "transactions";
+        render();
+      });
+    }
+
+    root.querySelectorAll("[data-money-amt-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const amtEl = root.querySelector("#moneyTxAmount");
+        if (amtEl) amtEl.value = btn.getAttribute("data-money-amt-preset") || "";
+      });
+    });
+
+    root.querySelectorAll("[data-money-rep-exp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.getAttribute("data-money-rep-exp");
+        moneyHaptic("medium");
+        if (kind === "pdf") exportPdf();
+        else if (kind === "xlsx") exportExcel();
+        else exportCsv();
+      });
+    });
+
     const expPdf = root.querySelector("#moneyQuickExportPdf");
     const expXlsx = root.querySelector("#moneyQuickExportXlsx");
     const expCsv = root.querySelector("#moneyQuickExportCsv");
@@ -788,6 +806,7 @@ var __objRest = (source, exclude) => {
     const catSel = root.querySelector("#moneyTxCategory");
     if (typeSel && catSel) {
       typeSel.addEventListener("change", () => {
+        addDefaultType = typeSel.value === "income" ? "income" : "expense";
         const list = typeSel.value === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
         catSel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
       });
@@ -835,6 +854,7 @@ var __objRest = (source, exclude) => {
         pendingReceiptDataUrl = "";
         moneyHaptic("success");
         notifyToast("Saved", `${recordType === "income" ? "Income" : "Expense"} of ${fmtMoney(amount)} recorded.`, "success");
+        activeSubTab = "transactions";
         render();
       });
     }
@@ -941,65 +961,26 @@ var __objRest = (source, exclude) => {
         render();
       });
     });
-    const sipBtn = root.querySelector("#calcSipBtn");
-    if (sipBtn) sipBtn.addEventListener("click", () => {
-      const p = Number(root.querySelector("#calcSipAmt").value || 0);
-      const r = Number(root.querySelector("#calcSipRate").value || 0) / 100 / 12;
-      const n = Number(root.querySelector("#calcSipYears").value || 0) * 12;
-      const invested = p * n;
-      const fv = r > 0 ? p * ((Math.pow(1 + r, n) - 1) / r * (1 + r)) : invested;
-      root.querySelector("#calcSipOut").textContent = `Invested: ${fmtMoney(invested)} · Value: ${fmtMoney(fv)}`;
-    });
-    const ciBtn = root.querySelector("#calcCiBtn");
-    if (ciBtn) ciBtn.addEventListener("click", () => {
-      const p = Number(root.querySelector("#calcCiP").value || 0);
-      const r = Number(root.querySelector("#calcCiR").value || 0) / 100;
-      const t = Number(root.querySelector("#calcCiT").value || 0);
-      const a = p * Math.pow(1 + r, t);
-      root.querySelector("#calcCiOut").textContent = `Total: ${fmtMoney(a)} · Interest: ${fmtMoney(a - p)}`;
-    });
-    const fuelBtn = root.querySelector("#calcFuelBtn");
-    if (fuelBtn) fuelBtn.addEventListener("click", () => {
-      const d = Number(root.querySelector("#calcFuelDist").value || 0);
-      const mil = Math.max(0.1, Number(root.querySelector("#calcFuelMil").value || 1));
-      const pr = Number(root.querySelector("#calcFuelPrice").value || 0);
-      const liters = d / mil;
-      const cost = liters * pr;
-      root.querySelector("#calcFuelOut").textContent = `Fuel: ${liters.toFixed(2)} L · Cost: ${fmtMoney(cost)} (${fmtMoney(cost / Math.max(1, d))}/km)`;
-    });
-    const discBtn = root.querySelector("#calcDiscBtn");
-    if (discBtn) discBtn.addEventListener("click", () => {
-      const p = Number(root.querySelector("#calcDiscPrice").value || 0);
-      const d = Number(root.querySelector("#calcDiscPct").value || 0);
-      const save = p * d / 100;
-      root.querySelector("#calcDiscOut").textContent = `Final Price: ${fmtMoney(p - save)} · You Save: ${fmtMoney(save)}`;
-    });
-    const splitBtn = root.querySelector("#calcSplitBtn");
-    if (splitBtn) splitBtn.addEventListener("click", () => {
-      const tot = Number(root.querySelector("#calcSplitTotal").value || 0);
-      const ppl = Math.max(1, Number(root.querySelector("#calcSplitPeople").value || 1));
-      root.querySelector("#calcSplitOut").textContent = `Per Person: ${fmtMoney(tot / ppl)}`;
-    });
-    const salBtn = root.querySelector("#calcSalBtn");
-    if (salBtn) salBtn.addEventListener("click", () => {
-      const ctc = Number(root.querySelector("#calcSalCtc").value || 0);
-      const ded = Number(root.querySelector("#calcSalDed").value || 0);
-      const monthly = ctc * (1 - ded / 100) / 12;
-      root.querySelector("#calcSalOut").textContent = `Est. Monthly In-Hand: ${fmtMoney(monthly)}`;
-    });
   }
   const OneoraMoney = {
     init() {
       render();
     },
     render,
+    isSubOpen() {
+      return activeSubTab !== "hub";
+    },
+    backToHub() {
+      activeSubTab = "hub";
+      render();
+    },
     openSubTab(tab) {
-      activeSubTab = tab || "overview";
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraMoneyTab", { sub: activeSubTab });
+      activeSubTab = normalizeMoneyTab(tab || "hub");
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraMoneyTab", { sub: activeSubTab === "hub" ? "" : activeSubTab });
       render();
     },
     setSubTab(tab) {
-      if (tab) activeSubTab = tab;
+      activeSubTab = tab ? normalizeMoneyTab(tab) : "hub";
       render();
     },
     getSummary() {
@@ -1022,8 +1003,8 @@ var __objRest = (source, exclude) => {
         title: `${r.title} (${fmtMoney(r.amount)})`,
         subtitle: `MONEY · ${r.recordType.toUpperCase()} · ${r.category} · ${r.dateKey}`,
         action: () => {
-          activeSubTab = r.recordType === "budget" || r.recordType === "goal" ? "budgets" : r.recordType === "bill" || r.recordType === "debt" ? "bills" : "transactions";
-          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraMoneyTab");
+          activeSubTab = normalizeMoneyTab(r.recordType === "budget" || r.recordType === "goal" || r.recordType === "bill" || r.recordType === "debt" ? r.recordType : "transactions");
+          if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraMoneyTab");
           render();
         }
       }));

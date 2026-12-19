@@ -19,11 +19,11 @@
     { id: "oneoraMoneyTab", label: "Add Expense", tint: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>' },
     { id: "oneoraPlannerTab:notes", label: "Create Note", tint: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' },
     { id: "oneoraPlannerTab:reminders", label: "Reminder", tint: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' },
-    { id: "dailyUtilitiesHub:dailyPanelSmart", label: "QR Scanner", tint: "bg-[#F3F0FF] text-[#7457E8] dark:bg-[#7457E8]/20 dark:text-[#C4B5FD]", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>' },
+    { id: "toolQrScanScreen", label: "QR Scanner", tint: "bg-[#F3F0FF] text-[#7457E8] dark:bg-[#7457E8]/20 dark:text-[#C4B5FD]", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>' },
     { id: "oneoraCompanionTab:doctemplates", label: "Templates", tint: "bg-[#EEF2FF] text-[#252B55] dark:bg-[#1D2540] dark:text-[#9FAFFF]", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>' },
     { id: "documentCenter:passwords", label: "Pass Vault", tint: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300", icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' }
   ];
-  const DEFAULT_QA_IDS = ["pdfScanner", "pdfReaderTool", "pdfCompress", "pdfMerge", "passportMaker", "oneoraMoneyTab", "oneoraPlannerTab:reminders", "dailyUtilitiesHub:dailyPanelSmart"];
+  const DEFAULT_QA_IDS = ["pdfScanner", "pdfReaderTool", "pdfCompress", "pdfMerge", "passportMaker", "oneoraMoneyTab", "oneoraPlannerTab:reminders", "toolQrScanScreen"];
   function esc(s) {
     return String(s != null ? s : "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -35,7 +35,9 @@
   function getSavedQuickActions() {
     try {
       const arr = JSON.parse(localStorage.getItem(QA_STORAGE_KEY) || "");
-      if (Array.isArray(arr) && arr.length >= 2) return arr;
+      if (Array.isArray(arr) && arr.length >= 2) {
+        return arr.map((id) => (id === "dailyUtilitiesHub:dailyPanelSmart" ? "toolQrScanScreen" : id));
+      }
     } catch (e) {
     }
     return DEFAULT_QA_IDS;
@@ -72,9 +74,10 @@
       global.OneoraCompanion.openSubTab(String(key).split(":")[1]);
       return;
     }
-    const [toolId, sub] = String(key).split(":");
-    if (typeof global.openPdfBondhuTool === "function") {
-      global.openPdfBondhuTool(toolId, sub ? { sub } : {});
+    const [rawToolId, sub] = String(key).split(":");
+    const toolId = rawToolId === "dailyUtilitiesHub" ? "toolQrScanScreen" : rawToolId;
+    if (typeof global.openOneoraTool === "function") {
+      global.openOneoraTool(toolId, (sub && rawToolId !== "dailyUtilitiesHub") ? { sub } : { originSection: "homeDashboard" });
     }
   }
   function renderQuickActions() {
@@ -103,25 +106,29 @@
       const current = new Set(getSavedQuickActions());
       const widgetPrefs = getSavedWidgets();
       listEl.innerHTML = `
-        <p class="text-[11px] font-bold uppercase tracking-wider text-[#777F91] pb-1">Pinned Quick Actions (up to 8)</p>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-[#5C506B] dark:text-[#C5B9DA] pb-1">Pinned Quick Actions (up to 8)</p>
         ${ALL_QUICK_ACTIONS.map((qa) => `
-          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A] cursor-pointer">
-            <span class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">${esc(qa.label)}</span>
-            <input type="checkbox" value="${esc(qa.id)}" ${current.has(qa.id) ? "checked" : ""} class="oneora-qa-chk w-4 h-4 rounded accent-[#7457E8]" />
+          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#221C2E] border border-[var(--oneora-border)] cursor-pointer">
+            <span class="text-xs font-semibold text-[#2B2236] dark:text-[#F5EEFF]">${esc(qa.label)}</span>
+            <input type="checkbox" value="${esc(qa.id)}" ${current.has(qa.id) ? "checked" : ""} class="oneora-qa-chk w-4 h-4 rounded accent-[#5B3FD0]" />
           </label>
         `).join("")}
-        <p class="text-[11px] font-bold uppercase tracking-wider text-[#777F91] pt-3 pb-1">Home Dashboard Sections</p>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-[#5C506B] dark:text-[#C5B9DA] pt-3 pb-1">Home Dashboard Sections</p>
         ${HOME_WIDGET_DEFS.map((w) => `
-          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A] cursor-pointer">
-            <span class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">${esc(w.label)}</span>
-            <input type="checkbox" value="${esc(w.id)}" ${widgetPrefs[w.id] !== false ? "checked" : ""} class="oneora-widget-chk w-4 h-4 rounded accent-[#7457E8]" />
+          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#221C2E] border border-[var(--oneora-border)] cursor-pointer">
+            <span class="text-xs font-semibold text-[#2B2236] dark:text-[#F5EEFF]">${esc(w.label)}</span>
+            <input type="checkbox" value="${esc(w.id)}" ${widgetPrefs[w.id] !== false ? "checked" : ""} class="oneora-widget-chk w-4 h-4 rounded accent-[#5B3FD0]" />
           </label>
         `).join("")}
       `;
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      if (global.OneoraNav) {
+        global.OneoraNav.push("modal:oneoraQaModal", close, { kind: "modal", elementId: "oneoraQaModal" });
+      }
     });
     const close = () => {
+      if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraQaModal");
       modal.classList.add("hidden");
       modal.classList.remove("flex");
     };
@@ -234,7 +241,10 @@
         <p class="text-[11px] font-medium text-[#647087] dark:text-[#A5ADC2] mt-1.5 truncate">${limit > 0 ? "Tap to adjust" : "Tap to set limit"}</p>
       `;
     }
-    const totalAlerts = (plannerSummary ? plannerSummary.upcomingReminders.length : 0) + expiries.length;
+    const noteReminders = (global.OneoraNotes && typeof global.OneoraNotes.getNotes === "function")
+      ? global.OneoraNotes.getNotes().filter((n) => n && n.remindMe)
+      : [];
+    const totalAlerts = (plannerSummary ? plannerSummary.upcomingReminders.length : 0) + expiries.length + noteReminders.length;
     if (notifBadge) {
       notifBadge.textContent = totalAlerts > 9 ? "9+" : String(totalAlerts);
       notifBadge.classList.toggle("hidden", totalAlerts === 0);
@@ -247,6 +257,7 @@
     const closeBtn = document.getElementById("oneoraNotifCloseBtn");
     if (!bellBtn || !modal || !listEl) return;
     const close = () => {
+      if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraNotifModal");
       modal.classList.add("hidden");
       modal.classList.remove("flex");
     };
@@ -258,7 +269,18 @@
       var _a, _b;
       const plannerSummary = ((_a = global.OneoraPlanner) == null ? void 0 : _a.getSummary) ? global.OneoraPlanner.getSummary() : { upcomingReminders: [] };
       const expiries = ((_b = global.OneoraExtras) == null ? void 0 : _b.getUpcomingExpiries) ? global.OneoraExtras.getUpcomingExpiries() : [];
+      const noteReminders = (global.OneoraNotes && typeof global.OneoraNotes.getNotes === "function")
+        ? global.OneoraNotes.getNotes().filter((n) => n && n.remindMe)
+        : [];
       const rows = [];
+      noteReminders.slice(0, 8).forEach((n) => {
+        rows.push(`
+          <button type="button" data-notif-open-note="${esc(n.id)}" class="w-full text-left p-3.5 rounded-2xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E6E9F2] dark:border-[#232C4A] hover:border-[#5B3FD0] transition">
+            <p class="text-xs font-bold text-[#14182B] dark:text-[#F5F6FC]">${esc(n.title || "Note Reminder")}</p>
+            <p class="text-[11px] font-semibold text-[#5B3FD0] dark:text-[#CBBBFF] mt-0.5 tabular-nums">Note Reminder · ${esc(n.remindDate || n.dateKey || "")} ${esc(n.remindTime || "")}</p>
+          </button>
+        `);
+      });
       plannerSummary.upcomingReminders.slice(0, 8).forEach((r) => {
         rows.push(`
           <div class="p-3.5 rounded-2xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E6E9F2] dark:border-[#232C4A]">
@@ -276,8 +298,20 @@
         `);
       });
       listEl.innerHTML = rows.length ? rows.join("") : '<div class="oneora-empty-state my-2"><p class="text-xs font-semibold text-[#647087] dark:text-[#A5ADC2]">No pending reminders or expiring documents right now.</p></div>';
+      listEl.querySelectorAll("[data-notif-open-note]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nid = btn.getAttribute("data-notif-open-note");
+          close();
+          if (nid && global.OneoraNotes && typeof global.OneoraNotes.openNote === "function") {
+            global.OneoraNotes.openNote(nid);
+          }
+        });
+      });
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      if (global.OneoraNav) {
+        global.OneoraNav.push("modal:oneoraNotifModal", close, { kind: "modal", elementId: "oneoraNotifModal" });
+      }
     });
   }
   function initUniversalSearchExtensions() {
@@ -303,7 +337,7 @@
         extraMatches.push({
           title: "Profile, Theme, Language & Cloud Sync",
           subtitle: "SETTINGS · Open Profile & Preferences",
-          action: () => global.openPdfBondhuTool && global.openPdfBondhuTool("profileSettingsTab")
+          action: () => global.openOneoraTool && global.openOneoraTool("profileSettingsTab")
         });
       }
       if (/ai|assistant|chat|letter|translate|summarize/i.test(q)) {
@@ -354,11 +388,36 @@
     const userEmailEl = document.getElementById("cloudAccountEmail");
     const lastSyncEl = document.getElementById("cloudLastSyncText");
     const signInBtn = document.getElementById("cloudGoogleSignInBtn");
+    const localBackupBtn = document.getElementById("cloudLocalBackupBtn");
     const syncBtn = document.getElementById("cloudSyncNowBtn");
     const signOutBtn = document.getElementById("cloudSignOutBtn");
     const delCloudBtn = document.getElementById("cloudDeleteDataBtn");
+    const cloudSyncOn = Boolean(
+      global.OneoraConfig && typeof global.OneoraConfig.isCloudSyncEnabled === "function"
+        ? global.OneoraConfig.isCloudSyncEnabled()
+        : (global.FEATURES && global.FEATURES.cloudSync === true)
+    );
+    if (localBackupBtn && !localBackupBtn.dataset.wired) {
+      localBackupBtn.dataset.wired = "1";
+      localBackupBtn.addEventListener("click", () => {
+        const privBtn = document.getElementById("openPrivacyDashboardBtn");
+        if (privBtn) privBtn.click();
+      });
+    }
     if (!signInBtn) return;
     function updateUi(user) {
+      if (!cloudSyncOn) {
+        if (statusText) statusText.textContent = "100% Offline & Local-First (No Login Needed)";
+        if (userEmailEl) userEmailEl.textContent = "Every tool works without an account. Export or restore a JSON backup anytime under Privacy & Backup.";
+        if (lastSyncEl) lastSyncEl.textContent = "Optional Cloud Sync coming soon · Local device storage active";
+        signInBtn.classList.add("hidden");
+        syncBtn == null ? void 0 : syncBtn.classList.add("hidden");
+        signOutBtn == null ? void 0 : signOutBtn.classList.add("hidden");
+        delCloudBtn == null ? void 0 : delCloudBtn.classList.add("hidden");
+        localBackupBtn == null ? void 0 : localBackupBtn.classList.remove("hidden");
+        return;
+      }
+      localBackupBtn == null ? void 0 : localBackupBtn.classList.add("hidden");
       const lastSync = localStorage.getItem("oneoraLastCloudSync");
       if (lastSyncEl) {
         lastSyncEl.textContent = lastSync ? `Last synced: ${new Date(lastSync).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Not synced yet — offline local data is safe on this device.";
@@ -383,7 +442,7 @@
       var _a;
       return updateUi(((_a = e.detail) == null ? void 0 : _a.user) || null);
     });
-    if (global.OneoraCloud) updateUi(global.OneoraCloud.getUser());
+    if (cloudSyncOn && global.OneoraCloud) updateUi(global.OneoraCloud.getUser());
     else updateUi(null);
     signInBtn.addEventListener("click", async () => {
       if (!global.OneoraCloud) {
@@ -462,7 +521,7 @@
       if (global.OneoraExtras) global.OneoraExtras.openAi();
     });
     (_b = document.getElementById("headerSearchFocusBtn")) == null ? void 0 : _b.addEventListener("click", () => {
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("homeDashboard");
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("homeDashboard");
       setTimeout(() => {
         const el = document.getElementById("smartSearchInput");
         if (el) {

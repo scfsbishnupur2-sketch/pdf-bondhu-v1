@@ -60,12 +60,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import com.google.android.play.core.review.ReviewManagerFactory
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -113,13 +116,28 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pendingExternalDocMime: String? = null
     @Volatile private var pendingExternalMultiDocsJson: String? = null
     @Volatile private var pendingShortcutTool: String? = null
+    @Volatile private var pendingShortcutNoteId: String? = null
     @Volatile private var pendingRecoveredScanUrl: String? = null
     private var isFlashlightOn = false
     private var nativeLocationListener: LocationListener? = null
+    private val nativeLocationCancelSignals = mutableListOf<android.os.CancellationSignal>()
     private val chunkedSaveFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
 
     private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            runCatching {
+                getSharedPreferences("oneora_notif_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("asked_once", true)
+                    .apply()
+            }
+            if (::webView.isInitialized && hasLoadedOnce) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('oneora:notifperm', { detail: { granted: ${granted} } }));",
+                    null
+                )
+            }
+        }
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -129,7 +147,7 @@ class MainActivity : AppCompatActivity() {
             val callback = if (wasRendererKilled) null else filePathCallback
             filePathCallback = null
 
-            val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            val camPrefs = getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
             if (cameraPhotoUri == null) {
                 camPrefs.getString("pending_uri", null)?.let { saved ->
                     cameraPhotoUri = runCatching { Uri.parse(saved) }.getOrNull()
@@ -329,6 +347,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -345,6 +364,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView = findViewById(R.id.webView)
+        webView.setBackgroundColor(ContextCompat.getColor(this, R.color.oneora_splash_bg))
         adBannerContainer = findViewById(R.id.adBannerContainer)
         splashOverlay = findViewById(R.id.splashOverlay)
         offlineOverlay = findViewById(R.id.offlineOverlay)
@@ -364,7 +384,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // If user installed a newer APK build, clear any stale OTA cache so new bundled assets load immediately
-        val otaPrefs = getSharedPreferences("pdf_bondhu_ota", Context.MODE_PRIVATE)
+        val otaPrefs = getSharedPreferences("oneora_ota", Context.MODE_PRIVATE)
         if (otaPrefs.getInt("bundled_version_code", -1) != BuildConfig.VERSION_CODE) {
             runCatching {
                 otaDir.deleteRecursively()
@@ -402,6 +422,13 @@ class MainActivity : AppCompatActivity() {
             }
             cameraPhotoFilePath = st.getString("cameraPhotoFilePath")
             cameraPhotoIsMediaStore = st.getBoolean("cameraPhotoIsMediaStore", false)
+            pendingExternalDocUrl = st.getString("pendingExternalDocUrl")
+            pendingExternalDocName = st.getString("pendingExternalDocName")
+            pendingExternalDocMime = st.getString("pendingExternalDocMime")
+            pendingExternalMultiDocsJson = st.getString("pendingExternalMultiDocsJson")
+            pendingShortcutTool = st.getString("pendingShortcutTool")
+            pendingShortcutNoteId = st.getString("pendingShortcutNoteId")
+            pendingRecoveredScanUrl = st.getString("pendingRecoveredScanUrl")
         }
 
         runCatching { configureWebView() }.onFailure {
@@ -410,12 +437,8 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         runCatching { handleIncomingDocumentIntent(intent) }
         runCatching { loadAppUrl() }
-        // Ensure high-priority reminder channel exists early
+        // Ensure high-priority reminder channel exists early (permission prompt is deferred until first reminder)
         runCatching { ReminderReceiver.ensureNotificationChannel(this) }
-        // Defer notification permission prompt slightly so startup & splash never collide on Android 13-15
-        if (::webView.isInitialized) {
-            webView.postDelayed({ runCatching { requestNotificationPermissionIfNeeded() } }, 1500L)
-        }
         checkForOtaUpdateAsync(manualTrigger = false)
     }
 
@@ -424,6 +447,13 @@ class MainActivity : AppCompatActivity() {
         cameraPhotoUri?.let { outState.putString("cameraPhotoUri", it.toString()) }
         cameraPhotoFilePath?.let { outState.putString("cameraPhotoFilePath", it) }
         outState.putBoolean("cameraPhotoIsMediaStore", cameraPhotoIsMediaStore)
+        pendingExternalDocUrl?.let { outState.putString("pendingExternalDocUrl", it) }
+        pendingExternalDocName?.let { outState.putString("pendingExternalDocName", it) }
+        pendingExternalDocMime?.let { outState.putString("pendingExternalDocMime", it) }
+        pendingExternalMultiDocsJson?.let { outState.putString("pendingExternalMultiDocsJson", it) }
+        pendingShortcutTool?.let { outState.putString("pendingShortcutTool", it) }
+        pendingShortcutNoteId?.let { outState.putString("pendingShortcutNoteId", it) }
+        pendingRecoveredScanUrl?.let { outState.putString("pendingRecoveredScanUrl", it) }
     }
 
     private fun recoverCapturedPhotoIntoScanner(uri: Uri, deleteSourceMediaStore: Boolean = false) {
@@ -442,7 +472,7 @@ class MainActivity : AppCompatActivity() {
                 if (destFile.exists() && destFile.length() > 0L) {
                     val localUrl = "./__external_doc__/$token"
                     pendingRecoveredScanUrl = localUrl
-                    getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+                    getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
                         .edit()
                         .putString("pending_recovered_scan_url", localUrl)
                         .apply()
@@ -455,7 +485,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dispatchPendingRecoveredScanToWeb() {
-        val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+        val camPrefs = getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
         val url = pendingRecoveredScanUrl ?: camPrefs.getString("pending_recovered_scan_url", null) ?: return
         val qUrl = JSONObject.quote(url)
         if (::webView.isInitialized) {
@@ -480,6 +510,10 @@ class MainActivity : AppCompatActivity() {
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
                 runCatching {
+                    getSharedPreferences("oneora_notif_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("asked_once", true)
+                        .apply()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
@@ -543,10 +577,12 @@ class MainActivity : AppCompatActivity() {
         if (incoming == null) return
         val action = incoming.action ?: return
 
-        // Handle native Home Screen App Shortcut
+        // Handle native Home Screen App Shortcut or Notification Tap
         val shortcutTool = incoming.getStringExtra("shortcut_tool")
+        val shortcutNoteId = incoming.getStringExtra("shortcut_note_id")
         if (!shortcutTool.isNullOrBlank()) {
             pendingShortcutTool = shortcutTool
+            pendingShortcutNoteId = shortcutNoteId?.takeIf { it.isNotBlank() }
             if (hasLoadedOnce) {
                 dispatchPendingShortcutToWeb()
             }
@@ -575,7 +611,13 @@ class MainActivity : AppCompatActivity() {
 
             ioExecutor.execute {
                 runCatching {
-                    externalDocDir.listFiles()?.forEach { it.delete() }
+                    externalDocDir.mkdirs()
+                    val docCutoff = System.currentTimeMillis() - 60_000L
+                    externalDocDir.listFiles()?.forEach { f ->
+                        if (f.isFile && !f.name.startsWith("recovered_scan_") && f.lastModified() < docCutoff) {
+                            f.delete()
+                        }
+                    }
                     val arr = JSONArray()
                     val stamp = System.currentTimeMillis()
                     uris.take(40).forEachIndexed { idx, uri ->
@@ -656,7 +698,13 @@ class MainActivity : AppCompatActivity() {
 
         ioExecutor.execute {
             runCatching {
-                externalDocDir.listFiles()?.forEach { it.delete() }
+                externalDocDir.mkdirs()
+                val docCutoff = System.currentTimeMillis() - 60_000L
+                externalDocDir.listFiles()?.forEach { f ->
+                    if (f.isFile && !f.name.startsWith("recovered_scan_") && f.lastModified() < docCutoff) {
+                        f.delete()
+                    }
+                }
                 val token = "opened_${System.currentTimeMillis()}.$safeExt"
                 val destFile = File(externalDocDir, token)
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -673,7 +721,7 @@ class MainActivity : AppCompatActivity() {
                 pendingExternalDocMime = finalMime
 
                 runOnUiThread {
-                    if (hasLoadedOnce) {
+                    if (hasLoadedOnce && ::webView.isInitialized) {
                         dispatchPendingExternalDocToWeb()
                     }
                 }
@@ -693,29 +741,51 @@ class MainActivity : AppCompatActivity() {
         val url = pendingExternalDocUrl ?: return
         val name = pendingExternalDocName ?: "Document"
         val mime = pendingExternalDocMime ?: inferMimeFromExtension(name)
+        if (!hasLoadedOnce || !::webView.isInitialized) return
         val qUrl = JSONObject.quote(url)
         val qName = JSONObject.quote(name)
         val qMime = JSONObject.quote(mime)
         webView.evaluateJavascript(
-            "(function(){ if (window.openExternalDocFromAndroid) { window.openExternalDocFromAndroid($qUrl, $qName, $qMime); } else if (window.openExternalPdfFromAndroid) { window.openExternalPdfFromAndroid($qUrl, $qName); } })();",
-            null
-        )
+            "(function(){ if (typeof window.openExternalDocFromAndroid === 'function') { window.openExternalDocFromAndroid($qUrl, $qName, $qMime); return 'ok'; } if (typeof window.openExternalPdfFromAndroid === 'function') { window.openExternalPdfFromAndroid($qUrl, $qName); return 'ok'; } return 'wait'; })();"
+        ) { res ->
+            if (res == "\"ok\"") {
+                if (pendingExternalDocUrl == url) {
+                    pendingExternalDocUrl = null
+                    pendingExternalDocName = null
+                    pendingExternalDocMime = null
+                }
+            } else if (hasLoadedOnce) {
+                webView.postDelayed({ dispatchPendingExternalDocToWeb() }, 350L)
+            }
+        }
     }
 
     private fun dispatchPendingExternalMultiDocsToWeb() {
         val json = pendingExternalMultiDocsJson ?: return
+        if (!hasLoadedOnce || !::webView.isInitialized) return
         val qJson = JSONObject.quote(json)
         webView.evaluateJavascript(
-            "window.openExternalMultiDocsFromAndroid && window.openExternalMultiDocsFromAndroid($qJson);",
-            null
-        )
+            "(function(){ if (typeof window.openExternalMultiDocsFromAndroid === 'function') { window.openExternalMultiDocsFromAndroid($qJson); return 'ok'; } return 'wait'; })();"
+        ) { res ->
+            if (res == "\"ok\"") {
+                if (pendingExternalMultiDocsJson == json) {
+                    pendingExternalMultiDocsJson = null
+                }
+            } else if (hasLoadedOnce) {
+                webView.postDelayed({ dispatchPendingExternalMultiDocsToWeb() }, 350L)
+            }
+        }
     }
 
     private fun dispatchPendingShortcutToWeb() {
         val tool = pendingShortcutTool ?: return
+        val noteId = pendingShortcutNoteId ?: ""
+        pendingShortcutTool = null
+        pendingShortcutNoteId = null
         val qTool = JSONObject.quote(tool)
+        val qNoteId = JSONObject.quote(noteId)
         webView.evaluateJavascript(
-            "window.openPdfBondhuTool && window.openPdfBondhuTool($qTool);",
+            "(function(){ if (window.openOneoraNotificationTarget && ($qTool === 'oneoraNote' || $qTool === 'oneoraDigest')) { window.openOneoraNotificationTarget($qTool, $qNoteId); } else if (window.openOneoraTool) { window.openOneoraTool($qTool, $qNoteId ? { noteId: $qNoteId } : {}); } })();",
             null
         )
     }
@@ -761,7 +831,7 @@ class MainActivity : AppCompatActivity() {
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        settings.userAgentString = "${settings.userAgentString} ONEORAAndroid/${BuildConfig.VERSION_NAME} PDFBondhuAndroid/${BuildConfig.VERSION_NAME}"
+        settings.userAgentString = "${settings.userAgentString} ONEORAAndroid/${BuildConfig.VERSION_NAME}"
 
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
@@ -811,7 +881,7 @@ class MainActivity : AppCompatActivity() {
                     .start()
                 if (otaUpdatePendingApply) {
                     webView.evaluateJavascript(
-                        "window.onPdfBondhuUpdateReady && window.onPdfBondhuUpdateReady();",
+                        "window.onOneoraUpdateReady && window.onOneoraUpdateReady();",
                         null
                     )
                 }
@@ -931,6 +1001,7 @@ class MainActivity : AppCompatActivity() {
                 val safeOrigin = origin ?: ""
                 runOnUiThread {
                     if (hasFineLocationPermission() || hasCoarseLocationPermission()) {
+                        startNativeLocationUpdatesInternal()
                         callback.invoke(safeOrigin, true, false)
                         return@runOnUiThread
                     }
@@ -1007,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val jsDelivrGhPagesBase = if (repo.isNotBlank()) "https://cdn.jsdelivr.net/gh/$repo@gh-pages" else ""
                 val rawMainBase = if (repo.isNotBlank()) "https://raw.githubusercontent.com/$repo/main" else ""
-                val vercelBase = "https://pdf-bondhu-v1.vercel.app"
+                val vercelBase = "https://oneora.app"
 
                 // 1. Primary path: Manifest-driven differential OTA from gh-pages branch (auto-published on EVERY git push!)
                 val manifestBases = listOf(rawGhPagesBase, pagesBase, jsDelivrGhPagesBase, vercelBase)
@@ -1049,7 +1120,7 @@ class MainActivity : AppCompatActivity() {
                 val remoteJs = fetchSmart("app.js", "public/app.js")
 
                 if (remoteHtml.isNullOrBlank() || remoteJs.isNullOrBlank() ||
-                    !(remoteHtml.contains("ONEORA") || remoteHtml.contains("PDF Bondhu")) || remoteJs.length < 5000
+                    !remoteHtml.contains("ONEORA") || remoteJs.length < 5000
                 ) {
                     if (manualTrigger) {
                         notifyWebUpdateStatus("error", "Could not reach GitHub update server. Try again in a moment.")
@@ -1109,7 +1180,7 @@ class MainActivity : AppCompatActivity() {
                     hashBuilder.append("\n---$k---\n").append(v)
                 }
                 val remoteHash = sha256(hashBuilder.toString())
-                val prefs = getSharedPreferences("pdf_bondhu_ota", Context.MODE_PRIVATE)
+                val prefs = getSharedPreferences("oneora_ota", Context.MODE_PRIVATE)
                 val savedHash = prefs.getString("ota_hash", null) ?: computeBundledHash()
 
                 if (remoteHash == savedHash) {
@@ -1190,7 +1261,7 @@ class MainActivity : AppCompatActivity() {
         val remoteFilesObj = remoteJson.optJSONObject("files") ?: return false
         if (remoteBuildHash.isBlank() || remoteFilesObj.length() == 0) return false
 
-        val prefs = getSharedPreferences("pdf_bondhu_ota", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("oneora_ota", Context.MODE_PRIVATE)
         val bundledManifestText = readBundledManifestText()
         val bundledBuildHash = runCatching {
             bundledManifestText?.let { JSONObject(it).optString("buildHash", "") }
@@ -1336,7 +1407,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
                 webView.evaluateJavascript(
-                    "window.onPdfBondhuUpdateReady && window.onPdfBondhuUpdateReady();",
+                    "window.onOneoraUpdateReady && window.onOneoraUpdateReady();",
                     null
                 )
             }
@@ -1348,7 +1419,7 @@ class MainActivity : AppCompatActivity() {
         val m = JSONObject.quote(message)
         runOnUiThread {
             webView.evaluateJavascript(
-                "window.onPdfBondhuUpdateStatus && window.onPdfBondhuUpdateStatus($s, $m);",
+                "window.onOneoraUpdateStatus && window.onOneoraUpdateStatus($s, $m);",
                 null
             )
         }
@@ -1438,6 +1509,7 @@ class MainActivity : AppCompatActivity() {
         override fun handle(path: String): WebResourceResponse? {
             val rawPath = path.trimStart('/').trimEnd('/').ifEmpty { "index.html" }
             val cleanPath = when (rawPath.lowercase()) {
+                "app" -> "index.html"
                 "website", "about", "pricing", "privacy", "terms" -> "landing.html"
                 else -> rawPath
             }
@@ -1651,13 +1723,27 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 candidates.add(LocationManager.FUSED_PROVIDER)
             }
-            candidates.add(LocationManager.GPS_PROVIDER)
             candidates.add(LocationManager.NETWORK_PROVIDER)
+            candidates.add(LocationManager.GPS_PROVIDER)
 
+            val mainExec = ContextCompat.getMainExecutor(this@MainActivity)
             for (provider in candidates) {
                 runCatching {
                     if (lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)) {
-                        lm.requestLocationUpdates(provider, 1500L, 1f, listener, Looper.getMainLooper())
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val cancelSignal = android.os.CancellationSignal()
+                            nativeLocationCancelSignals.add(cancelSignal)
+                            lm.getCurrentLocation(
+                                provider,
+                                cancelSignal,
+                                mainExec
+                            ) { loc ->
+                                if (loc != null) {
+                                    dispatchNativeLocationToWeb(loc)
+                                }
+                            }
+                        }
+                        lm.requestLocationUpdates(provider, 500L, 0f, listener, Looper.getMainLooper())
                     }
                 }
             }
@@ -1665,6 +1751,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopNativeLocationUpdatesInternal() {
+        val signals = nativeLocationCancelSignals.toList()
+        nativeLocationCancelSignals.clear()
+        signals.forEach { sig -> runCatching { sig.cancel() } }
         val listener = nativeLocationListener ?: return
         nativeLocationListener = null
         runCatching {
@@ -1723,7 +1812,7 @@ class MainActivity : AppCompatActivity() {
         cameraPhotoUri = target.uri
         cameraPhotoFilePath = target.filePath
         cameraPhotoIsMediaStore = target.isMediaStore
-        getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+        getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
             .edit()
             .putString("pending_uri", target.uri.toString())
             .putString("pending_path", target.filePath)
@@ -1735,7 +1824,7 @@ class MainActivity : AppCompatActivity() {
         cameraPhotoUri = null
         cameraPhotoFilePath = null
         cameraPhotoIsMediaStore = false
-        getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+        getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
             .edit()
             .remove("pending_uri")
             .remove("pending_path")
@@ -1902,7 +1991,7 @@ class MainActivity : AppCompatActivity() {
      * and deletes the temporary MediaStore capture so Gallery stays clean and WebView never OOMs.
      */
     private fun prepareWebSafeImageUri(rawUri: Uri, deleteSourceMediaStore: Boolean): Uri {
-        val maxEdge = if (isLowRamDevice()) 1800 else 2200
+        val maxEdge = if (isLowRamDevice()) 2048 else 3200
         return runCatching {
             // 1. Read dimensions only (0 KB bitmap RAM)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1915,15 +2004,34 @@ class MainActivity : AppCompatActivity() {
                 return rawUri
             }
 
-            // 2. Read EXIF orientation safely (built-in API 24+)
-            val orientation = runCatching {
+            // 2. Read EXIF orientation + preserve GPS/Date EXIF tags safely (built-in API 24+)
+            var orientation = ExifInterface.ORIENTATION_NORMAL
+            val gpsTagNames = listOf(
+                ExifInterface.TAG_GPS_LATITUDE,
+                ExifInterface.TAG_GPS_LATITUDE_REF,
+                ExifInterface.TAG_GPS_LONGITUDE,
+                ExifInterface.TAG_GPS_LONGITUDE_REF,
+                ExifInterface.TAG_GPS_ALTITUDE,
+                ExifInterface.TAG_GPS_ALTITUDE_REF,
+                ExifInterface.TAG_GPS_DATESTAMP,
+                ExifInterface.TAG_GPS_TIMESTAMP,
+                ExifInterface.TAG_DATETIME
+            )
+            val preservedTags = mutableMapOf<String, String>()
+            runCatching {
                 contentResolver.openInputStream(rawUri)?.use { input ->
-                    ExifInterface(input).getAttributeInt(
+                    val srcExif = ExifInterface(input)
+                    orientation = srcExif.getAttributeInt(
                         ExifInterface.TAG_ORIENTATION,
                         ExifInterface.ORIENTATION_NORMAL
                     )
+                    for (tag in gpsTagNames) {
+                        srcExif.getAttribute(tag)?.let { v ->
+                            if (v.isNotEmpty()) preservedTags[tag] = v
+                        }
+                    }
                 }
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            }
 
             // 3. Calculate power-of-2 inSampleSize to stay well within low-RAM limits
             var inSampleSize = 1
@@ -1982,6 +2090,15 @@ class MainActivity : AppCompatActivity() {
             finalBitmap.recycle()
 
             if (outFile.exists() && outFile.length() > 0L) {
+                if (preservedTags.isNotEmpty()) {
+                    runCatching {
+                        val dstExif = ExifInterface(outFile.absolutePath)
+                        for ((k, v) in preservedTags) {
+                            dstExif.setAttribute(k, v)
+                        }
+                        dstExif.saveAttributes()
+                    }
+                }
                 if (deleteSourceMediaStore) {
                     runCatching { contentResolver.delete(rawUri, null, null) }
                 }
@@ -2338,6 +2455,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getPendingShortcutNoteId(): String {
+            val id = pendingShortcutNoteId ?: return ""
+            pendingShortcutNoteId = null
+            return id
+        }
+
+        @JavascriptInterface
         fun printDocument(jobName: String) {
             runOnUiThread {
                 runCatching {
@@ -2367,8 +2491,73 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun requestInAppReview() {
+            runOnUiThread {
+                runCatching {
+                    val manager = ReviewManagerFactory.create(this@MainActivity)
+                    val request = manager.requestReviewFlow()
+                    request.addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            val reviewInfo = task.result
+                            runCatching {
+                                manager.launchReviewFlow(this@MainActivity, reviewInfo)
+                            }
+                        }
+                        // If Play chooses not to show the review dialog, do nothing per Play policy.
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getDeviceModel(): String {
+            return runCatching {
+                val mfg = Build.MANUFACTURER?.trim().orEmpty()
+                val mdl = Build.MODEL?.trim().orEmpty()
+                if (mdl.startsWith(mfg, ignoreCase = true)) mdl else "$mfg $mdl".trim()
+            }.getOrDefault("Android Device")
+        }
+
+        @JavascriptInterface
+        fun getAndroidVersion(): String {
+            return runCatching {
+                "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+            }.getOrDefault("Android")
+        }
+
+        @JavascriptInterface
+        fun hasCameraPermission(): Boolean {
+            return runCatching {
+                this@MainActivity.hasCameraPermission()
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun hasMicPermission(): Boolean {
+            return runCatching {
+                this@MainActivity.hasAudioPermission()
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
+        fun shouldShowPermissionRationale(kind: String): Boolean {
+            return runCatching {
+                when (kind.trim().lowercase()) {
+                    "camera" -> ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.CAMERA)
+                    "microphone", "mic" -> ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.RECORD_AUDIO)
+                    "location" -> ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                        ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    "notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS)
+                    } else false
+                    else -> false
+                }
+            }.getOrDefault(false)
+        }
+
+        @JavascriptInterface
         fun getPendingRecoveredScanUrl(): String {
-            val camPrefs = getSharedPreferences("pdf_bondhu_cam_state", Context.MODE_PRIVATE)
+            val camPrefs = getSharedPreferences("oneora_cam_state", Context.MODE_PRIVATE)
             val url = pendingRecoveredScanUrl ?: camPrefs.getString("pending_recovered_scan_url", null) ?: return ""
             pendingRecoveredScanUrl = null
             camPrefs.edit().remove("pending_recovered_scan_url").apply()
@@ -2377,16 +2566,21 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun scheduleReminder(title: String, body: String, triggerAtMillis: Long) {
-            scheduleReminder("rem_${System.currentTimeMillis()}", title, body, triggerAtMillis, "none")
+            scheduleReminder("rem_${System.currentTimeMillis()}", title, body, triggerAtMillis, "none", "")
         }
 
         @JavascriptInterface
         fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long) {
-            scheduleReminder(id, title, body, triggerAtMillis, "none")
+            scheduleReminder(id, title, body, triggerAtMillis, "none", "")
         }
 
         @JavascriptInterface
         fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long, repeat: String) {
+            scheduleReminder(id, title, body, triggerAtMillis, repeat, "")
+        }
+
+        @JavascriptInterface
+        fun scheduleReminder(id: String, title: String, body: String, triggerAtMillis: Long, repeat: String, noteId: String) {
             runCatching {
                 ReminderReceiver.scheduleReminder(
                     this@MainActivity,
@@ -2394,33 +2588,65 @@ class MainActivity : AppCompatActivity() {
                     title.ifBlank { "ONEORA Reminder" },
                     body.ifBlank { "Scheduled reminder from ONEORA" },
                     triggerAtMillis,
-                    repeat.ifBlank { "none" }
+                    repeat.ifBlank { "none" },
+                    noteId
                 )
             }
-            // Ensure notifications are permitted on Android 13-15 when the user schedules a reminder
-            // (skip during initial 4s startup sync so it never spams prompts or collides with splash)
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - appLaunchMs > 4_000L && nowMs - lastNotifPromptMs > 10_000L) {
-                runOnUiThread {
-                    val enabled = areNotificationsEnabled()
-                    if (!enabled) {
-                        lastNotifPromptMs = System.currentTimeMillis()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(
-                                this@MainActivity,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            requestNotificationPermissionIfNeeded()
-                        } else {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Please enable ONEORA notifications in Phone Settings so reminders can ring.",
-                                Toast.LENGTH_LONG
-                            ).show()
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                            openNotificationSettings()
+                        } else if (::webView.isInitialized && hasLoadedOnce) {
+                            webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('oneora:notifperm', { detail: { granted: true } }));",
+                                null
+                            )
                         }
+                        return@runOnUiThread
+                    }
+                    val askedBefore = getSharedPreferences("oneora_notif_prefs", Context.MODE_PRIVATE)
+                        .getBoolean("asked_once", false)
+                    val showRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                    if (askedBefore && !showRationale) {
+                        openNotificationSettings()
+                    } else {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                } else {
+                    if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                        openNotificationSettings()
                     }
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasAskedNotificationPermission(): Boolean {
+            return getSharedPreferences("oneora_notif_prefs", Context.MODE_PRIVATE)
+                .getBoolean("asked_once", false)
+        }
+
+        @JavascriptInterface
+        fun shouldShowNotificationRationale(): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            } else {
+                false
             }
         }
 
@@ -2624,6 +2850,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getPlayProductDetailsJson(): String {
+            return billingManager.getProductDetailsJson()
+        }
+
+        @JavascriptInterface
         fun restorePlayPurchases(): String {
             return billingManager.restorePurchases()
         }
@@ -2747,6 +2978,13 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun stopNativeLocationUpdates() {
             stopNativeLocationUpdatesInternal()
+        }
+
+        @JavascriptInterface
+        fun exitApp() {
+            runOnUiThread {
+                finish()
+            }
         }
     }
 

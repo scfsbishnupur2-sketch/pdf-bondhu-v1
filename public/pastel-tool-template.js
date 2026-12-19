@@ -38,7 +38,40 @@
     zipStudioTool: { cat: "office", actionId: "zipCreateActionBtn", altActionId: "zipExtractAllBtn", inputId: "zipCreateInput" },
     // India (#FFF1A8) & Life/Daily (#FFE7C2)
     indiaEssentials: { cat: "india", actionId: null, inputId: null },
-    dailyUtilitiesHub: { cat: "lifemoney", actionId: null, inputId: null }
+    calcHubScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcEmiScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcSipScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcLumpsumScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcGoldScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcGstScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcDiscountScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcPercentageScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcAgeScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcScientificScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcBrokerageScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcRiskRewardScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    calcLoanCompareScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convHubScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convLengthScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convWeightScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convAreaScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convVolumeScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convTemperatureScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convSpeedScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convTimeScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convDataScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convCurrencyScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    convElectricityScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    notesTimerHubScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolNotesScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolTodoScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolShoppingScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolTimerScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolRemindersScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    qrSpeedHubScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolQrScanScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolQrMakerScreen: { cat: "lifemoney", actionId: null, inputId: null },
+    toolSpeedTestScreen: { cat: "lifemoney", actionId: null, inputId: null }
   };
   let stickyObserver = null;
   let activeStickyTarget = null;
@@ -543,8 +576,8 @@
         if (!lastResultCtx || !lastResultCtx.blob) return;
         haptic(12);
         try {
-          if (typeof global.saveBlobToPdfBondhuVault === "function") {
-            await global.saveBlobToPdfBondhuVault(
+          if (typeof global.saveBlobToOneoraVault === "function") {
+            await global.saveBlobToOneoraVault(
               lastResultCtx.blob,
               lastResultCtx.filename,
               lastResultCtx.blob.type || "application/octet-stream",
@@ -560,11 +593,6 @@
       });
     }
     hookResultScreenIntoDownload();
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !modal.classList.contains("hidden")) {
-        closePastelResultScreen();
-      }
-    });
   }
   function hookResultScreenIntoDownload() {
     if (!global.utils || typeof global.utils.downloadBlob !== "function" || global.utils._pastelResultHooked) return;

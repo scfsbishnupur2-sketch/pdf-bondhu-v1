@@ -49,23 +49,58 @@ interface FirestoreErrorInfo {
   };
 }
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+function isCloudSyncFlagEnabled(): boolean {
+  try {
+    const w = window as unknown as {
+      FEATURES?: { cloudSync?: boolean };
+      OneoraConfig?: { isCloudSyncEnabled?: () => boolean };
+    };
+    if (w.OneoraConfig && typeof w.OneoraConfig.isCloudSyncEnabled === 'function') {
+      return Boolean(w.OneoraConfig.isCloudSyncEnabled());
+    }
+    return Boolean(w.FEATURES && w.FEATURES.cloudSync === true);
+  } catch {
+    return false;
+  }
+}
+
+function isFirebaseConfigured(): boolean {
+  return Boolean(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId);
+}
+
+let appInstance: ReturnType<typeof initializeApp> | null = null;
+let dbInstance: ReturnType<typeof getFirestore> | null = null;
+let authInstance: ReturnType<typeof getAuth> | null = null;
+
+function ensureFirebaseServices() {
+  if (!isCloudSyncFlagEnabled() || !isFirebaseConfigured()) {
+    return { app: null, db: null, auth: null };
+  }
+  if (!appInstance) {
+    appInstance = initializeApp(firebaseConfig);
+    dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+    authInstance = getAuth(appInstance);
+  }
+  return { app: appInstance, db: dbInstance, auth: authInstance };
+}
+
+export const db = isCloudSyncFlagEnabled() ? ensureFirebaseServices().db : null;
+export const auth = isCloudSyncFlagEnabled() ? ensureFirebaseServices().auth : null;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const activeAuth = authInstance;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid ?? null,
-      email: auth.currentUser?.email ?? null,
-      emailVerified: auth.currentUser?.emailVerified ?? null,
-      isAnonymous: auth.currentUser?.isAnonymous ?? null,
-      tenantId: auth.currentUser?.tenantId ?? null,
+      userId: activeAuth?.currentUser?.uid ?? null,
+      email: activeAuth?.currentUser?.email ?? null,
+      emailVerified: activeAuth?.currentUser?.emailVerified ?? null,
+      isAnonymous: activeAuth?.currentUser?.isAnonymous ?? null,
+      tenantId: activeAuth?.currentUser?.tenantId ?? null,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        activeAuth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -76,11 +111,6 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   console.error('Firestore Error:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-function isFirebaseConfigured(): boolean {
-  return Boolean(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId);
-}
-void isFirebaseConfigured();
 
 function safeId(raw: string, fallbackPrefix: string): string {
   const cleaned = String(raw || '')
@@ -109,27 +139,33 @@ const authListeners = new Set<AuthListener>();
 let currentUser: User | null = null;
 let authReady = false;
 
-onAuthStateChanged(auth, (user) => {
-  currentUser = user;
-  authReady = true;
-  authListeners.forEach((cb) => {
-    try {
-      cb(user);
-    } catch (err) {
-      console.error('Auth listener error:', err);
-    }
+if (isCloudSyncFlagEnabled() && authInstance) {
+  onAuthStateChanged(authInstance, (user) => {
+    currentUser = user;
+    authReady = true;
+    authListeners.forEach((cb) => {
+      try {
+        cb(user);
+      } catch (err) {
+        console.error('Auth listener error:', err);
+      }
+    });
+    document.dispatchEvent(new CustomEvent('oneora:authchange', { detail: { user } }));
   });
-  document.dispatchEvent(new CustomEvent('oneora:authchange', { detail: { user } }));
-});
+} else {
+  authReady = true;
+}
 
 async function ensureUserProfile(user: User): Promise<void> {
+  const { db: activeDb } = ensureFirebaseServices();
+  if (!activeDb) throw new Error('Optional ONEORA Cloud Sync is not enabled.');
   const uid = user.uid;
   const userPath = `users/${uid}`;
-  const ref = doc(db, 'users', uid);
+  const ref = doc(activeDb, 'users', uid);
 
   let localProfile: { name?: string; defaultAuthor?: string } = {};
   try {
-    localProfile = JSON.parse(localStorage.getItem('oneora_profile_v2') || localStorage.getItem('pdfBondhuProfile_v2') || '{}') || {};
+    localProfile = JSON.parse(localStorage.getItem('oneora_profile_v2') || '{}') || {};
   } catch {
     localProfile = {};
   }
@@ -144,9 +180,9 @@ async function ensureUserProfile(user: User): Promise<void> {
     quickActions = [];
   }
 
-  const rawLang = localStorage.getItem('oneora_lang_v2') || localStorage.getItem('pdfBondhuLang_v2') || 'en';
+  const rawLang = localStorage.getItem('oneora_lang_v2') || 'en';
   const language = rawLang === 'bn' || rawLang === 'hi' ? rawLang : 'en';
-  const rawTheme = localStorage.getItem('oneora_theme_mode_v2') || localStorage.getItem('pdfBondhuThemeMode_v2') || 'system';
+  const rawTheme = localStorage.getItem('oneora_theme_mode_v2') || 'system';
   const theme = rawTheme === 'light' || rawTheme === 'dark' ? rawTheme : 'system';
   const displayName = clampStr(localProfile.name || user.displayName || 'ONEORA User', 100) || 'ONEORA User';
 
@@ -204,15 +240,19 @@ const VALID_PAY_METHODS = new Set(['cash', 'upi', 'bank', 'debit', 'credit', 'ot
 const VALID_FINANCE_STATUS = new Set(['active', 'paid', 'completed', 'settled']);
 
 async function syncNow(): Promise<SyncSummary> {
-  if (!auth.currentUser) {
+  const { db: activeDb, auth: activeAuth } = ensureFirebaseServices();
+  if (!activeDb || !activeAuth) {
+    throw new Error('Optional ONEORA Cloud Sync is coming soon. Your local offline backup is safe.');
+  }
+  if (!activeAuth.currentUser) {
     throw new Error('Sign in with Google first to sync with ONEORA Cloud.');
   }
-  if (!auth.currentUser.emailVerified) {
+  if (!activeAuth.currentUser.emailVerified) {
     throw new Error('Verified Google account email is required for cloud sync.');
   }
 
-  const uid = auth.currentUser.uid;
-  await ensureUserProfile(auth.currentUser);
+  const uid = activeAuth.currentUser.uid;
+  await ensureUserProfile(activeAuth.currentUser);
 
   let pushedPlanner = 0;
   let pulledPlanner = 0;
@@ -221,7 +261,7 @@ async function syncNow(): Promise<SyncSummary> {
 
   // 1. Sync Planner Items (Offline-first: newest updatedAtMs wins; never overwrite newer local data)
   const plannerColPath = `users/${uid}/planner`;
-  const plannerCol = collection(db, 'users', uid, 'planner');
+  const plannerCol = collection(activeDb, 'users', uid, 'planner');
   const plannerQ = query(plannerCol, where('ownerId', '==', uid));
   let remotePlannerDocs = new Map<string, Record<string, unknown>>();
   try {
@@ -245,7 +285,7 @@ async function syncNow(): Promise<SyncSummary> {
   }
 
   // Push newer local planner records to Firestore
-  const plannerBatch = writeBatch(db);
+  const plannerBatch = writeBatch(activeDb);
   let plannerBatchOps = 0;
   for (const [id, item] of localPlannerMap.entries()) {
     const remote = remotePlannerDocs.get(id);
@@ -280,7 +320,7 @@ async function syncNow(): Promise<SyncSummary> {
           .map((c) => clampStr(c, 180))
           .filter(Boolean);
       }
-      plannerBatch.set(doc(db, 'users', uid, 'planner', id), payload);
+      plannerBatch.set(doc(activeDb, 'users', uid, 'planner', id), payload);
       plannerBatchOps += 1;
       pushedPlanner += 1;
       if (plannerBatchOps >= 400) break;
@@ -315,7 +355,7 @@ async function syncNow(): Promise<SyncSummary> {
 
   // 2. Sync Finance Records
   const financeColPath = `users/${uid}/finance`;
-  const financeCol = collection(db, 'users', uid, 'finance');
+  const financeCol = collection(activeDb, 'users', uid, 'finance');
   const financeQ = query(financeCol, where('ownerId', '==', uid));
   let remoteFinanceDocs = new Map<string, Record<string, unknown>>();
   try {
@@ -338,7 +378,7 @@ async function syncNow(): Promise<SyncSummary> {
     localFinanceMap.set(id, { ...rec, id });
   }
 
-  const financeBatch = writeBatch(db);
+  const financeBatch = writeBatch(activeDb);
   let financeBatchOps = 0;
   for (const [id, rec] of localFinanceMap.entries()) {
     const remote = remoteFinanceDocs.get(id);
@@ -368,7 +408,7 @@ async function syncNow(): Promise<SyncSummary> {
         createdAt: remote?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      financeBatch.set(doc(db, 'users', uid, 'finance', id), payload);
+      financeBatch.set(doc(activeDb, 'users', uid, 'finance', id), payload);
       financeBatchOps += 1;
       pushedFinance += 1;
       if (financeBatchOps >= 400) break;
@@ -411,13 +451,14 @@ async function syncNow(): Promise<SyncSummary> {
 }
 
 async function deleteAccountData(): Promise<void> {
-  if (!auth.currentUser) throw new Error('Please sign in first.');
-  const uid = auth.currentUser.uid;
+  const { db: activeDb, auth: activeAuth } = ensureFirebaseServices();
+  if (!activeDb || !activeAuth || !activeAuth.currentUser) throw new Error('Please sign in first.');
+  const uid = activeAuth.currentUser.uid;
 
   for (const sub of ['planner', 'finance'] as const) {
     const subPath = `users/${uid}/${sub}`;
     try {
-      const snap = await getDocs(query(collection(db, 'users', uid, sub), where('ownerId', '==', uid)));
+      const snap = await getDocs(query(collection(activeDb, 'users', uid, sub), where('ownerId', '==', uid)));
       for (const d of snap.docs) {
         await deleteDoc(d.ref);
       }
@@ -427,13 +468,14 @@ async function deleteAccountData(): Promise<void> {
   }
 
   try {
-    await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(activeDb, 'users', uid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }
 
 const OneoraCloud = {
+  isEnabled: () => isCloudSyncFlagEnabled(),
   isReady: () => authReady,
   getUser: () => currentUser,
   onAuthChange: (cb: AuthListener) => {
@@ -442,12 +484,18 @@ const OneoraCloud = {
     return () => authListeners.delete(cb);
   },
   signInWithGoogle: async () => {
-    const result = await signInWithPopup(auth, googleProvider);
+    const { auth: activeAuth } = ensureFirebaseServices();
+    if (!activeAuth) {
+      throw new Error('Optional Cloud Sync is coming soon. Your local offline data is saved on this device.');
+    }
+    const result = await signInWithPopup(activeAuth, googleProvider);
     await ensureUserProfile(result.user);
     return result.user;
   },
   signOut: async () => {
-    await firebaseSignOut(auth);
+    const { auth: activeAuth } = ensureFirebaseServices();
+    if (!activeAuth) return;
+    await firebaseSignOut(activeAuth);
   },
   syncNow,
   deleteAccountData,

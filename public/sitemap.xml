@@ -6,462 +6,507 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://oneora.app/landing.html</loc>
+    <loc>https://oneora.app/app</loc>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://oneora.app/about</loc>
+    <loc>https://oneora.app/about.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://oneora.app/privacy</loc>
+    <loc>https://oneora.app/privacy.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://oneora.app/terms</loc>
+    <loc>https://oneora.app/terms.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://oneora.app/contact</loc>
+    <loc>https://oneora.app/disclaimer.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/document-reader</loc>
+    <loc>https://oneora.app/contact.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/document-reader/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/document-scanner/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/compress-pdf/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/increase-pdf-size/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/merge-pdf/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/split-pdf/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/edit-pdf/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/organize-pdf/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://oneora.app/tools/watermark-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/document-scanner</loc>
+    <loc>https://oneora.app/tools/sign-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/compress-pdf</loc>
+    <loc>https://oneora.app/tools/verify-pdf-signature/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/merge-pdf</loc>
+    <loc>https://oneora.app/tools/lock-unlock-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/split-pdf</loc>
+    <loc>https://oneora.app/tools/pdf-to-images/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/edit-pdf</loc>
+    <loc>https://oneora.app/tools/compare-pdfs/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/organize-pdf</loc>
+    <loc>https://oneora.app/tools/repair-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/watermark-pdf</loc>
+    <loc>https://oneora.app/tools/text-to-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/sign-pdf</loc>
+    <loc>https://oneora.app/tools/pdf-metadata/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/verify-pdf-signature</loc>
+    <loc>https://oneora.app/tools/document-templates/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/lock-unlock-pdf</loc>
+    <loc>https://oneora.app/tools/redact-pdf-pro/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/pdf-to-images</loc>
+    <loc>https://oneora.app/tools/passport-photo-maker/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/compare-pdfs</loc>
+    <loc>https://oneora.app/tools/image-kb-reducer/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/repair-pdf</loc>
+    <loc>https://oneora.app/tools/increase-image-size/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/text-to-pdf</loc>
+    <loc>https://oneora.app/tools/images-to-pdf/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/pdf-metadata</loc>
+    <loc>https://oneora.app/tools/signature-resizer/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/document-templates</loc>
+    <loc>https://oneora.app/tools/id-card-maker/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/redact-pdf-pro</loc>
+    <loc>https://oneora.app/tools/image-cropper/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/passport-photo-maker</loc>
+    <loc>https://oneora.app/tools/image-converter/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/image-kb-reducer</loc>
+    <loc>https://oneora.app/tools/offline-ocr/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/images-to-pdf</loc>
+    <loc>https://oneora.app/tools/social-image-resizer/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/signature-resizer</loc>
+    <loc>https://oneora.app/tools/unicode-bijoy-converter/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/id-card-maker</loc>
+    <loc>https://oneora.app/tools/excel-helper/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/image-cropper</loc>
+    <loc>https://oneora.app/tools/excel-merger/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/image-converter</loc>
+    <loc>https://oneora.app/tools/excel-cleaner/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/offline-ocr</loc>
+    <loc>https://oneora.app/tools/pdf-to-excel/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/social-image-resizer</loc>
+    <loc>https://oneora.app/tools/csv-viewer/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/unicode-bijoy-converter</loc>
+    <loc>https://oneora.app/tools/zip-studio/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/excel-helper</loc>
+    <loc>https://oneora.app/tools/money-manager/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/excel-merger</loc>
+    <loc>https://oneora.app/tools/khata-udhar/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/excel-cleaner</loc>
+    <loc>https://oneora.app/tools/sip-lumpsum-calculator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/pdf-to-excel</loc>
+    <loc>https://oneora.app/tools/gold-price-calculator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/csv-viewer</loc>
+    <loc>https://oneora.app/tools/loan-emi-calculator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/zip-studio</loc>
+    <loc>https://oneora.app/tools/gst-discount-calculator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/money-manager</loc>
+    <loc>https://oneora.app/tools/option-brokerage-calculator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/khata-udhar</loc>
+    <loc>https://oneora.app/tools/loan-comparison/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/sip-lumpsum-calculator</loc>
+    <loc>https://oneora.app/tools/life-planner/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/gold-price-calculator</loc>
+    <loc>https://oneora.app/tools/life-plus-hub/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/loan-emi-calculator</loc>
+    <loc>https://oneora.app/tools/health-fitness/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/gst-discount-calculator</loc>
+    <loc>https://oneora.app/tools/wellness-hub/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/option-brokerage-calculator</loc>
+    <loc>https://oneora.app/tools/daily-calculators/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/life-planner</loc>
+    <loc>https://oneora.app/tools/unit-electricity-converters/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/life-plus-hub</loc>
+    <loc>https://oneora.app/tools/notes/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/health-fitness</loc>
+    <loc>https://oneora.app/tools/todo-list/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/wellness-hub</loc>
+    <loc>https://oneora.app/tools/shopping-list/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/daily-calculators</loc>
+    <loc>https://oneora.app/tools/timer-stopwatch/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/unit-electricity-converters</loc>
+    <loc>https://oneora.app/tools/reminders/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/notes-timer-hub</loc>
+    <loc>https://oneora.app/tools/notes-timer-hub/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/qr-speed-tools</loc>
+    <loc>https://oneora.app/tools/qr-speed-tools/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/direct-whatsapp</loc>
+    <loc>https://oneora.app/tools/direct-whatsapp/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/ai-caption-bio</loc>
+    <loc>https://oneora.app/tools/ai-caption-bio/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/bengali-voice-typing</loc>
+    <loc>https://oneora.app/tools/bengali-voice-typing/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/offline-reminders</loc>
+    <loc>https://oneora.app/tools/offline-reminders/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/internet-speed-test</loc>
+    <loc>https://oneora.app/tools/internet-speed-test/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/land-plot-area-converter</loc>
+    <loc>https://oneora.app/tools/land-plot-area-converter/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/letter-application-drafts</loc>
+    <loc>https://oneora.app/tools/letter-application-drafts/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/india-essentials-portals</loc>
+    <loc>https://oneora.app/tools/india-essentials-portals/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/document-vault</loc>
+    <loc>https://oneora.app/tools/document-vault/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/password-vault</loc>
+    <loc>https://oneora.app/tools/password-vault/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/password-pin-generator</loc>
+    <loc>https://oneora.app/tools/password-pin-generator/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/oneora-ai-assistant</loc>
+    <loc>https://oneora.app/tools/oneora-ai-assistant/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/measure</loc>
+    <loc>https://oneora.app/tools/measure/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/height-distance-measure</loc>
+    <loc>https://oneora.app/tools/height-distance-measure/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/screen-ruler-level</loc>
+    <loc>https://oneora.app/tools/screen-ruler-level/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/volume-helper</loc>
+    <loc>https://oneora.app/tools/volume-helper/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/unit-converter-pro</loc>
+    <loc>https://oneora.app/tools/unit-converter-pro/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/compass</loc>
+    <loc>https://oneora.app/tools/compass/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/metal-detector</loc>
+    <loc>https://oneora.app/tools/metal-detector/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/sound-meter</loc>
+    <loc>https://oneora.app/tools/sound-meter/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/light-meter</loc>
+    <loc>https://oneora.app/tools/light-meter/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/flashlight</loc>
+    <loc>https://oneora.app/tools/flashlight/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/magnifier</loc>
+    <loc>https://oneora.app/tools/magnifier/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/mirror</loc>
+    <loc>https://oneora.app/tools/mirror/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/gps-map-camera</loc>
+    <loc>https://oneora.app/tools/gps-map-camera/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/color-detector</loc>
+    <loc>https://oneora.app/tools/color-detector/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/motion-cam</loc>
+    <loc>https://oneora.app/tools/motion-cam/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/2048</loc>
+    <loc>https://oneora.app/tools/2048/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/tic-tac-toe</loc>
+    <loc>https://oneora.app/tools/tic-tac-toe/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/rock-paper-scissors</loc>
+    <loc>https://oneora.app/tools/rock-paper-scissors/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/tower-block</loc>
+    <loc>https://oneora.app/tools/tower-block/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/cricket-scorer</loc>
+    <loc>https://oneora.app/tools/cricket-scorer/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/coin-toss</loc>
+    <loc>https://oneora.app/tools/coin-toss/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/dice-roller</loc>
+    <loc>https://oneora.app/tools/dice-roller/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/math-game</loc>
+    <loc>https://oneora.app/tools/math-game/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/tug-of-war</loc>
+    <loc>https://oneora.app/tools/tug-of-war/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/lucky-wheel</loc>
+    <loc>https://oneora.app/tools/lucky-wheel/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://oneora.app/tools/spin-the-bottle</loc>
+    <loc>https://oneora.app/tools/spin-the-bottle/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>

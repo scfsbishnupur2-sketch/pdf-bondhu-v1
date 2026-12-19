@@ -1,9 +1,33 @@
 {
-  "rewrites": [
-    { "source": "/website", "destination": "/landing.html" },
-    { "source": "/about", "destination": "/landing.html" },
-    { "source": "/pricing", "destination": "/landing.html" },
-    { "source": "/privacy", "destination": "/landing.html" },
-    { "source": "/terms", "destination": "/landing.html" }
+  "routes": [
+    {
+      "src": "^/sw\\.js$",
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Service-Worker-Allowed": "/"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(sitemap\\.xml|robots\\.txt|ads\\.txt|version\\.json|ota-manifest\\.json)$",
+      "headers": {
+        "Cache-Control": "public, max-age=300"
+      },
+      "continue": true
+    },
+    { "src": "^/$", "dest": "/landing.html" },
+    { "src": "^/app/$", "status": 308, "headers": { "Location": "/app" } },
+    { "src": "^/app$", "dest": "/index.html" },
+    { "src": "^/website/?$", "dest": "/landing.html" },
+    { "src": "^/pricing/?$", "dest": "/landing.html" },
+    { "src": "^/about/?$", "dest": "/about.html" },
+    { "src": "^/privacy/?$", "dest": "/privacy.html" },
+    { "src": "^/terms/?$", "dest": "/terms.html" },
+    { "src": "^/disclaimer/?$", "dest": "/disclaimer.html" },
+    { "src": "^/contact/?$", "dest": "/contact.html" },
+    { "src": "^/tools/?$", "dest": "/landing.html" },
+    { "src": "^/tools/([^/]+)/?$", "dest": "/tools/$1/index.html" },
+    { "handle": "filesystem" },
+    { "src": "^/app/.*$", "dest": "/index.html" }
   ]
 }

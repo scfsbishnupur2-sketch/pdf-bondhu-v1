@@ -19,7 +19,7 @@ var __spreadValues = (a, b) => {
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 (function(global) {
   document.addEventListener("DOMContentLoaded", () => {
-    initDailyUtilitySubTabs();
+    initDailyHubAndScreens();
     initCalculators();
     initUnitConverters();
     initProductivitySuite();
@@ -28,26 +28,92 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function escHtml(s) {
     return String(s != null ? s : "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  function initDailyUtilitySubTabs() {
-    const subBtns = document.querySelectorAll(".daily-subtab-btn");
-    const panels = document.querySelectorAll(".daily-subtab-panel");
-    if (!subBtns.length) return;
-    function openSubTab(targetId) {
-      panels.forEach((p) => p.classList.toggle("hidden", p.id !== targetId));
-      subBtns.forEach((b) => {
-        const act = b.getAttribute("data-subtab") === targetId;
-        b.className = act ? "daily-subtab-btn pastel-pill-tab is-active whitespace-nowrap" : "daily-subtab-btn pastel-pill-tab whitespace-nowrap";
+  function initDailyHubAndScreens() {
+    const SINGLE_CALC_MOUNTS = {
+      calcSipScreen: { mountId: "mountCalcSip", mode: "sip" },
+      calcLumpsumScreen: { mountId: "mountCalcLumpsum", mode: "lumpsum" },
+      calcGoldScreen: { mountId: "mountCalcGold", mode: "gold" },
+      calcDiscountScreen: { mountId: "mountCalcDiscount", mode: "discount" },
+      calcBrokerageScreen: { mountId: "mountCalcBrokerage", mode: "brokerage" },
+      calcRiskRewardScreen: { mountId: "mountCalcRiskReward", mode: "rr" }
+    };
+
+    function mountFinCalcScreen(secId) {
+      const spec = SINGLE_CALC_MOUNTS[secId];
+      if (!spec) return;
+      const mountEl = document.getElementById(spec.mountId);
+      if (mountEl && global.OneoraFinCalc && typeof global.OneoraFinCalc.render === "function") {
+        global.OneoraFinCalc.render(mountEl, spec.mode, { singlePanelOnly: true });
+      }
+    }
+
+    const indiaHubView = document.getElementById("indiaDeskHubView");
+    const indiaPanelView = document.getElementById("indiaDeskPanelView");
+    const indiaBackBtn = document.getElementById("indiaDeskBackBtn");
+    let activeIndiaPanel = "";
+
+    function openIndiaPanel(panelKey) {
+      if (!indiaHubView || !indiaPanelView) return;
+      const panels = indiaPanelView.querySelectorAll("[data-india-panel]");
+      let matched = false;
+      panels.forEach((p) => {
+        const isHit = p.getAttribute("data-india-panel") === panelKey;
+        p.classList.toggle("hidden", !isHit);
+        if (isHit) matched = true;
+      });
+      if (!matched) {
+        closeIndiaPanel();
+        return;
+      }
+      activeIndiaPanel = panelKey;
+      indiaHubView.classList.add("hidden");
+      indiaPanelView.classList.remove("hidden");
+    }
+
+    function closeIndiaPanel() {
+      activeIndiaPanel = "";
+      if (indiaPanelView) indiaPanelView.classList.add("hidden");
+      if (indiaHubView) indiaHubView.classList.remove("hidden");
+    }
+
+    if (indiaHubView) {
+      indiaHubView.querySelectorAll("[data-india-open]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openIndiaPanel(btn.getAttribute("data-india-open") || "");
+        });
       });
     }
-    subBtns.forEach((btn) => {
-      btn.addEventListener("click", () => openSubTab(btn.getAttribute("data-subtab")));
-    });
-    global.openDailyUtilitySubTab = (subId) => {
-      if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("dailyUtilitiesHub");
-      }
-      openSubTab(subId);
+    if (indiaBackBtn) {
+      indiaBackBtn.addEventListener("click", () => {
+        if (global.OneoraNav && typeof global.OneoraNav.peek === "function") {
+          const top = global.OneoraNav.peek();
+          if (top && top.id === "sub:indiaEssentials" && global.OneoraNav.pop()) return;
+        }
+        closeIndiaPanel();
+      });
+    }
+
+    global.OneoraIndiaDesk = {
+      isSubOpen: () => Boolean(activeIndiaPanel),
+      backToHub: () => {
+        if (!activeIndiaPanel) return false;
+        closeIndiaPanel();
+        return true;
+      },
+      openPanel: openIndiaPanel
     };
+
+    document.addEventListener("oneora:sectionchange", (ev) => {
+      const sid = ev && ev.detail ? ev.detail.sectionId : "";
+      if (SINGLE_CALC_MOUNTS[sid]) {
+        mountFinCalcScreen(sid);
+      }
+      if (sid === "indiaEssentials") {
+        const sub = ev && ev.detail ? ev.detail.sub : "";
+        if (sub) openIndiaPanel(sub);
+        else closeIndiaPanel();
+      }
+    });
   }
   function initCalculators() {
     const exprEl = document.getElementById("calcExprDisplay");
@@ -151,6 +217,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     [gstAmt, gstRate, gstMode].forEach((el) => el && el.addEventListener("input", calcGst));
     [gstRate, gstMode].forEach((el) => el && el.addEventListener("change", calcGst));
     calcGst();
+    const dailyGstCalcBtn = document.getElementById("dailyGstCalcBtn");
+    if (dailyGstCalcBtn) {
+      dailyGstCalcBtn.addEventListener("click", () => {
+        calcGst();
+        if (global.OneoraFinCalc && typeof global.OneoraFinCalc.openGstResult === "function") {
+          global.OneoraFinCalc.openGstResult({
+            amount: Math.max(0, parseFloat((gstAmt && gstAmt.value) || "0") || 0),
+            pct: parseFloat((gstRate && gstRate.value) || "18") || 18,
+            qty: 1,
+            direction: (gstMode && gstMode.value) || "add",
+            taxType: "intra"
+          });
+        }
+      });
+    }
     const emiP = document.getElementById("emiPrincipal");
     const emiR = document.getElementById("emiRate");
     const emiN = document.getElementById("emiMonths");
@@ -177,6 +258,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     [emiP, emiR, emiN].forEach((el) => el && el.addEventListener("input", calcEmi));
     calcEmi();
+    const dailyEmiCalcBtn = document.getElementById("dailyEmiCalcBtn");
+    if (dailyEmiCalcBtn) {
+      dailyEmiCalcBtn.addEventListener("click", () => {
+        calcEmi();
+        if (global.OneoraFinCalc && typeof global.OneoraFinCalc.openEmiResult === "function") {
+          global.OneoraFinCalc.openEmiResult({
+            principal: Math.max(0, parseFloat((emiP && emiP.value) || "0") || 0),
+            rate: Math.max(0, parseFloat((emiR && emiR.value) || "0") || 0),
+            tenure: Math.max(1, parseInt((emiN && emiN.value) || "12", 10) || 12),
+            tenureUnit: "months",
+            extraMonthly: 0
+          });
+        }
+      });
+    }
     const pctA = document.getElementById("pctInputA");
     const pctB = document.getElementById("pctInputB");
     const pctMode = document.getElementById("pctModeSelect");
@@ -233,14 +329,110 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     [dateStart, dateEnd].forEach((el) => el && el.addEventListener("change", calcDateDiff));
     calcDateDiff();
+
+    const lcAmtA = document.getElementById("loanCmpAmtA");
+    const lcRateA = document.getElementById("loanCmpRateA");
+    const lcMoA = document.getElementById("loanCmpMonthsA");
+    const lcAmtB = document.getElementById("loanCmpAmtB");
+    const lcRateB = document.getElementById("loanCmpRateB");
+    const lcMoB = document.getElementById("loanCmpMonthsB");
+    const lcEmiAOut = document.getElementById("loanCmpEmiA");
+    const lcIntAOut = document.getElementById("loanCmpIntA");
+    const lcTotAOut = document.getElementById("loanCmpTotA");
+    const lcEmiBOut = document.getElementById("loanCmpEmiB");
+    const lcIntBOut = document.getElementById("loanCmpIntB");
+    const lcTotBOut = document.getElementById("loanCmpTotB");
+    const lcBadgeA = document.getElementById("loanCompareBadgeA");
+    const lcBadgeB = document.getElementById("loanCompareBadgeB");
+    const lcBanner = document.getElementById("loanCmpSummaryBanner");
+    const lcCopyBtn = document.getElementById("loanCmpCopyBtn");
+    const lcReportBtn = document.getElementById("loanCmpReportBtn");
+    let lastLoanCmpSummary = "";
+
+    function computeSingleLoan(P, annualR, months) {
+      const r = annualR / 12 / 100;
+      const emi = r === 0 ? P / months : P * r * Math.pow(1 + r, months) / (Math.pow(1 + r, months) - 1);
+      const total = emi * months;
+      const interest = Math.max(0, total - P);
+      return { P, annualR, months, emi, interest, total };
+    }
+
+    function trLc(key, fb) {
+      try {
+        if (global.OneoraI18n && typeof global.OneoraI18n.t === "function") return global.OneoraI18n.t(key, fb);
+      } catch (e) {}
+      return fb;
+    }
+
+    function calcLoanCompare() {
+      if (!lcAmtA || !lcBanner) return;
+      const a = computeSingleLoan(
+        Math.max(0, parseFloat(lcAmtA.value) || 0),
+        Math.max(0, parseFloat((lcRateA && lcRateA.value) || "0") || 0),
+        Math.max(1, parseInt((lcMoA && lcMoA.value) || "12", 10) || 12)
+      );
+      const b = computeSingleLoan(
+        Math.max(0, parseFloat((lcAmtB && lcAmtB.value) || "0") || 0),
+        Math.max(0, parseFloat((lcRateB && lcRateB.value) || "0") || 0),
+        Math.max(1, parseInt((lcMoB && lcMoB.value) || "12", 10) || 12)
+      );
+      const fmt = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
+      if (lcEmiAOut) lcEmiAOut.textContent = fmt(a.emi);
+      if (lcIntAOut) lcIntAOut.textContent = fmt(a.interest);
+      if (lcTotAOut) lcTotAOut.textContent = fmt(a.total);
+      if (lcEmiBOut) lcEmiBOut.textContent = fmt(b.emi);
+      if (lcIntBOut) lcIntBOut.textContent = fmt(b.interest);
+      if (lcTotBOut) lcTotBOut.textContent = fmt(b.total);
+
+      const totA = Math.round(a.total);
+      const totB = Math.round(b.total);
+      const aBetter = totA < totB;
+      const bBetter = totB < totA;
+      if (lcBadgeA) lcBadgeA.classList.toggle("hidden", !aBetter);
+      if (lcBadgeB) lcBadgeB.classList.toggle("hidden", !bBetter);
+
+      const intDiff = Math.abs(Math.round(a.interest) - Math.round(b.interest));
+      const emiDiff = Math.abs(Math.round(a.emi) - Math.round(b.emi));
+      const labelA = trLc("loanCompareA", "Loan A");
+      const labelB = trLc("loanCompareB", "Loan B");
+      const summary = totA === totB
+        ? trLc("loanCompareSame", "Both loans have the same total cost")
+        : `${aBetter ? labelA : labelB} ${trLc("loanCompareSaveWord", "saves")} ${fmt(intDiff)} ${trLc("loanCompareInterestWord", "in total interest")} · ${trLc("loanComparePerMonthDiff", "EMI diff")} ${fmt(emiDiff)}`;
+      lcBanner.textContent = summary;
+      lastLoanCmpSummary = `${labelA}: ${fmt(a.emi)}/mo (${fmt(a.interest)} int)\n${labelB}: ${fmt(b.emi)}/mo (${fmt(b.interest)} int)\n${summary}`;
+    }
+
+    [lcAmtA, lcRateA, lcMoA, lcAmtB, lcRateB, lcMoB].forEach((el) => el && el.addEventListener("input", calcLoanCompare));
+    document.addEventListener("oneora:langchange", calcLoanCompare);
+    if (lcCopyBtn) {
+      lcCopyBtn.addEventListener("click", () => {
+        calcLoanCompare();
+        if (navigator.clipboard && navigator.clipboard.writeText && lastLoanCmpSummary) {
+          navigator.clipboard.writeText(lastLoanCmpSummary).catch(() => {});
+        }
+        if (global.utils && typeof global.utils.showToast === "function") {
+          global.utils.showToast(trLc("loanCompareCopyBtn", "Copy Summary"), lastLoanCmpSummary, "success");
+        }
+      });
+    }
+    if (lcReportBtn) {
+      lcReportBtn.addEventListener("click", () => {
+        calcLoanCompare();
+        if (global.OneoraFinCalc && typeof global.OneoraFinCalc.openLoanCompareResult === "function") {
+          global.OneoraFinCalc.openLoanCompareResult({
+            principalA: Math.max(0, parseFloat((lcAmtA && lcAmtA.value) || "0") || 0),
+            rateA: Math.max(0, parseFloat((lcRateA && lcRateA.value) || "0") || 0),
+            monthsA: Math.max(1, parseInt((lcMoA && lcMoA.value) || "12", 10) || 12),
+            principalB: Math.max(0, parseFloat((lcAmtB && lcAmtB.value) || "0") || 0),
+            rateB: Math.max(0, parseFloat((lcRateB && lcRateB.value) || "0") || 0),
+            monthsB: Math.max(1, parseInt((lcMoB && lcMoB.value) || "12", 10) || 12)
+          });
+        }
+      });
+    }
+    calcLoanCompare();
   }
   function initUnitConverters() {
-    const catSel = document.getElementById("convCategorySelect");
-    const valInput = document.getElementById("convValueInput");
-    const fromSel = document.getElementById("convFromSelect");
-    const toSel = document.getElementById("convToSelect");
-    const swapBtn = document.getElementById("convSwapBtn");
-    const outEl = document.getElementById("convResultOut");
     const UNITS = {
       length: {
         m: { label: "Meter (m)", factor: 1 },
@@ -269,7 +461,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         sqft: { label: "Sq. Foot (ft²)", factor: 0.092903 },
         acre: { label: "Acre", factor: 4046.8564 },
         hectare: { label: "Hectare", factor: 1e4 },
-        bigha: { label: "Bigha (WB Standard ~1337.8 m²)", factor: 1337.8037 },
+        bigha: { label: "Bigha (WB ~1337.8 m²)", factor: 1337.8037 },
         katha: { label: "Katha (WB ~66.89 m²)", factor: 66.8902 }
       },
       volume: {
@@ -278,18 +470,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         cum: { label: "Cubic Meter (m³)", factor: 1e3 },
         gal: { label: "US Gallon", factor: 3.78541 }
       },
-      electricity: {
-        kwh: { label: "Unit / kWh", factor: 1e3 },
-        wh: { label: "Watt-hour (Wh)", factor: 1 },
-        mwh: { label: "Megawatt-hour (MWh)", factor: 1e6 },
-        kj: { label: "Kilojoule (kJ)", factor: 0.277778 }
-      },
-      data: {
-        mb: { label: "Megabyte (MB)", factor: 1048576 },
-        kb: { label: "Kilobyte (KB)", factor: 1024 },
-        gb: { label: "Gigabyte (GB)", factor: 1073741824 },
-        tb: { label: "Terabyte (TB)", factor: 1099511627776 },
-        b: { label: "Byte (B)", factor: 1 }
+      speed: {
+        kmh: { label: "km/h", factor: 1 / 3.6 },
+        ms: { label: "m/s", factor: 1 },
+        mph: { label: "mph", factor: 0.44704 },
+        kn: { label: "Knot (kn)", factor: 0.514444 },
+        fts: { label: "ft/s", factor: 0.3048 }
       },
       time: {
         s: { label: "Second (s)", factor: 1 },
@@ -297,59 +483,101 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         hr: { label: "Hour (hr)", factor: 3600 },
         day: { label: "Day", factor: 86400 },
         wk: { label: "Week", factor: 604800 }
+      },
+      data: {
+        mb: { label: "Megabyte (MB)", factor: 1048576 },
+        kb: { label: "Kilobyte (KB)", factor: 1024 },
+        gb: { label: "Gigabyte (GB)", factor: 1073741824 },
+        tb: { label: "Terabyte (TB)", factor: 1099511627776 },
+        b: { label: "Byte (B)", factor: 1 }
       }
     };
-    function populateUnits() {
-      if (!catSel || !fromSel || !toSel) return;
-      const map = UNITS[catSel.value] || UNITS.length;
+    const UNIT_HINTS = {
+      length: "Convert meters, kilometers, feet, inches, and miles.",
+      weight: "Convert kilograms, grams, pounds, ounces, and tons.",
+      area: "Convert sq meters, sq feet, acres, hectares, and bigha.",
+      volume: "Convert liters, milliliters, cubic meters, and gallons.",
+      temperature: "Convert between Celsius, Fahrenheit, and Kelvin.",
+      speed: "Convert km/h, m/s, mph, knots, and ft/s.",
+      time: "Convert seconds, minutes, hours, days, and weeks.",
+      data: "Convert bytes, KB, MB, GB, and TB."
+    };
+
+    document.querySelectorAll("[data-unit-conv-cat]").forEach((sec) => {
+      const cat = sec.getAttribute("data-unit-conv-cat");
+      const host = sec.querySelector(".unit-conv-host");
+      const map = UNITS[cat];
+      if (!host || !map) return;
       const keys = Object.keys(map);
-      const opts = keys.map((k) => `<option value="${k}">${map[k].label}</option>`).join("");
-      fromSel.innerHTML = `<option value="" disabled>From unit...</option>${opts}`;
-      toSel.innerHTML = `<option value="" disabled>To unit...</option>${opts}`;
+      const opts = keys.map((k) => `<option value="${k}">${escHtml(map[k].label)}</option>`).join("");
+      host.innerHTML = `
+        <div class="pastel-stage3-card p-5 space-y-4">
+          <p class="text-[13px] text-[#5C506B] dark:text-[#C5B9DA]">${escHtml(UNIT_HINTS[cat] || "Instant offline conversion.")}</p>
+          <div>
+            <label class="block text-xs font-semibold text-[#5C506B] dark:text-[#C5B9DA] mb-1">Value</label>
+            <input type="number" value="1" step="any" data-uc-val="1" class="pastel-pill-input w-full text-sm font-bold tabular-nums min-h-[44px]" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-11 gap-2.5 items-end">
+            <div class="sm:col-span-5">
+              <label class="block text-xs font-semibold text-[#5C506B] dark:text-[#C5B9DA] mb-1">From</label>
+              <select data-uc-from="1" class="pastel-pill-input w-full text-sm font-semibold min-h-[44px]">${opts}</select>
+            </div>
+            <div class="sm:col-span-1 flex justify-center">
+              <button type="button" data-uc-swap="1" title="Swap Units" class="w-full sm:w-11 h-11 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A] font-extrabold">⇄</button>
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block text-xs font-semibold text-[#5C506B] dark:text-[#C5B9DA] mb-1">To</label>
+              <select data-uc-to="1" class="pastel-pill-input w-full text-sm font-semibold min-h-[44px]">${opts}</select>
+            </div>
+          </div>
+          <div data-uc-out="1" class="rounded-[18px] bg-[#E4D9FF]/65 dark:bg-[#2D2347] px-4 py-3 text-base font-extrabold text-[#3E26A0] dark:text-[#E4D9FF] tabular-nums">—</div>
+        </div>
+      `;
+      const valInput = host.querySelector("[data-uc-val]");
+      const fromSel = host.querySelector("[data-uc-from]");
+      const toSel = host.querySelector("[data-uc-to]");
+      const swapBtn = host.querySelector("[data-uc-swap]");
+      const outEl = host.querySelector("[data-uc-out]");
       if (keys.length > 0) fromSel.value = keys[0];
       if (keys.length > 1) toSel.value = keys[1];
-      computeConvert();
-    }
-    function computeConvert() {
-      if (!catSel || !valInput || !outEl) return;
-      const cat = catSel.value;
-      const v = parseFloat(valInput.value);
-      if (isNaN(v)) {
-        outEl.textContent = "0";
-        return;
+
+      function compute() {
+        const v = parseFloat(valInput.value);
+        if (isNaN(v)) {
+          outEl.textContent = "0";
+          return;
+        }
+        const f = fromSel.value;
+        const t = toSel.value;
+        let res = 0;
+        if (cat === "temperature") {
+          let c = v;
+          if (f === "f") c = (v - 32) * (5 / 9);
+          else if (f === "k") c = v - 273.15;
+          if (t === "c") res = c;
+          else if (t === "f") res = c * (9 / 5) + 32;
+          else res = c + 273.15;
+        } else {
+          res = v * map[f].factor / map[t].factor;
+        }
+        const formatted = Math.abs(res) >= 1e5 || (Math.abs(res) > 0 && Math.abs(res) < 1e-4)
+          ? res.toExponential(4)
+          : Number(res.toFixed(6)).toString();
+        outEl.textContent = `${formatted} ${map[t].label}`;
       }
-      const f = fromSel.value;
-      const t = toSel.value;
-      let res = 0;
-      if (cat === "temperature") {
-        let c = v;
-        if (f === "f") c = (v - 32) * (5 / 9);
-        else if (f === "k") c = v - 273.15;
-        if (t === "c") res = c;
-        else if (t === "f") res = c * (9 / 5) + 32;
-        else res = c + 273.15;
-      } else {
-        const map = UNITS[cat];
-        res = v * map[f].factor / map[t].factor;
-      }
-      const formatted = Math.abs(res) >= 1e5 || Math.abs(res) > 0 && Math.abs(res) < 1e-4 ? res.toExponential(4) : Number(res.toFixed(6)).toString();
-      outEl.textContent = `${formatted} ${UNITS[cat][t].label}`;
-    }
-    if (catSel) {
-      catSel.addEventListener("change", populateUnits);
-      valInput.addEventListener("input", computeConvert);
-      fromSel.addEventListener("change", computeConvert);
-      toSel.addEventListener("change", computeConvert);
-      if (swapBtn) {
-        swapBtn.addEventListener("click", () => {
-          const tmp = fromSel.value;
-          fromSel.value = toSel.value;
-          toSel.value = tmp;
-          computeConvert();
-        });
-      }
-      populateUnits();
-    }
+
+      valInput.addEventListener("input", compute);
+      fromSel.addEventListener("change", compute);
+      toSel.addEventListener("change", compute);
+      swapBtn.addEventListener("click", () => {
+        const tmp = fromSel.value;
+        fromSel.value = toSel.value;
+        toSel.value = tmp;
+        compute();
+      });
+      compute();
+    });
+
     const elecUnits = document.getElementById("elecBillUnits");
     const elecRate = document.getElementById("elecBillRate");
     const elecFixed = document.getElementById("elecBillFixed");
@@ -378,6 +606,75 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     [elecUnits, elecRate, elecFixed].forEach((el) => el && el.addEventListener("input", calcElecBill));
     calcElecBill();
+
+    // Currency Converter (Offline Reference + Custom Rate)
+    const currAmt = document.getElementById("currAmtInput");
+    const currFrom = document.getElementById("currFromSelect");
+    const currTo = document.getElementById("currToSelect");
+    const currSwap = document.getElementById("currSwapBtn");
+    const currCustom = document.getElementById("currCustomRateInput");
+    const currOut = document.getElementById("currResultOut");
+    const currNote = document.getElementById("currRateNote");
+    const CURR_PER_USD = {
+      USD: 1.0,
+      INR: 84.5,
+      EUR: 0.92,
+      GBP: 0.79,
+      AED: 3.6725,
+      SAR: 3.75,
+      BDT: 119.5,
+      SGD: 1.34,
+      JPY: 152.0,
+      AUD: 1.53,
+      CAD: 1.39
+    };
+    const CURR_SYM = {
+      USD: "$",
+      INR: "₹",
+      EUR: "€",
+      GBP: "£",
+      AED: "AED ",
+      SAR: "SAR ",
+      BDT: "৳",
+      SGD: "S$",
+      JPY: "¥",
+      AUD: "A$",
+      CAD: "C$"
+    };
+    function calcCurrency() {
+      if (!currAmt || !currFrom || !currTo || !currOut) return;
+      const amt = Math.max(0, parseFloat(currAmt.value) || 0);
+      const fromCode = currFrom.value || "USD";
+      const toCode = currTo.value || "INR";
+      const customVal = currCustom ? parseFloat(currCustom.value) : NaN;
+      const rate = !isNaN(customVal) && customVal > 0
+        ? customVal
+        : (CURR_PER_USD[toCode] || 1) / (CURR_PER_USD[fromCode] || 1);
+      const converted = amt * rate;
+      const locale = toCode === "INR" ? "en-IN" : "en-US";
+      const maxFrac = toCode === "JPY" ? 0 : 2;
+      currOut.textContent = (CURR_SYM[toCode] || "") + converted.toLocaleString(locale, {
+        minimumFractionDigits: maxFrac,
+        maximumFractionDigits: maxFrac
+      });
+      if (currNote) {
+        currNote.textContent = `1 ${fromCode} = ${rate.toFixed(4)} ${toCode} (${!isNaN(customVal) && customVal > 0 ? "Custom rate" : "Offline reference rate"})`;
+      }
+    }
+    if (currAmt && currFrom && currTo) {
+      [currAmt, currCustom].forEach((el) => el && el.addEventListener("input", calcCurrency));
+      [currFrom, currTo].forEach((el) => el && el.addEventListener("change", calcCurrency));
+      if (currSwap) {
+        currSwap.addEventListener("click", () => {
+          const tmp = currFrom.value;
+          currFrom.value = currTo.value;
+          currTo.value = tmp;
+          if (currCustom && currCustom.value) currCustom.value = "";
+          calcCurrency();
+        });
+      }
+      calcCurrency();
+    }
   }
   function initProductivitySuite() {
     const noteTitle = document.getElementById("prodNoteTitle");
@@ -890,7 +1187,7 @@ ${body}`;
       const today = /* @__PURE__ */ new Date();
       const firstDay = new Date(y, m, 1).getDay();
       const daysInMonth = new Date(y, m + 1, 0).getDate();
-      const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+      const i18n = global.OneoraI18n;
       const monthName = new Date(y, m, 1).toLocaleDateString(i18n ? i18n.getLocale() : "en-IN", { month: "long", year: "numeric" });
       calMonthLabel.textContent = monthName;
       const cells = [];
@@ -1032,7 +1329,25 @@ ${body}`;
       }
       return String(r.when || "").replace("T", " ");
     }
+    function syncQuickReminderNative(r) {
+      if (global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function") {
+        try {
+          const rid = r.id || `quick_${r.triggerAt || Date.now()}`;
+          global.AndroidBridge.scheduleReminder(
+            rid,
+            String(r.title || "ONEORA Reminder"),
+            "Scheduled reminder from ONEORA",
+            Number(r.triggerAt || Date.now() + 60000),
+            "none",
+            ""
+          );
+        } catch (e) {}
+      }
+    }
     function renderReminders() {
+      if (global.OneoraNotes && typeof global.OneoraNotes.refreshAllStatusBanners === "function") {
+        global.OneoraNotes.refreshAllStatusBanners();
+      }
       if (!remList) return;
       const items = loadJson(REM_KEY, []);
       if (!items.length) {
@@ -1052,9 +1367,17 @@ ${body}`;
       remList.querySelectorAll(".rem-del").forEach((b) => {
         b.addEventListener("click", () => {
           const arr = loadJson(REM_KEY, []);
-          arr.splice(parseInt(b.getAttribute("data-idx"), 10), 1);
+          const idx = parseInt(b.getAttribute("data-idx"), 10);
+          const removed = arr.splice(idx, 1)[0];
           saveJson(REM_KEY, arr);
+          if (removed && removed.id && global.AndroidBridge && typeof global.AndroidBridge.cancelReminder === "function") {
+            try { global.AndroidBridge.cancelReminder(removed.id); } catch (e) {}
+          }
           renderReminders();
+          if (global.OneoraNotes) {
+            global.OneoraNotes.renderHomeTodayChips();
+            global.OneoraNotes.syncDailyDigestAlarm();
+          }
         });
       });
     }
@@ -1067,10 +1390,17 @@ ${body}`;
           return;
         }
         const triggerAt = computeNextTriggerMs(when);
+        const rec = { id: `qrem_${Date.now()}`, title, when, triggerAt, fired: false };
         const arr = loadJson(REM_KEY, []);
-        arr.unshift({ title, when, triggerAt, fired: false });
+        arr.unshift(rec);
         saveJson(REM_KEY, arr);
         remTitle.value = "";
+        syncQuickReminderNative(rec);
+        if (global.OneoraNotes) {
+          global.OneoraNotes.maybeAskNotificationPermissionOnFirstReminder();
+          global.OneoraNotes.renderHomeTodayChips();
+          global.OneoraNotes.syncDailyDigestAlarm();
+        }
         renderReminders();
         global.utils.showToast("Reminder Set", `"${title}" scheduled for ${new Date(triggerAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`);
       };
@@ -1094,6 +1424,7 @@ ${body}`;
       if (changed) {
         saveJson(REM_KEY, arr);
         renderReminders();
+        if (global.OneoraNotes) global.OneoraNotes.renderHomeTodayChips();
       }
     }, 15e3);
   }

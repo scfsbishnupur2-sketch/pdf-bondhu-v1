@@ -1,16 +1,23 @@
 {
-  "id": "./",
+  "id": "/app",
   "name": "ONEORA — Everyday Documents, Money & Life",
   "short_name": "ONEORA",
-  "description": "Offline-first PDF Studio, All-Document Reader, Image Tools, India ID Helpers, Finance, Planner & Encrypted Vault.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Offline-first PDF Studio, Photo Lab, Work Desk, Everyday Hub, Bharat Desk, Private Vault, Smart Lab & Play Zone.",
+  "start_url": "/app",
+  "scope": "/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone"],
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
   "orientation": "any",
   "background_color": "#FFF7EE",
   "theme_color": "#5B3FD0",
-  "categories": ["productivity", "utilities", "finance"],
+  "categories": [
+    "productivity",
+    "utilities",
+    "finance"
+  ],
   "icons": [
     {
       "src": "./pwa-192x192.png",
@@ -38,7 +45,7 @@
     }
   ],
   "share_target": {
-    "action": "./?share_target=1",
+    "action": "/app?share_target=1",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
@@ -73,18 +80,38 @@
   },
   "file_handlers": [
     {
-      "action": "./?open=doc",
+      "action": "/app?open=doc",
       "accept": {
-        "application/pdf": [".pdf"],
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-        "application/msword": [".doc"],
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
-        "application/vnd.ms-excel": [".xls"],
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
-        "application/vnd.ms-powerpoint": [".ppt"],
-        "text/csv": [".csv"],
-        "application/rtf": [".rtf"],
-        "text/plain": [".txt"]
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+          ".docx"
+        ],
+        "application/msword": [
+          ".doc"
+        ],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx"
+        ],
+        "application/vnd.ms-excel": [
+          ".xls"
+        ],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+          ".pptx"
+        ],
+        "application/vnd.ms-powerpoint": [
+          ".ppt"
+        ],
+        "text/csv": [
+          ".csv"
+        ],
+        "application/rtf": [
+          ".rtf"
+        ],
+        "text/plain": [
+          ".txt"
+        ]
       }
     }
   ],
@@ -93,43 +120,80 @@
       "name": "Scan Document",
       "short_name": "Scan",
       "description": "Scan documents, bills & notes to PDF in one tap",
-      "url": "./?shortcut=pdfScanner",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=pdfScanner",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "Merge PDF",
       "short_name": "Merge PDF",
       "description": "Combine multiple PDFs cleanly offline",
-      "url": "./?shortcut=pdfMerge",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=pdfMerge",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "Add Expense",
       "short_name": "Add Expense",
       "description": "Record an expense or income in ONEORA Money",
-      "url": "./?shortcut=oneoraMoneyTab&action=add_expense",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=oneoraMoneyTab&action=add_expense",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "All-Document Reader",
       "short_name": "Read Docs",
       "description": "Open PDF, Word, Excel & PowerPoint offline",
-      "url": "./?shortcut=pdfReaderTool",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=pdfReaderTool",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "Increase PDF Size",
       "short_name": "Increase PDF",
       "description": "Increase PDF file size to exact KB or MB offline",
-      "url": "./?shortcut=pdfIncreaseSize",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=pdfIncreaseSize",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "Increase Image Size",
       "short_name": "Increase Img",
       "description": "Increase JPG, PNG or WebP file size to exact KB or MB offline",
-      "url": "./?shortcut=imageIncreaseSize",
-      "icons": [{ "src": "./pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/app?shortcut=imageIncreaseSize",
+      "icons": [
+        {
+          "src": "./pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
-  ]
+  ],
+  "homepage_url": "https://oneora.app/"
 }

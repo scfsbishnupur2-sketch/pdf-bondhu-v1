@@ -359,8 +359,8 @@
       vaultBtn.addEventListener("click", async function () {
         if (!outputBlob) return;
         fireHaptic("medium");
-        if (typeof global.saveBlobToPdfBondhuVault === "function") {
-          await global.saveBlobToPdfBondhuVault(outputBlob, outputFilename, "application/pdf", "Personal");
+        if (typeof global.saveBlobToOneoraVault === "function") {
+          await global.saveBlobToOneoraVault(outputBlob, outputFilename, "application/pdf", "Personal");
         } else {
           triggerDownload(outputBlob, outputFilename);
         }
@@ -937,8 +937,8 @@
       vaultBtn.addEventListener("click", async function () {
         if (!outputBlob) return;
         fireHaptic("medium");
-        if (typeof global.saveBlobToPdfBondhuVault === "function") {
-          await global.saveBlobToPdfBondhuVault(outputBlob, outputFilename, outputBlob.type || "image/jpeg", "Personal");
+        if (typeof global.saveBlobToOneoraVault === "function") {
+          await global.saveBlobToOneoraVault(outputBlob, outputFilename, outputBlob.type || "image/jpeg", "Personal");
         } else {
           triggerDownload(outputBlob, outputFilename);
         }

@@ -1,8 +1,8 @@
-name: Build ONEORA 3.0 (APK & Play Store AAB)
+name: ONEORA Android Debug & Manual APK Check
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ master ]
   workflow_dispatch:
     inputs:
       app_url:
@@ -11,11 +11,11 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-android:
-    name: Build Signed APK & Play Store AAB
+    name: Build Debug-Signed APK (API 36)
     runs-on: ubuntu-latest
 
     steps:
@@ -43,53 +43,10 @@ jobs:
             printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_DIR/licenses/android-sdk-license"
           fi
 
-      - name: Setup Gradle 8.13
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-
-      - name: Restore Cached Fallback Signing Keystore (when Secrets not set)
-        uses: actions/cache@v4
-        with:
-          path: android/keystore/oneora-fallback.jks
-          key: oneora-fallback-keystore-v1
-
-      - name: Prepare Release Signing Keystore (Fixed Secret or Persistent Fallback)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          SECRET_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          mkdir -p android/keystore
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASS" ] && [ -n "$SECRET_KEY_ALIAS" ] && [ -n "$SECRET_KEY_PASS" ]; then
-            KEYSTORE_FILE="${{ github.workspace }}/android/keystore/oneora-release.jks"
-            echo "Using permanent signing keystore from GitHub Secrets (seamless upgrades enabled)."
-            printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
-          else
-            KEYSTORE_FILE="${{ github.workspace }}/android/keystore/oneora-fallback.jks"
-            if [ ! -f "$KEYSTORE_FILE" ]; then
-              echo "::warning::KEYSTORE_BASE64 secret not configured. Creating persistent cached fallback keystore."
-              keytool -genkeypair -v \
-                -storetype PKCS12 \
-                -keystore "$KEYSTORE_FILE" \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -alias pdfbondhu \
-                -storepass pdfbondhu123 \
-                -keypass pdfbondhu123 \
-                -dname "CN=ONEORA, OU=Mobile, O=Nayak, L=Kolkata, ST=WB, C=IN"
-            else
-              echo "Reusing cached fallback signing keystore for consistent APK upgrades."
-            fi
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=pdfbondhu123" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=pdfbondhu" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=pdfbondhu123" >> "$GITHUB_ENV"
-          fi
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
@@ -105,75 +62,35 @@ jobs:
           rm -rf android/app/src/main/assets/www
           mkdir -p android/app/src/main/assets/www
           cp -r dist/* android/app/src/main/assets/www/
-          rm -rf android/app/src/main/assets/www/assets/aistudio
+          rm -rf android/app/src/main/assets/www/assets/aistudio android/app/src/main/assets/www/tools
           test -f android/app/src/main/assets/www/ota-manifest.json
           ls -lh android/app/src/main/assets/www
-          ls -lh android/app/src/main/assets/www/vendor
 
-      - name: Build Signed Release APK & Play Store AAB
+      - name: Build Debug-Signed APK
         working-directory: android
-        env:
-          ADMOB_APP_ID_RELEASE: ${{ secrets.ADMOB_APP_ID_RELEASE }}
-          ADMOB_BANNER_UNIT_ID_RELEASE: ${{ secrets.ADMOB_BANNER_UNIT_ID_RELEASE }}
-          ADMOB_NATIVE_UNIT_ID_RELEASE: ${{ secrets.ADMOB_NATIVE_UNIT_ID_RELEASE }}
-          ADMOB_REWARDED_UNIT_ID_RELEASE: ${{ secrets.ADMOB_REWARDED_UNIT_ID_RELEASE }}
         run: |
           GRADLE_PROPS=(-PGITHUB_REPO="${{ github.repository }}")
           APP_URL_INPUT="${{ github.event.inputs.app_url }}"
           if [ -n "$APP_URL_INPUT" ]; then
             GRADLE_PROPS+=(-PAPP_URL="$APP_URL_INPUT")
           fi
-          if [ -n "$ADMOB_APP_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_APP_ID_RELEASE="$ADMOB_APP_ID_RELEASE")
-          fi
-          if [ -n "$ADMOB_BANNER_UNIT_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_BANNER_UNIT_ID_RELEASE="$ADMOB_BANNER_UNIT_ID_RELEASE")
-          fi
-          if [ -n "$ADMOB_NATIVE_UNIT_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_NATIVE_UNIT_ID_RELEASE="$ADMOB_NATIVE_UNIT_ID_RELEASE")
-          fi
-          if [ -n "$ADMOB_REWARDED_UNIT_ID_RELEASE" ]; then
-            GRADLE_PROPS+=(-PADMOB_REWARDED_UNIT_ID_RELEASE="$ADMOB_REWARDED_UNIT_ID_RELEASE")
-          fi
-          gradle assembleRelease bundleRelease "${GRADLE_PROPS[@]}" --no-daemon
+          gradle assembleDebug "${GRADLE_PROPS[@]}" --no-daemon
 
-      - name: Verify APK Signature & Prepare Release Artifacts
+      - name: Verify Debug APK Signature & Prepare Artifact
         run: |
+          VERSION_NAME=$(grep -E '^ONEORA_VERSION_NAME=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          VERSION_CODE=$(grep -E '^ONEORA_VERSION_CODE=' android/gradle.properties | cut -d'=' -f2 | tr -d '\r')
           mkdir -p apk-output
-          cp android/app/build/outputs/apk/release/app-release.apk apk-output/ONEORA-3.0.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab apk-output/ONEORA-3.0.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk "apk-output/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}-debug.apk"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::apksigner not found in ANDROID_HOME/build-tools"
-            exit 1
-          fi
-          "$APKSIGNER" verify --verbose --print-certs apk-output/ONEORA-3.0.apk
-          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name zipalign -type f 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -n "$ZIPALIGN" ]; then
-            "$ZIPALIGN" -c -v 4 apk-output/ONEORA-3.0.apk >/dev/null
-            echo "APK 4-byte zipalign check passed."
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "apk-output/ONEORA-${VERSION_NAME}-vc${VERSION_CODE}-debug.apk"
           fi
           ls -lh apk-output
 
-      - name: Upload APK & Play Store AAB Artifacts
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ONEORA-3.0-Release
+          name: ONEORA-Debug-APK
           path: apk-output/
-          retention-days: 90
-
-      - name: Publish Direct Download Release
-        uses: softprops/action-gh-release@v2
-        continue-on-error: true
-        with:
-          tag_name: v3.0-latest
-          name: ONEORA 3.1 (APK & Play Store AAB)
-          body: |
-            **ONEORA — One App, More Possibilities**
-            - Download `ONEORA-3.0.apk` to install directly on Android phones (`com.oneora.app`).
-            - Future web/UI updates arrive automatically inside the app via OTA (no reinstall needed).
-            - Upload `ONEORA-3.0.aab` to Google Play Console for Play Store release.
-          files: |
-            apk-output/ONEORA-3.0.apk
-            apk-output/ONEORA-3.0.aab
-          make_latest: true
+          retention-days: 30

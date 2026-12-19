@@ -8,7 +8,9 @@
   "use strict";
 
   var CMP_KEY = "oneora_cmp_consent_v1";
-  var ALLOWED_SLOTS = { home: true, category: true, result: true };
+  var ALLOWED_SLOTS = { home: true, category: true, result: true, landing: true, tool: true };
+  var WEB_ALLOWED_SLOTS = { landing: true, tool: true, result: true };
+  var NATIVE_ALLOWED_SLOTS = { home: true, category: true, result: true };
   var BLOCKED_SECTIONS = {
     pdfScanner: true,
     oneoraCamToolsTool: true,
@@ -60,7 +62,7 @@
       enabled: false,
       isAdsEnabled: function () { return false; },
       adSenseClientId: "",
-      adSenseSlots: { home: "", category: "", result: "" },
+      adSenseSlots: { landing: "", tool: "", result: "", home: "", category: "" },
       adMobSlots: { home: "", category: "", result: "" }
     };
   }
@@ -70,11 +72,11 @@
     var enabled = typeof cfg.isAdsEnabled === "function" ? cfg.isAdsEnabled() : Boolean(cfg.enabled);
     if (!enabled) return false;
     try {
-      if (global.OneoraMonetization && typeof global.OneoraMonetization.getEntitlement === "function") {
-        var ent = global.OneoraMonetization.getEntitlement();
-        if (ent && (ent.adsDisabled || ent.plan === "plus" || ent.plan === "pro")) {
-          return false;
-        }
+      if (typeof global.hasFeature === "function" && global.hasFeature("no_ads")) {
+        return false;
+      }
+      if (global.OneoraMonetization && typeof global.OneoraMonetization.hasFeature === "function" && global.OneoraMonetization.hasFeature("no_ads")) {
+        return false;
       }
     } catch (e) {}
     return true;
@@ -150,17 +152,36 @@
     if (!isAdsEnabled()) {
       return { allowed: false, reason: "ads_disabled_in_config" };
     }
-    if (BLOCKED_SECTIONS[activeSectionId]) {
-      return { allowed: false, reason: "blocked_camera_scanner_or_vault" };
-    }
-    if (slotKey === "home" && activeSectionId !== "homeDashboard") {
-      return { allowed: false, reason: "home_not_active" };
-    }
-    if (slotKey === "category" && activeSectionId !== "pastelCategoryScreen") {
-      return { allowed: false, reason: "category_not_active" };
-    }
-    if (slotKey === "result" && !isResultModalOpen) {
-      return { allowed: false, reason: "result_modal_closed" };
+    var nativeApp = isNativeApp();
+    if (nativeApp) {
+      if (!NATIVE_ALLOWED_SLOTS[slotKey]) {
+        return { allowed: false, reason: "native_slot_disallowed" };
+      }
+      if (BLOCKED_SECTIONS[activeSectionId]) {
+        return { allowed: false, reason: "blocked_camera_scanner_or_vault" };
+      }
+      if (slotKey === "home" && activeSectionId !== "homeDashboard") {
+        return { allowed: false, reason: "home_not_active" };
+      }
+      if (slotKey === "category" && activeSectionId !== "pastelCategoryScreen") {
+        return { allowed: false, reason: "category_not_active" };
+      }
+      if (slotKey === "result" && !isResultModalOpen) {
+        return { allowed: false, reason: "result_modal_closed" };
+      }
+    } else {
+      // Web AdSense policy: ONLY on landing, SEO tool pages, and result pages (never over buttons or inside tool screens)
+      if (!WEB_ALLOWED_SLOTS[slotKey]) {
+        return { allowed: false, reason: "web_ads_restricted_to_landing_tool_result" };
+      }
+      if (slotKey === "result") {
+        if (BLOCKED_SECTIONS[activeSectionId]) {
+          return { allowed: false, reason: "blocked_camera_scanner_or_vault" };
+        }
+        if (!isResultModalOpen) {
+          return { allowed: false, reason: "result_modal_closed" };
+        }
+      }
     }
     if (!global.navigator || !global.navigator.onLine) {
       return { allowed: false, reason: "offline" };
@@ -169,6 +190,37 @@
       return { allowed: false, reason: "awaiting_cmp_consent" };
     }
     return { allowed: true, reason: "eligible", personalized: getConsent().personalized };
+  }
+
+  function ensureStandaloneAdStyles() {
+    if (document.getElementById("oneoraStandaloneAdStyles") || document.querySelector('link[href*="oneora-design-system.css"]')) {
+      return;
+    }
+    var style = document.createElement("style");
+    style.id = "oneoraStandaloneAdStyles";
+    style.textContent =
+      ".oneora-ad-slot.hidden,.oneora-cmp-banner.hidden{display:none!important;}" +
+      ".oneora-ad-slot{margin:24px auto;max-width:960px;clear:both;}" +
+      ".oneora-ad-shell{border-radius:16px;border:1px solid rgba(116,87,232,0.18);background:rgba(116,87,232,0.04);padding:12px 14px;overflow:hidden;}" +
+      ".oneora-ad-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;opacity:0.8;margin-bottom:8px;}" +
+      ".oneora-ad-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(116,87,232,0.14);color:#5B3FD0;font-size:10px;text-transform:uppercase;letter-spacing:0.06em;}" +
+      ".oneora-ad-remove-link{background:none;border:none;color:#5B3FD0;font-weight:700;font-size:11px;cursor:pointer;text-decoration:underline;padding:4px;}" +
+      ".oneora-ad-placeholder-body{padding:14px 10px;text-align:center;font-size:12px;opacity:0.8;}" +
+      ".oneora-ad-placeholder-title{font-weight:800;margin-bottom:4px;}" +
+      ".oneora-cmp-banner{position:fixed;left:16px;right:16px;bottom:16px;z-index:95;display:flex;justify-content:center;pointer-events:none;}" +
+      ".oneora-cmp-card{pointer-events:auto;width:100%;max-width:560px;background:#FFFFFF;color:#171B2C;border:1px solid #E5E7EB;border-radius:20px;padding:18px;box-shadow:0 20px 50px rgba(16,21,42,0.22);font-family:inherit;}" +
+      "html.dark .oneora-cmp-card{background:#191F33;color:#F5F6FC;border-color:rgba(255,255,255,0.12);}" +
+      ".oneora-cmp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px;}" +
+      ".oneora-cmp-eyebrow{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#5B3FD0;margin:0 0 2px;}" +
+      ".oneora-cmp-title{font-size:16px;font-weight:800;margin:0;}" +
+      ".oneora-cmp-close{width:34px;height:34px;border-radius:10px;border:1px solid rgba(0,0,0,0.12);background:transparent;color:inherit;cursor:pointer;font-weight:800;}" +
+      ".oneora-cmp-body,.oneora-cmp-status{font-size:12.5px;line-height:1.55;margin:0 0 10px;opacity:0.88;}" +
+      ".oneora-cmp-actions{display:flex;flex-wrap:wrap;gap:8px;}" +
+      ".oneora-cmp-btn-primary,.oneora-cmp-btn-secondary,.oneora-cmp-btn-ghost{min-height:40px;padding:0 14px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid transparent;}" +
+      ".oneora-cmp-btn-primary{background:#5B3FD0;color:#FFFFFF;}" +
+      ".oneora-cmp-btn-secondary{background:rgba(91,63,208,0.12);color:#5B3FD0;border-color:rgba(91,63,208,0.25);}" +
+      ".oneora-cmp-btn-ghost{background:transparent;color:inherit;border-color:rgba(128,128,128,0.35);}";
+    document.head.appendChild(style);
   }
 
   function ensureAdSenseScriptLoaded(clientId) {
@@ -368,10 +420,10 @@
         '<p class="oneora-cmp-body">' +
           'ONEORA processes your PDFs, images, notes, expenses, and Vault 100% locally. ' +
           (live
-            ? 'No ad scripts load until you choose below. Ads only appear on Home, category lists, and result screens — never inside camera, scanner, or Vault.'
+            ? 'No ad scripts load until you choose below. On the website, ads only appear on landing, tool guide, and result pages — never over buttons, camera, scanner, or Vault.'
             : 'Live ads are currently OFF (Free-First Launch). You can set your preference now for if ads are ever enabled later.') +
         '</p>' +
-        '<p class="oneora-cmp-status">Current choice: <strong>' + esc(statusLabel) + '</strong> · <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>' +
+        '<p class="oneora-cmp-status">Current choice: <strong>' + esc(statusLabel) + '</strong> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>' +
         '<div class="oneora-cmp-actions">' +
           '<button type="button" id="oneoraCmpAcceptBtn" class="oneora-cmp-btn-primary">' + esc(tr("cmpAccept", "Accept Ads")) + '</button>' +
           '<button type="button" id="oneoraCmpNonPersBtn" class="oneora-cmp-btn-secondary">' + esc(tr("cmpNonPersonalized", "Non-Personalized Only")) + '</button>' +
@@ -484,6 +536,9 @@
 
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    if (global.OneoraNav) {
+      global.OneoraNav.push("modal:oneoraRemoveAdsModal", closeRemoveAdsModal, { kind: "modal", elementId: "oneoraRemoveAdsModal" });
+    }
 
     var closeBtn = modal.querySelector("#oneoraRemoveAdsCloseBtn");
     var doneBtn = modal.querySelector("#oneoraRemoveAdsDoneBtn");
@@ -509,6 +564,7 @@
   }
 
   function closeRemoveAdsModal() {
+    if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraRemoveAdsModal");
     var modal = document.getElementById("oneoraRemoveAdsModal");
     if (!modal) return;
     modal.classList.add("hidden");
@@ -516,6 +572,8 @@
   }
 
   function init() {
+    ensureStandaloneAdStyles();
+
     document.addEventListener("oneora:sectionchange", function (e) {
       activeSectionId = (e && e.detail && e.detail.sectionId) || "homeDashboard";
       refreshAllSlots();
@@ -540,12 +598,6 @@
 
     global.addEventListener("online", refreshAllSlots);
     global.addEventListener("offline", refreshAllSlots);
-
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") {
-        closeRemoveAdsModal();
-      }
-    });
 
     var removeAdsBtn = document.getElementById("openRemoveAdsBtn");
     if (removeAdsBtn) {
@@ -588,6 +640,8 @@
     hideCmpBanner: hideCmpBanner,
     openRemoveAdsModal: openRemoveAdsModal,
     closeRemoveAdsModal: closeRemoveAdsModal,
-    ALLOWED_SLOTS: ["home", "category", "result"]
+    ALLOWED_SLOTS: ["landing", "tool", "result", "home", "category"],
+    WEB_ALLOWED_SLOTS: ["landing", "tool", "result"],
+    NATIVE_ALLOWED_SLOTS: ["home", "category", "result"]
   };
 })(window);

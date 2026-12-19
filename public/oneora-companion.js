@@ -3,7 +3,10 @@
   const SEC_VAULT_KEY = "oneoraSecVault_v1";
   const LEGACY_MONEY_KEY = "oneoraFinanceRecords_v1";
   const LEGACY_PLANNER_KEY = "oneoraPlannerItems_v1";
-  let activeTab = "lifeplus";
+  let activeTab = "hub"; // hub | lifeplus | lifestyle | doctemplates | securityplus
+  let lifePlusSubTab = "hub"; // hub | shopping | birthdays | routine
+  let lifestyleSubTab = "hub"; // hub | exercise | medicines | sleep | goals
+  let compParentHub = "hub";
   let activeDocType = "invoice";
   let secUnlockedKey = null;
   let secDecryptedCache = null;
@@ -315,44 +318,33 @@
       toast("PDF Export Failed", err instanceof Error ? err.message : "Unable to build PDF.", "error");
     }
   }
-  function render(subTab) {
-    if (subTab && ["lifeplus", "doctemplates", "lifestyle", "securityplus"].includes(subTab)) {
-      activeTab = subTab;
-    }
-    const root = document.getElementById("oneoraCompanionRoot");
-    if (!root) return;
-    const tabs = [
-      { id: "lifeplus", label: "Life+" },
-      { id: "doctemplates", label: "Doc Templates" },
-      { id: "lifestyle", label: "Lifestyle" },
-      { id: "securityplus", label: "Password Vault" }
-    ];
-    root.innerHTML = `
-      <div class="space-y-5">
-        <div class="oneora-surface p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p class="text-[11px] font-bold uppercase tracking-wider text-[#7457E8] dark:text-[#B4A5FF]">ONEORA Everyday Companion</p>
-              <h2 class="text-2xl sm:text-3xl font-extrabold text-[#171B2C] dark:text-[#F5F6FC] tracking-tight mt-0.5">Life, Templates, Wellness &amp; Security</h2>
-              <p class="text-xs sm:text-sm text-[#777F91] dark:text-[#A5ADC2] mt-1">100% offline-first modules with IndexedDB durability and AES-256 encryption.</p>
-            </div>
-          </div>
-          <div class="oneora-segmented grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            ${tabs.map((t) => `
-              <button type="button" data-comp-tab="${t.id}" class="oneora-seg-btn ${activeTab === t.id ? "is-active" : ""}">${t.label}</button>
-            `).join("")}
-          </div>
-        </div>
+  const COMP_ALL_TILES = [
+    { tab: "lifeplus", sub: "shopping", title: "Shopping List", desc: "Groceries & cost check-off", bg: "linear-gradient(135deg,#0284C7,#06B6D4)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>' },
+    { tab: "lifeplus", sub: "birthdays", title: "Birthdays", desc: "Countdown & yearly alerts", bg: "linear-gradient(135deg,#E11D48,#F43F5E)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/></svg>' },
+    { tab: "lifeplus", sub: "routine", title: "Daily Routine", desc: "Morning, afternoon & evening", bg: "linear-gradient(135deg,#D97706,#F59E0B)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/></svg>' },
+    { tab: "lifestyle", sub: "exercise", title: "Exercise", desc: "Daily workout & walk log", bg: "linear-gradient(135deg,#059669,#10B981)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/></svg>' },
+    { tab: "lifestyle", sub: "medicines", title: "Medicines", desc: "Dose log & daily reminders", bg: "linear-gradient(135deg,#0D9488,#14B8A6)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>' },
+    { tab: "lifestyle", sub: "sleep", title: "Sleep Notes", desc: "Bedtime, wake & rest quality", bg: "linear-gradient(135deg,#4F46E5,#6366F1)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' },
+    { tab: "lifestyle", sub: "goals", title: "Personal Goals", desc: "Milestones & progress slider", bg: "linear-gradient(135deg,#7C3AED,#A855F7)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>' },
+    { tab: "doctemplates", sub: "", title: "Doc Templates", desc: "Invoice, Resume, Receipt PDF", bg: "linear-gradient(135deg,#2563EB,#3B82F6)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>' },
+    { tab: "securityplus", sub: "", title: "Password Vault", desc: "AES-256 passwords & notes", bg: "linear-gradient(135deg,#5B3FD0,#7C5CFF)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' }
+  ];
 
-        <div id="oneoraCompanionPanel"></div>
-      </div>
-    `;
-    root.querySelectorAll("[data-comp-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeTab = btn.getAttribute("data-comp-tab");
-        render();
-      });
-    });
+  function getCompanionBackLabel() {
+    if (compParentHub === "lifeplus") return "← Life+";
+    if (compParentHub === "lifestyle") return "← Wellness";
+    return "← Companion & Wellness";
+  }
+
+  function getCompanionScreenTitle() {
+    if (activeTab === "doctemplates") return "Doc Templates";
+    if (activeTab === "securityplus") return "Password Vault";
+    const sub = activeTab === "lifeplus" ? lifePlusSubTab : activeTab === "lifestyle" ? lifestyleSubTab : "";
+    const found = COMP_ALL_TILES.find((t) => t.tab === activeTab && t.sub === sub);
+    return found ? found.title : "Companion Tool";
+  }
+
+  function renderActiveCompanionPanel() {
     const panel = document.getElementById("oneoraCompanionPanel");
     if (!panel) return;
     if (activeTab === "lifeplus") renderLifePlus(panel);
@@ -360,278 +352,400 @@
     else if (activeTab === "lifestyle") renderLifestyle(panel);
     else if (activeTab === "securityplus") renderSecurityPlus(panel);
   }
-  function renderLifePlus(panel) {
-    var _a, _b, _c, _d, _e;
-    const data = loadData();
-    const tKey = todayKey();
-    const checkedRoutines = new Set(data.routineChecks[tKey] || []);
-    const shoppingCheckedTotal = data.shopping.filter((s) => s.done && Number(s.price) > 0).reduce((acc, s) => acc + Number(s.price || 0), 0);
-    const shoppingCheckedCount = data.shopping.filter((s) => s.done).length;
-    const sortedBirthdays = [...data.birthdays].sort((a, b) => daysUntilBirthday(a.date) - daysUntilBirthday(b.date));
-    const routinePct = data.routines.length ? Math.round(data.routines.filter((r) => checkedRoutines.has(r.id)).length / data.routines.length * 100) : 0;
-    panel.innerHTML = `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Shopping List -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Shopping List</h3>
-              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track groceries &amp; essentials, then optionally log spent total to Money.</p>
-            </div>
-            <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${data.shopping.filter((x) => !x.done).length} left</span>
-          </div>
 
-          <form id="compShopForm" class="grid grid-cols-12 gap-2">
-            <input type="text" id="compShopName" required placeholder="Item (e.g. Milk, Rice)" class="col-span-6 oneora-input text-xs" />
-            <input type="text" id="compShopQty" placeholder="Qty" class="col-span-3 oneora-input text-xs" />
-            <input type="number" id="compShopPrice" min="0" step="1" placeholder="₹ Est." class="col-span-3 oneora-input text-xs" />
-            <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add to Shopping List</button>
-          </form>
-
-          <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-            ${data.shopping.length ? data.shopping.map((item) => `
-              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
-                <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                  <input type="checkbox" data-shop-toggle="${item.id}" ${item.done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
-                  <span class="text-xs font-semibold truncate ${item.done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(item.name)}${item.qty ? ` · ${esc(item.qty)}` : ""}</span>
-                </label>
-                <div class="flex items-center gap-2 shrink-0">
-                  ${Number(item.price) > 0 ? `<span class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] tabular-nums">₹${Number(item.price).toLocaleString("en-IN")}</span>` : ""}
-                  <button type="button" data-shop-del="${item.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5 py-1">✕</button>
-                </div>
-              </div>
-            `).join("") : `
-              <div class="oneora-empty-state py-6">
-                <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">Your shopping list is empty</p>
-                <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-1">Add groceries, medicine, or household items above.</p>
-              </div>
-            `}
-          </div>
-
-          ${shoppingCheckedCount > 0 ? `
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8EAF2] dark:border-[#232C4A]">
-              <button type="button" id="compShopLogMoneyBtn" class="oneora-btn-secondary text-xs">Log ₹${shoppingCheckedTotal.toLocaleString("en-IN")} to Money</button>
-              <button type="button" id="compShopClearDoneBtn" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline px-2 py-1">Clear Purchased (${shoppingCheckedCount})</button>
-            </div>
-          ` : ""}
-        </div>
-
-        <!-- Birthdays & Anniversaries -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Birthdays &amp; Anniversaries</h3>
-              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Never miss a special day with live countdowns &amp; planner alerts.</p>
-            </div>
-            <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${sortedBirthdays.length} saved</span>
-          </div>
-
-          <form id="compBdayForm" class="grid grid-cols-12 gap-2">
-            <input type="text" id="compBdayName" required placeholder="Person / Event Name" class="col-span-12 sm:col-span-6 oneora-input text-xs" />
-            <input type="date" id="compBdayDate" required class="col-span-12 sm:col-span-6 oneora-input text-xs" />
-            <select id="compBdayType" class="col-span-5 oneora-input text-xs">
-              <option value="" disabled>Select occasion...</option>
-              <option value="Birthday" selected>Birthday</option>
-              <option value="Anniversary">Anniversary</option>
-              <option value="Special Day">Special Day</option>
-            </select>
-            <input type="text" id="compBdayNote" placeholder="Gift idea or relation" class="col-span-7 oneora-input text-xs" />
-            <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Save Special Date</button>
-          </form>
-
-          <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-            ${sortedBirthdays.length ? sortedBirthdays.map((b) => {
-      const dLeft = daysUntilBirthday(b.date);
-      const label = dLeft === 0 ? "Today!" : dLeft === 1 ? "Tomorrow" : `In ${dLeft} days`;
-      return `
-                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
-                  <div class="min-w-0">
-                    <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] truncate">${esc(b.name)} <span class="font-medium text-[#777F91]">· ${esc(b.type)}</span></p>
-                    <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] tabular-nums mt-0.5">${esc(b.date)}${b.note ? ` · ${esc(b.note)}` : ""}</p>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="text-[11px] font-bold px-2 py-1 rounded-lg ${dLeft <= 7 ? "bg-[#7457E8]/15 text-[#7457E8] dark:text-[#C4B5FD]" : "bg-white dark:bg-[#151B2F] text-[#777F91]"} tabular-nums">${label}</span>
-                    <button type="button" data-bday-remind="${b.id}" class="text-[11px] font-bold px-2 py-1 rounded-lg border border-[#E8EAF2] dark:border-[#232C4A] text-[#171B2C] dark:text-[#F5F6FC] hover:border-[#7457E8]" title="Add Yearly Reminder">+ Alert</button>
-                    <button type="button" data-bday-del="${b.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
-                  </div>
-                </div>
-              `;
-    }).join("") : `
-              <div class="oneora-empty-state py-6">
-                <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No birthdays or anniversaries yet</p>
-                <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-1">Add family &amp; friend dates to see live countdowns.</p>
-              </div>
-            `}
-          </div>
-        </div>
-
-        <!-- Daily Routine Manager -->
-        <div class="oneora-surface p-5 space-y-4 lg:col-span-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Daily Routine Manager</h3>
-              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Build a calm morning, afternoon, and evening routine with daily check-ins.</p>
-            </div>
-            <div class="text-right">
-              <span class="text-sm font-extrabold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${routinePct}% today</span>
-            </div>
-          </div>
-
-          <div class="w-full h-2 rounded-full bg-[#E8EAF2] dark:bg-[#232C4A] overflow-hidden">
-            <div class="h-full rounded-full bg-[#7457E8] transition-all" style="width:${routinePct}%"></div>
-          </div>
-
-          <form id="compRoutineForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input type="text" id="compRoutineTitle" required placeholder="Routine step (e.g. Morning walk, Read 15 mins)" class="sm:col-span-6 oneora-input text-xs" />
-            <select id="compRoutineBlock" class="sm:col-span-3 oneora-input text-xs">
-              <option value="" disabled>Time of day...</option>
-              <option value="Morning" selected>Morning</option>
-              <option value="Afternoon">Afternoon</option>
-              <option value="Evening">Evening</option>
-            </select>
-            <input type="time" id="compRoutineTime" value="07:00" class="sm:col-span-2 oneora-input text-xs" />
-            <button type="submit" class="sm:col-span-1 oneora-btn-primary text-xs">Add</button>
-          </form>
-
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            ${["Morning", "Afternoon", "Evening"].map((block) => {
-      const list = data.routines.filter((r) => r.block === block);
-      return `
-                <div class="p-3.5 rounded-2xl bg-[#F6F7FB] dark:bg-[#1D2540]/60 border border-[#E8EAF2] dark:border-[#232C4A] space-y-2">
-                  <h4 class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC]">${block}</h4>
-                  ${list.length ? list.map((r) => {
-        const done = checkedRoutines.has(r.id);
-        return `
-                      <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-[#151B2F] border border-[#E8EAF2] dark:border-[#232C4A]">
-                        <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
-                          <input type="checkbox" data-routine-toggle="${r.id}" ${done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
-                          <span class="text-xs font-medium truncate ${done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(r.title)}</span>
-                        </label>
-                        <span class="text-[10px] font-semibold text-[#777F91] tabular-nums">${esc(r.time || "")}</span>
-                        <button type="button" data-routine-del="${r.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
-                      </div>
-                    `;
-      }).join("") : `<p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2]">No ${block.toLowerCase()} steps yet.</p>`}
-                </div>
-              `;
-    }).join("")}
-          </div>
+  function renderTileHubHtml(title, helper, tiles) {
+    return `
+      <div class="space-y-4 pb-6">
+        <header>
+          <h2 class="text-[28px] sm:text-[32px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight leading-tight">${title}</h2>
+          <p class="text-[13px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-1">${helper}</p>
+        </header>
+        <div class="oneora-tile-hub-grid is-wide-desktop">
+          ${tiles.map((t) => `
+            <button type="button" data-comp-tile-tab="${t.tab}" data-comp-tile-sub="${t.sub}" class="oneora-tile-hub-card">
+              <div class="oneora-tile-hub-icon" style="background:${t.bg}">${t.icon}</div>
+              <div class="oneora-tile-hub-title">${esc(t.title)}</div>
+              <div class="oneora-tile-hub-desc">${esc(t.desc)}</div>
+            </button>
+          `).join("")}
         </div>
       </div>
     `;
-    (_a = panel.querySelector("#compShopForm")) == null ? void 0 : _a.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = panel.querySelector("#compShopName").value.trim();
-      if (!name) return;
-      const d = loadData();
-      d.shopping.unshift({
-        id: uid("shop"),
-        name,
-        qty: panel.querySelector("#compShopQty").value.trim(),
-        price: Number(panel.querySelector("#compShopPrice").value || 0),
-        done: false
+  }
+
+  function render(subTab, innerSub) {
+    const root = document.getElementById("oneoraCompanionRoot");
+    if (!root) return;
+    if (subTab === "" || subTab === null) {
+      activeTab = "hub";
+      lifePlusSubTab = "hub";
+      lifestyleSubTab = "hub";
+      compParentHub = "hub";
+    } else if (subTab && ["hub", "lifeplus", "doctemplates", "lifestyle", "securityplus"].includes(subTab)) {
+      activeTab = subTab;
+      if (subTab === "lifeplus") {
+        lifePlusSubTab = (innerSub && ["shopping", "birthdays", "routine"].includes(innerSub)) ? innerSub : "hub";
+        compParentHub = lifePlusSubTab === "hub" ? "hub" : "lifeplus";
+      } else if (subTab === "lifestyle") {
+        lifestyleSubTab = (innerSub && ["exercise", "medicines", "sleep", "goals"].includes(innerSub)) ? innerSub : "hub";
+        compParentHub = lifestyleSubTab === "hub" ? "hub" : "lifestyle";
+      } else {
+        compParentHub = "hub";
+      }
+    }
+
+    const showingHub = activeTab === "hub" ||
+      (activeTab === "lifeplus" && lifePlusSubTab === "hub") ||
+      (activeTab === "lifestyle" && lifestyleSubTab === "hub");
+
+    if (showingHub) {
+      const tiles = activeTab === "lifeplus"
+        ? COMP_ALL_TILES.filter((t) => t.tab === "lifeplus")
+        : activeTab === "lifestyle"
+          ? COMP_ALL_TILES.filter((t) => t.tab === "lifestyle")
+          : COMP_ALL_TILES;
+      const heading = activeTab === "lifeplus" ? "Life+ Hub" : activeTab === "lifestyle" ? "Wellness Hub" : "Life &amp; Wellness";
+      const helper = activeTab === "lifeplus"
+        ? "Shopping lists, birthday countdowns &amp; daily routines."
+        : activeTab === "lifestyle"
+          ? "Exercise, medicines, sleep notes &amp; personal goals."
+          : "Pick a tool for routines, wellness, templates or passwords.";
+      root.innerHTML = `
+        <div class="space-y-4">
+          ${activeTab !== "hub" ? `
+            <div class="oneora-subscreen-bar">
+              <button type="button" id="compBackToRootHubBtn" class="oneora-subscreen-back">← All Companion</button>
+              <span class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${heading}</span>
+            </div>` : ""}
+          ${renderTileHubHtml(heading, helper, tiles)}
+        </div>
+      `;
+      root.querySelector("#compBackToRootHubBtn")?.addEventListener("click", () => render("hub"));
+      root.querySelectorAll("[data-comp-tile-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextTab = btn.getAttribute("data-comp-tile-tab");
+          const nextSub = btn.getAttribute("data-comp-tile-sub") || "";
+          compParentHub = (activeTab === "lifeplus" || activeTab === "lifestyle") ? activeTab : "hub";
+          activeTab = nextTab;
+          if (nextTab === "lifeplus") lifePlusSubTab = nextSub || "shopping";
+          if (nextTab === "lifestyle") lifestyleSubTab = nextSub || "exercise";
+          render();
+        });
       });
-      saveData(d);
+      return;
+    }
+
+    root.innerHTML = `
+      <div class="space-y-4 pb-6">
+        <div class="oneora-subscreen-bar">
+          <button type="button" id="compBackHubBtn" class="oneora-subscreen-back">${getCompanionBackLabel()}</button>
+          <span class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${esc(getCompanionScreenTitle())}</span>
+        </div>
+        <div id="oneoraCompanionPanel"></div>
+      </div>
+    `;
+    root.querySelector("#compBackHubBtn")?.addEventListener("click", () => backToHub());
+    renderActiveCompanionPanel();
+  }
+  function backToHub() {
+    if (activeTab === "lifeplus" && lifePlusSubTab !== "hub" && compParentHub === "lifeplus") {
+      lifePlusSubTab = "hub";
       render();
-    });
-    panel.querySelectorAll("[data-shop-toggle]").forEach((chk) => {
-      chk.addEventListener("change", () => {
-        const id = chk.getAttribute("data-shop-toggle");
-        const d = loadData();
-        const item = d.shopping.find((x) => x.id === id);
-        if (item) item.done = chk.checked;
-        saveData(d);
-        render();
-      });
-    });
-    panel.querySelectorAll("[data-shop-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-shop-del");
-        const d = loadData();
-        d.shopping = d.shopping.filter((x) => x.id !== id);
-        saveData(d);
-        render();
-      });
-    });
-    (_b = panel.querySelector("#compShopLogMoneyBtn")) == null ? void 0 : _b.addEventListener("click", () => {
-      logShoppingToMoney(shoppingCheckedTotal, shoppingCheckedCount);
-    });
-    (_c = panel.querySelector("#compShopClearDoneBtn")) == null ? void 0 : _c.addEventListener("click", () => {
-      const d = loadData();
-      d.shopping = d.shopping.filter((x) => !x.done);
-      saveData(d);
+      return;
+    }
+    if (activeTab === "lifestyle" && lifestyleSubTab !== "hub" && compParentHub === "lifestyle") {
+      lifestyleSubTab = "hub";
       render();
-    });
-    (_d = panel.querySelector("#compBdayForm")) == null ? void 0 : _d.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = panel.querySelector("#compBdayName").value.trim();
-      const date = panel.querySelector("#compBdayDate").value;
-      if (!name || !date) return;
-      const d = loadData();
-      d.birthdays.push({
-        id: uid("bday"),
-        name,
-        date,
-        type: panel.querySelector("#compBdayType").value,
-        note: panel.querySelector("#compBdayNote").value.trim()
-      });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-bday-remind]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const b = loadData().birthdays.find((x) => x.id === btn.getAttribute("data-bday-remind"));
-        if (!b) return;
-        const parts = b.date.split("-");
-        const now = /* @__PURE__ */ new Date();
-        let yr = now.getFullYear();
-        const cand = new Date(yr, Number(parts[1]) - 1, Number(parts[2]));
-        if (cand < new Date(now.getFullYear(), now.getMonth(), now.getDate())) yr += 1;
-        addEventToPlanner(`${b.name}'s ${b.type}`, `${yr}-${parts[1]}-${parts[2]}`, "09:00", "Birthday");
-      });
-    });
-    panel.querySelectorAll("[data-bday-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      return;
+    }
+    activeTab = "hub";
+    lifePlusSubTab = "hub";
+    lifestyleSubTab = "hub";
+    compParentHub = "hub";
+    render();
+  }
+  function renderLifePlus(panel) {
+    panel.innerHTML = `<div id="compLifePlusBody"></div>`;
+    const renderLifePlusSub = () => {
+      var _a, _b, _c, _d, _e;
+      const body = panel.querySelector("#compLifePlusBody");
+      if (!body) return;
+      const data = loadData();
+      const tKey = todayKey();
+      const checkedRoutines = new Set(data.routineChecks[tKey] || []);
+      const shoppingCheckedTotal = data.shopping.filter((s) => s.done && Number(s.price) > 0).reduce((acc, s) => acc + Number(s.price || 0), 0);
+      const shoppingCheckedCount = data.shopping.filter((s) => s.done).length;
+      const sortedBirthdays = [...data.birthdays].sort((a, b) => daysUntilBirthday(a.date) - daysUntilBirthday(b.date));
+      const routinePct = data.routines.length ? Math.round(data.routines.filter((r) => checkedRoutines.has(r.id)).length / data.routines.length * 100) : 0;
+
+      if (lifePlusSubTab === "shopping") {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Shopping List</h3>
+                <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track groceries &amp; essentials, then optionally log spent total to Money.</p>
+              </div>
+              <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${data.shopping.filter((x) => !x.done).length} left</span>
+            </div>
+
+            <form id="compShopForm" class="grid grid-cols-12 gap-2">
+              <input type="text" id="compShopName" required placeholder="Item (e.g. Milk, Rice)" class="col-span-6 oneora-input text-xs" />
+              <input type="text" id="compShopQty" placeholder="Qty" class="col-span-3 oneora-input text-xs" />
+              <input type="number" id="compShopPrice" min="0" step="1" placeholder="₹ Est." class="col-span-3 oneora-input text-xs" />
+              <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add to Shopping List</button>
+            </form>
+
+            <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+              ${data.shopping.length ? data.shopping.map((item) => `
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
+                  <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                    <input type="checkbox" data-shop-toggle="${item.id}" ${item.done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
+                    <span class="text-xs font-semibold truncate ${item.done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(item.name)}${item.qty ? ` · ${esc(item.qty)}` : ""}</span>
+                  </label>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${Number(item.price) > 0 ? `<span class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] tabular-nums">₹${Number(item.price).toLocaleString("en-IN")}</span>` : ""}
+                    <button type="button" data-shop-del="${item.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5 py-1">✕</button>
+                  </div>
+                </div>
+              `).join("") : `
+                <div class="oneora-empty-state py-6">
+                  <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">Your shopping list is empty</p>
+                  <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-1">Add groceries, medicine, or household items above.</p>
+                </div>
+              `}
+            </div>
+
+            ${shoppingCheckedCount > 0 ? `
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8EAF2] dark:border-[#232C4A]">
+                <button type="button" id="compShopLogMoneyBtn" class="oneora-btn-secondary text-xs">Log ₹${shoppingCheckedTotal.toLocaleString("en-IN")} to Money</button>
+                <button type="button" id="compShopClearDoneBtn" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline px-2 py-1">Clear Purchased (${shoppingCheckedCount})</button>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      } else if (lifePlusSubTab === "birthdays") {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Birthdays &amp; Anniversaries</h3>
+                <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Never miss a special day with live countdowns &amp; planner alerts.</p>
+              </div>
+              <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${sortedBirthdays.length} saved</span>
+            </div>
+
+            <form id="compBdayForm" class="grid grid-cols-12 gap-2">
+              <input type="text" id="compBdayName" required placeholder="Person / Event Name" class="col-span-12 sm:col-span-6 oneora-input text-xs" />
+              <input type="date" id="compBdayDate" required class="col-span-12 sm:col-span-6 oneora-input text-xs" />
+              <select id="compBdayType" class="col-span-5 oneora-input text-xs">
+                <option value="" disabled>Select occasion...</option>
+                <option value="Birthday" selected>Birthday</option>
+                <option value="Anniversary">Anniversary</option>
+                <option value="Special Day">Special Day</option>
+              </select>
+              <input type="text" id="compBdayNote" placeholder="Gift idea or relation" class="col-span-7 oneora-input text-xs" />
+              <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Save Special Date</button>
+            </form>
+
+            <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+              ${sortedBirthdays.length ? sortedBirthdays.map((b) => {
+        const dLeft = daysUntilBirthday(b.date);
+        const label = dLeft === 0 ? "Today!" : dLeft === 1 ? "Tomorrow" : `In ${dLeft} days`;
+        return `
+                  <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
+                    <div class="min-w-0">
+                      <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] truncate">${esc(b.name)} <span class="font-medium text-[#777F91]">· ${esc(b.type)}</span></p>
+                      <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] tabular-nums mt-0.5">${esc(b.date)}${b.note ? ` · ${esc(b.note)}` : ""}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="text-[11px] font-bold px-2 py-1 rounded-lg ${dLeft <= 7 ? "bg-[#7457E8]/15 text-[#7457E8] dark:text-[#C4B5FD]" : "bg-white dark:bg-[#151B2F] text-[#777F91]"} tabular-nums">${label}</span>
+                      <button type="button" data-bday-remind="${b.id}" class="text-[11px] font-bold px-2 py-1 rounded-lg border border-[#E8EAF2] dark:border-[#232C4A] text-[#171B2C] dark:text-[#F5F6FC] hover:border-[#7457E8]" title="Add Yearly Reminder">+ Alert</button>
+                      <button type="button" data-bday-del="${b.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
+                    </div>
+                  </div>
+                `;
+      }).join("") : `
+                <div class="oneora-empty-state py-6">
+                  <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No birthdays or anniversaries yet</p>
+                  <p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2] mt-1">Add family &amp; friend dates to see live countdowns.</p>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Daily Routine Manager</h3>
+                <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Build a calm morning, afternoon, and evening routine with daily check-ins.</p>
+              </div>
+              <div class="text-right">
+                <span class="text-sm font-extrabold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${routinePct}% today</span>
+              </div>
+            </div>
+
+            <div class="w-full h-2 rounded-full bg-[#E8EAF2] dark:bg-[#232C4A] overflow-hidden">
+              <div class="h-full rounded-full bg-[#7457E8] transition-all" style="width:${routinePct}%"></div>
+            </div>
+
+            <form id="compRoutineForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input type="text" id="compRoutineTitle" required placeholder="Routine step (e.g. Morning walk, Read 15 mins)" class="sm:col-span-6 oneora-input text-xs" />
+              <select id="compRoutineBlock" class="sm:col-span-3 oneora-input text-xs">
+                <option value="" disabled>Time of day...</option>
+                <option value="Morning" selected>Morning</option>
+                <option value="Afternoon">Afternoon</option>
+                <option value="Evening">Evening</option>
+              </select>
+              <input type="time" id="compRoutineTime" value="07:00" class="sm:col-span-2 oneora-input text-xs" />
+              <button type="submit" class="sm:col-span-1 oneora-btn-primary text-xs">Add</button>
+            </form>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${["Morning", "Afternoon", "Evening"].map((block) => {
+        const list = data.routines.filter((r) => r.block === block);
+        return `
+                  <div class="p-3.5 rounded-2xl bg-[#F6F7FB] dark:bg-[#1D2540]/60 border border-[#E8EAF2] dark:border-[#232C4A] space-y-2">
+                    <h4 class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC]">${block}</h4>
+                    ${list.length ? list.map((r) => {
+          const done = checkedRoutines.has(r.id);
+          return `
+                        <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-[#151B2F] border border-[#E8EAF2] dark:border-[#232C4A]">
+                          <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                            <input type="checkbox" data-routine-toggle="${r.id}" ${done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
+                            <span class="text-xs font-medium truncate ${done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(r.title)}</span>
+                          </label>
+                          <span class="text-[10px] font-semibold text-[#777F91] tabular-nums">${esc(r.time || "")}</span>
+                          <button type="button" data-routine-del="${r.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
+                        </div>
+                      `;
+        }).join("") : `<p class="text-[11px] text-[#777F91] dark:text-[#A5ADC2]">No ${block.toLowerCase()} steps yet.</p>`}
+                  </div>
+                `;
+      }).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      (_a = body.querySelector("#compShopForm")) == null ? void 0 : _a.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = body.querySelector("#compShopName").value.trim();
+        if (!name) return;
         const d = loadData();
-        d.birthdays = d.birthdays.filter((x) => x.id !== btn.getAttribute("data-bday-del"));
+        d.shopping.unshift({
+          id: uid("shop"),
+          name,
+          qty: body.querySelector("#compShopQty").value.trim(),
+          price: Number(body.querySelector("#compShopPrice").value || 0),
+          done: false
+        });
         saveData(d);
-        render();
+        renderLifePlusSub();
       });
-    });
-    (_e = panel.querySelector("#compRoutineForm")) == null ? void 0 : _e.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const title = panel.querySelector("#compRoutineTitle").value.trim();
-      if (!title) return;
-      const d = loadData();
-      d.routines.push({
-        id: uid("rtn"),
-        title,
-        block: panel.querySelector("#compRoutineBlock").value,
-        time: panel.querySelector("#compRoutineTime").value
+      body.querySelectorAll("[data-shop-toggle]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const id = chk.getAttribute("data-shop-toggle");
+          const d = loadData();
+          const item = d.shopping.find((x) => x.id === id);
+          if (item) item.done = chk.checked;
+          saveData(d);
+          renderLifePlusSub();
+        });
       });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-routine-toggle]").forEach((chk) => {
-      chk.addEventListener("change", () => {
-        const id = chk.getAttribute("data-routine-toggle");
+      body.querySelectorAll("[data-shop-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-shop-del");
+          const d = loadData();
+          d.shopping = d.shopping.filter((x) => x.id !== id);
+          saveData(d);
+          renderLifePlusSub();
+        });
+      });
+      (_b = body.querySelector("#compShopLogMoneyBtn")) == null ? void 0 : _b.addEventListener("click", () => {
+        logShoppingToMoney(shoppingCheckedTotal, shoppingCheckedCount);
+      });
+      (_c = body.querySelector("#compShopClearDoneBtn")) == null ? void 0 : _c.addEventListener("click", () => {
         const d = loadData();
-        const set = new Set(d.routineChecks[tKey] || []);
-        if (chk.checked) set.add(id);
-        else set.delete(id);
-        d.routineChecks[tKey] = Array.from(set);
+        d.shopping = d.shopping.filter((x) => !x.done);
         saveData(d);
-        render();
+        renderLifePlusSub();
       });
-    });
-    panel.querySelectorAll("[data-routine-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      (_d = body.querySelector("#compBdayForm")) == null ? void 0 : _d.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = body.querySelector("#compBdayName").value.trim();
+        const date = body.querySelector("#compBdayDate").value;
+        if (!name || !date) return;
         const d = loadData();
-        d.routines = d.routines.filter((x) => x.id !== btn.getAttribute("data-routine-del"));
+        d.birthdays.push({
+          id: uid("bday"),
+          name,
+          date,
+          type: body.querySelector("#compBdayType").value,
+          note: body.querySelector("#compBdayNote").value.trim()
+        });
         saveData(d);
-        render();
+        renderLifePlusSub();
       });
-    });
+      body.querySelectorAll("[data-bday-remind]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const b = loadData().birthdays.find((x) => x.id === btn.getAttribute("data-bday-remind"));
+          if (!b) return;
+          const parts = b.date.split("-");
+          const now = /* @__PURE__ */ new Date();
+          let yr = now.getFullYear();
+          const cand = new Date(yr, Number(parts[1]) - 1, Number(parts[2]));
+          if (cand < new Date(now.getFullYear(), now.getMonth(), now.getDate())) yr += 1;
+          addEventToPlanner(`${b.name}'s ${b.type}`, `${yr}-${parts[1]}-${parts[2]}`, "09:00", "Birthday");
+        });
+      });
+      body.querySelectorAll("[data-bday-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.birthdays = d.birthdays.filter((x) => x.id !== btn.getAttribute("data-bday-del"));
+          saveData(d);
+          renderLifePlusSub();
+        });
+      });
+      (_e = body.querySelector("#compRoutineForm")) == null ? void 0 : _e.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const title = body.querySelector("#compRoutineTitle").value.trim();
+        if (!title) return;
+        const d = loadData();
+        d.routines.push({
+          id: uid("rtn"),
+          title,
+          block: body.querySelector("#compRoutineBlock").value,
+          time: body.querySelector("#compRoutineTime").value
+        });
+        saveData(d);
+        renderLifePlusSub();
+      });
+      body.querySelectorAll("[data-routine-toggle]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const id = chk.getAttribute("data-routine-toggle");
+          const d = loadData();
+          const set = new Set(d.routineChecks[tKey] || []);
+          if (chk.checked) set.add(id);
+          else set.delete(id);
+          d.routineChecks[tKey] = Array.from(set);
+          saveData(d);
+          renderLifePlusSub();
+        });
+      });
+      body.querySelectorAll("[data-routine-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.routines = d.routines.filter((x) => x.id !== btn.getAttribute("data-routine-del"));
+          saveData(d);
+          renderLifePlusSub();
+        });
+      });
+    };
+
+    renderLifePlusSub();
   }
   function renderDocTemplates(panel) {
     var _a, _b;
@@ -960,311 +1074,322 @@ Document Processing | 2 | 1200</textarea>
     });
   }
   function renderLifestyle(panel) {
-    var _a, _b, _c, _d;
-    const data = loadData();
-    const tKey = todayKey();
-    const exChecked = new Set(data.exerciseChecks[tKey] || []);
-    const medChecked = new Set(data.medicineChecks[tKey] || []);
-    panel.innerHTML = `
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Exercise Checklist -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Exercise Checklist</h3>
-              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track daily movement, walking, yoga, or home workouts.</p>
-            </div>
-            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">${exChecked.size}/${data.exercises.length} done</span>
-          </div>
+    panel.innerHTML = `<div id="compLifestyleBody"></div>`;
+    const renderLifestyleSub = () => {
+      var _a, _b, _c, _d;
+      const body = panel.querySelector("#compLifestyleBody");
+      if (!body) return;
+      const data = loadData();
+      const tKey = todayKey();
+      const exChecked = new Set(data.exerciseChecks[tKey] || []);
+      const medChecked = new Set(data.medicineChecks[tKey] || []);
 
-          <form id="compExForm" class="flex gap-2">
-            <input type="text" id="compExName" required placeholder="e.g. 30 min Brisk Walk" class="flex-1 oneora-input text-xs" />
-            <button type="submit" class="oneora-btn-primary text-xs px-4">Add</button>
-          </form>
-
-          <div class="space-y-2">
-            ${data.exercises.length ? data.exercises.map((ex) => {
-      const done = exChecked.has(ex.id);
-      return `
-                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
-                  <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                    <input type="checkbox" data-ex-toggle="${ex.id}" ${done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
-                    <span class="text-xs font-semibold truncate ${done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(ex.name)}</span>
-                  </label>
-                  <button type="button" data-ex-del="${ex.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5">✕</button>
-                </div>
-              `;
-    }).join("") : `
-              <div class="oneora-empty-state py-5">
-                <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No exercises added yet</p>
-                <p class="text-[11px] text-[#777F91] mt-0.5">Add a simple daily movement habit to stay consistent.</p>
+      if (lifestyleSubTab === "exercise") {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Exercise Checklist</h3>
+                <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track daily movement, walking, yoga, or home workouts.</p>
               </div>
-            `}
-          </div>
-        </div>
-
-        <!-- Medicine Reminders -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Medicine Tracker</h3>
-              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Log daily doses and schedule planner alerts with one tap.</p>
+              <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">${exChecked.size}/${data.exercises.length} done</span>
             </div>
-            <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${medChecked.size}/${data.medicines.length} taken</span>
-          </div>
 
-          <form id="compMedForm" class="grid grid-cols-12 gap-2">
-            <input type="text" id="compMedName" required placeholder="Medicine name" class="col-span-5 oneora-input text-xs" />
-            <input type="text" id="compMedDose" placeholder="Dosage (1 tab)" class="col-span-4 oneora-input text-xs" />
-            <input type="time" id="compMedTime" value="08:30" class="col-span-3 oneora-input text-xs" />
-            <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add Medicine</button>
-          </form>
+            <form id="compExForm" class="flex gap-2">
+              <input type="text" id="compExName" required placeholder="e.g. 30 min Brisk Walk" class="flex-1 oneora-input text-xs" />
+              <button type="submit" class="oneora-btn-primary text-xs px-4">Add</button>
+            </form>
 
-          <div class="space-y-2">
-            ${data.medicines.length ? data.medicines.map((m) => {
-      const taken = medChecked.has(m.id);
-      return `
-                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
-                  <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                    <input type="checkbox" data-med-toggle="${m.id}" ${taken ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
-                    <div class="min-w-0">
-                      <p class="text-xs font-semibold truncate ${taken ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(m.name)}</p>
-                      <p class="text-[11px] text-[#777F91] tabular-nums">${esc(m.dose || "Standard dose")} · ${esc(m.time || "")}</p>
-                    </div>
-                  </label>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" data-med-remind="${m.id}" class="text-[11px] font-bold px-2 py-1 rounded-lg border border-[#E8EAF2] dark:border-[#232C4A] text-[#171B2C] dark:text-[#F5F6FC] hover:border-[#7457E8]">+ Alert</button>
-                    <button type="button" data-med-del="${m.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
+            <div class="space-y-2">
+              ${data.exercises.length ? data.exercises.map((ex) => {
+        const done = exChecked.has(ex.id);
+        return `
+                  <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
+                    <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                      <input type="checkbox" data-ex-toggle="${ex.id}" ${done ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
+                      <span class="text-xs font-semibold truncate ${done ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(ex.name)}</span>
+                    </label>
+                    <button type="button" data-ex-del="${ex.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5">✕</button>
                   </div>
+                `;
+      }).join("") : `
+                <div class="oneora-empty-state py-5">
+                  <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No exercises added yet</p>
+                  <p class="text-[11px] text-[#777F91] mt-0.5">Add a simple daily movement habit to stay consistent.</p>
                 </div>
-              `;
-    }).join("") : `
-              <div class="oneora-empty-state py-5">
-                <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No medicines tracked</p>
-                <p class="text-[11px] text-[#777F91] mt-0.5">Add supplements or prescriptions to track daily intake.</p>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (lifestyleSubTab === "medicines") {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Medicine Tracker</h3>
+                <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Log daily doses and schedule planner alerts with one tap.</p>
               </div>
-            `}
-          </div>
-        </div>
-
-        <!-- Sleep Notes -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div>
-            <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Sleep Notes</h3>
-            <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Record sleep &amp; wake times with automatic duration calculation.</p>
-          </div>
-
-          <form id="compSleepForm" class="grid grid-cols-12 gap-2">
-            <div class="col-span-4">
-              <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Bedtime</label>
-              <input type="time" id="compSleepBed" value="23:00" class="oneora-input text-xs" />
+              <span class="text-xs font-bold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${medChecked.size}/${data.medicines.length} taken</span>
             </div>
-            <div class="col-span-4">
-              <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Wake Time</label>
-              <input type="time" id="compSleepWake" value="06:30" class="oneora-input text-xs" />
-            </div>
-            <div class="col-span-4">
-              <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Quality</label>
-              <select id="compSleepQual" class="oneora-input text-xs">
-                <option value="" disabled>Sleep quality...</option>
-                <option value="Rested" selected>Rested</option>
-                <option value="Fair">Fair</option>
-                <option value="Tired">Tired</option>
-              </select>
-            </div>
-            <input type="text" id="compSleepNote" placeholder="Optional sleep note..." class="col-span-8 oneora-input text-xs" />
-            <button type="submit" class="col-span-4 oneora-btn-primary text-xs">Log Sleep</button>
-          </form>
 
-          <div class="space-y-2 max-h-56 overflow-y-auto">
-            ${data.sleepLogs.slice(0, 7).map((s) => `
-              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] tabular-nums">${esc(s.duration)} · <span class="text-[#7457E8] dark:text-[#B4A5FF]">${esc(s.quality)}</span></p>
-                  <p class="text-[11px] text-[#777F91] tabular-nums">${esc(s.date)} (${esc(s.bed)} → ${esc(s.wake)})${s.note ? ` · ${esc(s.note)}` : ""}</p>
+            <form id="compMedForm" class="grid grid-cols-12 gap-2">
+              <input type="text" id="compMedName" required placeholder="Medicine name" class="col-span-5 oneora-input text-xs" />
+              <input type="text" id="compMedDose" placeholder="Dosage (1 tab)" class="col-span-4 oneora-input text-xs" />
+              <input type="time" id="compMedTime" value="08:30" class="col-span-3 oneora-input text-xs" />
+              <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add Medicine</button>
+            </form>
+
+            <div class="space-y-2">
+              ${data.medicines.length ? data.medicines.map((m) => {
+        const taken = medChecked.has(m.id);
+        return `
+                  <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
+                    <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                      <input type="checkbox" data-med-toggle="${m.id}" ${taken ? "checked" : ""} class="w-4 h-4 rounded accent-[#7457E8]" />
+                      <div class="min-w-0">
+                        <p class="text-xs font-semibold truncate ${taken ? "line-through text-[#777F91]" : "text-[#171B2C] dark:text-[#F5F6FC]"}">${esc(m.name)}</p>
+                        <p class="text-[11px] text-[#777F91] tabular-nums">${esc(m.dose || "Standard dose")} · ${esc(m.time || "")}</p>
+                      </div>
+                    </label>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" data-med-remind="${m.id}" class="text-[11px] font-bold px-2 py-1 rounded-lg border border-[#E8EAF2] dark:border-[#232C4A] text-[#171B2C] dark:text-[#F5F6FC] hover:border-[#7457E8]">+ Alert</button>
+                      <button type="button" data-med-del="${m.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
+                    </div>
+                  </div>
+                `;
+      }).join("") : `
+                <div class="oneora-empty-state py-5">
+                  <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No medicines tracked</p>
+                  <p class="text-[11px] text-[#777F91] mt-0.5">Add supplements or prescriptions to track daily intake.</p>
                 </div>
-                <button type="button" data-sleep-del="${s.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5">✕</button>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (lifestyleSubTab === "sleep") {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Sleep Notes</h3>
+              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Record sleep &amp; wake times with automatic duration calculation.</p>
+            </div>
+
+            <form id="compSleepForm" class="grid grid-cols-12 gap-2">
+              <div class="col-span-4">
+                <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Bedtime</label>
+                <input type="time" id="compSleepBed" value="23:00" class="oneora-input text-xs" />
               </div>
-            `).join("") || `<p class="text-xs text-[#777F91] text-center py-4">No sleep logs yet.</p>`}
-          </div>
-        </div>
+              <div class="col-span-4">
+                <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Wake Time</label>
+                <input type="time" id="compSleepWake" value="06:30" class="oneora-input text-xs" />
+              </div>
+              <div class="col-span-4">
+                <label class="block text-[10px] font-semibold text-[#777F91] mb-1">Quality</label>
+                <select id="compSleepQual" class="oneora-input text-xs">
+                  <option value="" disabled>Sleep quality...</option>
+                  <option value="Rested" selected>Rested</option>
+                  <option value="Fair">Fair</option>
+                  <option value="Tired">Tired</option>
+                </select>
+              </div>
+              <input type="text" id="compSleepNote" placeholder="Optional sleep note..." class="col-span-8 oneora-input text-xs" />
+              <button type="submit" class="col-span-4 oneora-btn-primary text-xs">Log Sleep</button>
+            </form>
 
-        <!-- Personal Goals -->
-        <div class="oneora-surface p-5 space-y-4">
-          <div>
-            <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Personal Goals</h3>
-            <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track study, career, reading, or personal milestones.</p>
-          </div>
-
-          <form id="compGoalForm" class="grid grid-cols-12 gap-2">
-            <input type="text" id="compGoalTitle" required placeholder="Goal (e.g. Finish Python Course)" class="col-span-12 oneora-input text-xs" />
-            <select id="compGoalCategory" class="col-span-12 sm:col-span-6 oneora-input text-xs">
-              <option value="" disabled>Select goal category...</option>
-              <option value="Study & Exams" selected>Study &amp; Exams</option>
-              <option value="Career & Skills">Career &amp; Skills</option>
-              <option value="Health & Fitness">Health &amp; Fitness</option>
-              <option value="Finance & Savings">Finance &amp; Savings</option>
-              <option value="Reading & Habits">Reading &amp; Habits</option>
-              <option value="Personal">Personal</option>
-            </select>
-            <input type="date" id="compGoalDate" class="col-span-12 sm:col-span-6 oneora-input text-xs tabular-nums" />
-            <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add Personal Goal</button>
-          </form>
-
-          <div class="space-y-2.5 max-h-60 overflow-y-auto">
-            ${data.goals.length ? data.goals.map((g) => `
-              <div class="p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A] space-y-2">
-                <div class="flex items-center justify-between gap-2">
+            <div class="space-y-2 max-h-56 overflow-y-auto">
+              ${data.sleepLogs.slice(0, 7).map((s) => `
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A]">
                   <div class="min-w-0">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] truncate">${esc(g.title)}</p>
-                      ${g.category ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A]">${esc(g.category)}</span>` : ""}
-                    </div>
-                    ${g.targetDate ? `<p class="text-[11px] text-[#777F91] tabular-nums mt-0.5">Target: ${esc(g.targetDate)}</p>` : ""}
+                    <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] tabular-nums">${esc(s.duration)} · <span class="text-[#7457E8] dark:text-[#B4A5FF]">${esc(s.quality)}</span></p>
+                    <p class="text-[11px] text-[#777F91] tabular-nums">${esc(s.date)} (${esc(s.bed)} → ${esc(s.wake)})${s.note ? ` · ${esc(s.note)}` : ""}</p>
                   </div>
-                  <div class="flex items-center gap-2 shrink-0">
-                    <span class="text-xs font-extrabold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${g.progress}%</span>
-                    <button type="button" data-goal-del="${g.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
-                  </div>
+                  <button type="button" data-sleep-del="${s.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1.5">✕</button>
                 </div>
-                <input type="range" min="0" max="100" step="5" value="${g.progress}" data-goal-range="${g.id}" class="w-full accent-[#7457E8]" />
-              </div>
-            `).join("") : `
-              <div class="oneora-empty-state py-5">
-                <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No personal goals yet</p>
-                <p class="text-[11px] text-[#777F91] mt-0.5">Set a target and track progress with the slider.</p>
-              </div>
-            `}
+              `).join("") || `<p class="text-xs text-[#777F91] text-center py-4">No sleep logs yet.</p>`}
+            </div>
           </div>
-        </div>
-      </div>
-    `;
-    (_a = panel.querySelector("#compExForm")) == null ? void 0 : _a.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = panel.querySelector("#compExName").value.trim();
-      if (!name) return;
-      const d = loadData();
-      d.exercises.push({ id: uid("ex"), name });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-ex-toggle]").forEach((chk) => {
-      chk.addEventListener("change", () => {
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="oneora-surface p-5 space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-[#171B2C] dark:text-[#F5F6FC]">Personal Goals</h3>
+              <p class="text-xs text-[#777F91] dark:text-[#A5ADC2]">Track study, career, reading, or personal milestones.</p>
+            </div>
+
+            <form id="compGoalForm" class="grid grid-cols-12 gap-2">
+              <input type="text" id="compGoalTitle" required placeholder="Goal (e.g. Finish Python Course)" class="col-span-12 oneora-input text-xs" />
+              <select id="compGoalCategory" class="col-span-12 sm:col-span-6 oneora-input text-xs">
+                <option value="" disabled>Select goal category...</option>
+                <option value="Study & Exams" selected>Study &amp; Exams</option>
+                <option value="Career & Skills">Career &amp; Skills</option>
+                <option value="Health & Fitness">Health &amp; Fitness</option>
+                <option value="Finance & Savings">Finance &amp; Savings</option>
+                <option value="Reading & Habits">Reading &amp; Habits</option>
+                <option value="Personal">Personal</option>
+              </select>
+              <input type="date" id="compGoalDate" class="col-span-12 sm:col-span-6 oneora-input text-xs tabular-nums" />
+              <button type="submit" class="col-span-12 oneora-btn-primary text-xs">Add Personal Goal</button>
+            </form>
+
+            <div class="space-y-2.5 max-h-60 overflow-y-auto">
+              ${data.goals.length ? data.goals.map((g) => `
+                <div class="p-3 rounded-xl bg-[#F6F7FB] dark:bg-[#1D2540]/70 border border-[#E8EAF2] dark:border-[#232C4A] space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <p class="text-xs font-bold text-[#171B2C] dark:text-[#F5F6FC] truncate">${esc(g.title)}</p>
+                        ${g.category ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A]">${esc(g.category)}</span>` : ""}
+                      </div>
+                      ${g.targetDate ? `<p class="text-[11px] text-[#777F91] tabular-nums mt-0.5">Target: ${esc(g.targetDate)}</p>` : ""}
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <span class="text-xs font-extrabold text-[#7457E8] dark:text-[#B4A5FF] tabular-nums">${g.progress}%</span>
+                      <button type="button" data-goal-del="${g.id}" class="text-xs text-[#777F91] hover:text-rose-600 px-1">✕</button>
+                    </div>
+                  </div>
+                  <input type="range" min="0" max="100" step="5" value="${g.progress}" data-goal-range="${g.id}" class="w-full accent-[#7457E8]" />
+                </div>
+              `).join("") : `
+                <div class="oneora-empty-state py-5">
+                  <p class="text-xs font-semibold text-[#171B2C] dark:text-[#F5F6FC]">No personal goals yet</p>
+                  <p class="text-[11px] text-[#777F91] mt-0.5">Set a target and track progress with the slider.</p>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      (_a = body.querySelector("#compExForm")) == null ? void 0 : _a.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = body.querySelector("#compExName").value.trim();
+        if (!name) return;
         const d = loadData();
-        const set = new Set(d.exerciseChecks[tKey] || []);
-        if (chk.checked) set.add(chk.getAttribute("data-ex-toggle"));
-        else set.delete(chk.getAttribute("data-ex-toggle"));
-        d.exerciseChecks[tKey] = Array.from(set);
+        d.exercises.push({ id: uid("ex"), name });
         saveData(d);
-        render();
+        renderLifestyleSub();
       });
-    });
-    panel.querySelectorAll("[data-ex-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      body.querySelectorAll("[data-ex-toggle]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const d = loadData();
+          const set = new Set(d.exerciseChecks[tKey] || []);
+          if (chk.checked) set.add(chk.getAttribute("data-ex-toggle"));
+          else set.delete(chk.getAttribute("data-ex-toggle"));
+          d.exerciseChecks[tKey] = Array.from(set);
+          saveData(d);
+          renderLifestyleSub();
+        });
+      });
+      body.querySelectorAll("[data-ex-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.exercises = d.exercises.filter((x) => x.id !== btn.getAttribute("data-ex-del"));
+          saveData(d);
+          renderLifestyleSub();
+        });
+      });
+      (_b = body.querySelector("#compMedForm")) == null ? void 0 : _b.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = body.querySelector("#compMedName").value.trim();
+        if (!name) return;
         const d = loadData();
-        d.exercises = d.exercises.filter((x) => x.id !== btn.getAttribute("data-ex-del"));
+        d.medicines.push({
+          id: uid("med"),
+          name,
+          dose: body.querySelector("#compMedDose").value.trim(),
+          time: body.querySelector("#compMedTime").value
+        });
         saveData(d);
-        render();
+        renderLifestyleSub();
       });
-    });
-    (_b = panel.querySelector("#compMedForm")) == null ? void 0 : _b.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = panel.querySelector("#compMedName").value.trim();
-      if (!name) return;
-      const d = loadData();
-      d.medicines.push({
-        id: uid("med"),
-        name,
-        dose: panel.querySelector("#compMedDose").value.trim(),
-        time: panel.querySelector("#compMedTime").value
+      body.querySelectorAll("[data-med-toggle]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const d = loadData();
+          const set = new Set(d.medicineChecks[tKey] || []);
+          if (chk.checked) set.add(chk.getAttribute("data-med-toggle"));
+          else set.delete(chk.getAttribute("data-med-toggle"));
+          d.medicineChecks[tKey] = Array.from(set);
+          saveData(d);
+          renderLifestyleSub();
+        });
       });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-med-toggle]").forEach((chk) => {
-      chk.addEventListener("change", () => {
+      body.querySelectorAll("[data-med-remind]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const m = loadData().medicines.find((x) => x.id === btn.getAttribute("data-med-remind"));
+          if (!m) return;
+          addEventToPlanner(`Medicine: ${m.name} (${m.dose || "Dose"})`, todayKey(), m.time || "08:30", "Medicine");
+        });
+      });
+      body.querySelectorAll("[data-med-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.medicines = d.medicines.filter((x) => x.id !== btn.getAttribute("data-med-del"));
+          saveData(d);
+          renderLifestyleSub();
+        });
+      });
+      (_c = body.querySelector("#compSleepForm")) == null ? void 0 : _c.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const bed = body.querySelector("#compSleepBed").value;
+        const wake = body.querySelector("#compSleepWake").value;
         const d = loadData();
-        const set = new Set(d.medicineChecks[tKey] || []);
-        if (chk.checked) set.add(chk.getAttribute("data-med-toggle"));
-        else set.delete(chk.getAttribute("data-med-toggle"));
-        d.medicineChecks[tKey] = Array.from(set);
+        d.sleepLogs.unshift({
+          id: uid("slp"),
+          date: todayKey(),
+          bed,
+          wake,
+          duration: calcSleepDuration(bed, wake),
+          quality: body.querySelector("#compSleepQual").value,
+          note: body.querySelector("#compSleepNote").value.trim()
+        });
         saveData(d);
-        render();
+        renderLifestyleSub();
       });
-    });
-    panel.querySelectorAll("[data-med-remind]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const m = loadData().medicines.find((x) => x.id === btn.getAttribute("data-med-remind"));
-        if (!m) return;
-        addEventToPlanner(`Medicine: ${m.name} (${m.dose || "Dose"})`, todayKey(), m.time || "08:30", "Medicine");
+      body.querySelectorAll("[data-sleep-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.sleepLogs = d.sleepLogs.filter((x) => x.id !== btn.getAttribute("data-sleep-del"));
+          saveData(d);
+          renderLifestyleSub();
+        });
       });
-    });
-    panel.querySelectorAll("[data-med-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      (_d = body.querySelector("#compGoalForm")) == null ? void 0 : _d.addEventListener("submit", (e) => {
+        var _a2;
+        e.preventDefault();
+        const title = body.querySelector("#compGoalTitle").value.trim();
+        if (!title) return;
         const d = loadData();
-        d.medicines = d.medicines.filter((x) => x.id !== btn.getAttribute("data-med-del"));
+        d.goals.unshift({
+          id: uid("goal"),
+          title,
+          category: ((_a2 = body.querySelector("#compGoalCategory")) == null ? void 0 : _a2.value) || "Personal",
+          targetDate: body.querySelector("#compGoalDate").value,
+          progress: 0
+        });
         saveData(d);
-        render();
+        renderLifestyleSub();
       });
-    });
-    (_c = panel.querySelector("#compSleepForm")) == null ? void 0 : _c.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const bed = panel.querySelector("#compSleepBed").value;
-      const wake = panel.querySelector("#compSleepWake").value;
-      const d = loadData();
-      d.sleepLogs.unshift({
-        id: uid("slp"),
-        date: todayKey(),
-        bed,
-        wake,
-        duration: calcSleepDuration(bed, wake),
-        quality: panel.querySelector("#compSleepQual").value,
-        note: panel.querySelector("#compSleepNote").value.trim()
+      body.querySelectorAll("[data-goal-range]").forEach((rng) => {
+        rng.addEventListener("change", () => {
+          const d = loadData();
+          const g = d.goals.find((x) => x.id === rng.getAttribute("data-goal-range"));
+          if (g) g.progress = Number(rng.value || 0);
+          saveData(d);
+          renderLifestyleSub();
+        });
       });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-sleep-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const d = loadData();
-        d.sleepLogs = d.sleepLogs.filter((x) => x.id !== btn.getAttribute("data-sleep-del"));
-        saveData(d);
-        render();
+      body.querySelectorAll("[data-goal-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const d = loadData();
+          d.goals = d.goals.filter((x) => x.id !== btn.getAttribute("data-goal-del"));
+          saveData(d);
+          renderLifestyleSub();
+        });
       });
-    });
-    (_d = panel.querySelector("#compGoalForm")) == null ? void 0 : _d.addEventListener("submit", (e) => {
-      var _a2;
-      e.preventDefault();
-      const title = panel.querySelector("#compGoalTitle").value.trim();
-      if (!title) return;
-      const d = loadData();
-      d.goals.unshift({
-        id: uid("goal"),
-        title,
-        category: ((_a2 = panel.querySelector("#compGoalCategory")) == null ? void 0 : _a2.value) || "Personal",
-        targetDate: panel.querySelector("#compGoalDate").value,
-        progress: 0
-      });
-      saveData(d);
-      render();
-    });
-    panel.querySelectorAll("[data-goal-range]").forEach((rng) => {
-      rng.addEventListener("change", () => {
-        const d = loadData();
-        const g = d.goals.find((x) => x.id === rng.getAttribute("data-goal-range"));
-        if (g) g.progress = Number(rng.value || 0);
-        saveData(d);
-        render();
-      });
-    });
-    panel.querySelectorAll("[data-goal-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const d = loadData();
-        d.goals = d.goals.filter((x) => x.id !== btn.getAttribute("data-goal-del"));
-        saveData(d);
-        render();
-      });
-    });
+    };
+
+    renderLifestyleSub();
   }
   function renderSecurityPlus(panel) {
     var _a;
@@ -1283,8 +1408,8 @@ Document Processing | 2 | 1200</textarea>
     (_a = panel.querySelector("#compOpenVaultPasswordsBtn")) == null ? void 0 : _a.addEventListener("click", () => {
       if (typeof global.openVaultPasswordTab === "function") {
         global.openVaultPasswordTab();
-      } else if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("documentCenter", { sub: "passwords" });
+      } else if (typeof global.openOneoraTool === "function") {
+        global.openOneoraTool("documentCenter", { sub: "passwords" });
       }
     });
   }
@@ -1517,20 +1642,17 @@ Document Processing | 2 | 1200</textarea>
       });
     });
   }
-  function openSubTab(tabId) {
+  function openSubTab(tabId, innerSub) {
     if (tabId === "securityplus") {
       if (typeof global.openVaultPasswordTab === "function") {
         global.openVaultPasswordTab();
         return;
       }
     }
-    if (["lifeplus", "doctemplates", "lifestyle", "securityplus"].includes(tabId)) {
-      activeTab = tabId;
+    if (typeof global.openOneoraTool === "function") {
+      global.openOneoraTool("oneoraCompanionTab", { sub: tabId || "", innerSub: innerSub || "" });
     }
-    if (typeof global.openPdfBondhuTool === "function") {
-      global.openPdfBondhuTool("oneoraCompanionTab");
-    }
-    render();
+    render(tabId || "hub", innerSub || "");
   }
   function search(query) {
     const q = String(query || "").trim().toLowerCase();
@@ -1539,17 +1661,17 @@ Document Processing | 2 | 1200</textarea>
     const out = [];
     d.shopping.forEach((s) => {
       if (s.name.toLowerCase().includes(q)) {
-        out.push({ title: s.name, subtitle: "LIFE+ · Shopping List", action: () => openSubTab("lifeplus") });
+        out.push({ title: s.name, subtitle: "LIFE+ · Shopping List", action: () => openSubTab("lifeplus", "shopping") });
       }
     });
     d.birthdays.forEach((b) => {
       if (b.name.toLowerCase().includes(q)) {
-        out.push({ title: `${b.name} (${b.type})`, subtitle: `LIFE+ · ${b.date}`, action: () => openSubTab("lifeplus") });
+        out.push({ title: `${b.name} (${b.type})`, subtitle: `LIFE+ · ${b.date}`, action: () => openSubTab("lifeplus", "birthdays") });
       }
     });
     d.goals.forEach((g) => {
       if (g.title.toLowerCase().includes(q)) {
-        out.push({ title: g.title, subtitle: `LIFESTYLE · Goal (${g.progress}%)`, action: () => openSubTab("lifestyle") });
+        out.push({ title: g.title, subtitle: `LIFESTYLE · Goal (${g.progress}%)`, action: () => openSubTab("lifestyle", "goals") });
       }
     });
     if (/resume|cv|invoice|quotation|receipt|letter|template/i.test(q)) {
@@ -1565,11 +1687,13 @@ Document Processing | 2 | 1200</textarea>
     return out.slice(0, 5);
   }
   document.addEventListener("DOMContentLoaded", () => {
-    render();
+    render("hub");
   });
   global.OneoraCompanion = {
     openSubTab,
     render,
+    isSubOpen: () => activeTab !== "hub",
+    backToHub,
     renderPasswordVaultInto,
     search
   };

@@ -1,20 +1,21 @@
-const APP_SHELL_CACHE = 'oneora-shell-v67';
+const APP_SHELL_CACHE = 'oneora-shell-v97';
+const RUNTIME_ASSETS_CACHE = 'oneora-runtime-v1';
 const VENDOR_CACHE = 'oneora-vendor-v3';
 const SHARE_TARGET_CACHE = 'oneora-share-target-v1';
 
-// 100% Local App Shell Assets (ZERO External CDNs, ZERO External Fonts)
+// Core App Shell ONLY (kept strictly < 3 MB; feature scripts & vendor/ are cached on first use)
 const APP_SHELL_ASSETS = [
   './',
+  './app',
   './index.html',
   './offline.html',
-  './landing.html',
   './oneora-config.js',
   './haptics.js',
   './oneora-compat.js',
+  './oneora-nav.js',
   './oneora-motion.js',
   './oneora-sheets.js',
   './oneora-design-system.css',
-  './vendor/cropper.min.css',
   './fonts/inter-400.woff2',
   './fonts/inter-500.woff2',
   './fonts/inter-600.woff2',
@@ -27,38 +28,12 @@ const APP_SHELL_ASSETS = [
   './fonts/plus-jakarta-sans-800.woff2',
   './app.js',
   './i18n.js',
-  './pdf-office-pro.js',
-  './oneora-universal-reader.js',
-  './scanner-worker.js',
-  './daily-utilities.js',
-  './india-vault.js',
-  './pastel-tool-template.js',
   './oneora-db.js',
-  './admob-service.js',
-  './oneora-monetization.js',
-  './oneora-ads.js',
-  './oneora-planner.js',
-  './oneora-money.js',
-  './oneora-khata.js',
-  './oneora-fin-calculators.js',
-  './oneora-social-tools.js',
-  './oneora-voice-helper.js',
-  './oneora-office-pro.js',
-  './oneora-utilities-safety.js',
-  './oneora-measure.js',
-  './oneora-sensors.js',
-  './oneora-camtools.js',
-  './oneora-games.js',
-  './oneora-health.js',
-  './oneora-size-boost.js',
-  './oneora-seo-directory.js',
-  './oneora-desktop.js',
-  './oneora-ai-extras.js',
-  './oneora-companion.js',
   './oneora-shell.js',
-  './oneora-smarthub.js',
   './oneora-onboarding.js',
+  './oneora-permissions.js',
   './oneora-profile.js',
+  './oneora-desktop.js',
   './manifest.json',
   './icon.svg',
   './apple-touch-icon.png',
@@ -92,7 +67,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const validCaches = [APP_SHELL_CACHE, VENDOR_CACHE, SHARE_TARGET_CACHE];
+  const validCaches = [APP_SHELL_CACHE, RUNTIME_ASSETS_CACHE, VENDOR_CACHE, SHARE_TARGET_CACHE];
   event.waitUntil(
     caches.keys()
       .then((cacheNames) =>
@@ -170,7 +145,7 @@ self.addEventListener('fetch', (event) => {
         } catch (err) {
           console.warn('Share target cache error:', err);
         }
-        return Response.redirect('./?shared=1', 303);
+        return Response.redirect('./app?shared=1', 303);
       })()
     );
     return;
@@ -220,14 +195,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin App Shell & Vite assets: Network-First with Cache Fallback
+  // Same-origin App Shell, lazy feature scripts & Vite assets: Network-First with Cache Fallback
   if (isSameOrigin) {
+    const isFeatureScript = /\.js$/i.test(url.pathname) && !APP_SHELL_ASSETS.some((a) => a.replace(/^\.\//, '/') === url.pathname);
+    const targetCache = isFeatureScript ? RUNTIME_ASSETS_CACHE : APP_SHELL_CACHE;
     event.respondWith(
       fetch(request, { cache: 'no-cache' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const copy = networkResponse.clone();
-            caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, copy));
+            caches.open(targetCache).then((cache) => cache.put(request, copy));
           }
           return networkResponse;
         })
@@ -235,7 +212,10 @@ self.addEventListener('fetch', (event) => {
           caches.match(request).then((cached) => {
             if (cached) return cached;
             if (request.mode === 'navigate') {
-              return caches.match('./index.html').then((idx) => idx || caches.match('./offline.html'));
+              if (url.pathname === '/' || url.pathname === '/landing.html') {
+                return caches.match('./landing.html').then((land) => land || caches.match('./') || caches.match('./offline.html'));
+              }
+              return caches.match('./app').then((appRes) => appRes || caches.match('./index.html')).then((idx) => idx || caches.match('./offline.html'));
             }
             return new Response('Offline', { status: 503, statusText: 'Offline' });
           })

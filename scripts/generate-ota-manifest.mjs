@@ -10,7 +10,7 @@ if (!fs.existsSync(distDir)) {
   process.exit(1);
 }
 
-const IGNORED_DIRS = new Set(['aistudio']);
+const IGNORED_DIRS = new Set(['aistudio', 'tools']);
 const IGNORED_FILES = new Set(['ota-manifest.json', '.nojekyll', '.DS_Store', 'Thumbs.db']);
 
 function walkFiles(dir, prefix = '') {

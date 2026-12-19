@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import { SITE_CONFIG } from './src/site-config.ts';
 import {
   ONEORA_SEO_TOOLS,
   ONEORA_CATEGORIES,
@@ -189,6 +190,242 @@ async function createServer() {
       res.json({ ok: true, receivedBytes, ts: Date.now() });
     }
   );
+
+  // 1C. Reverse Geocoding Proxy for GPS Map Camera (Cached by rounded coords, rate-limited, policy-compliant)
+  interface GeoResultPayload {
+    village: string;
+    locality: string;
+    district: string;
+    state: string;
+    country: string;
+    postcode: string;
+    road: string;
+    headline: string;
+    address: string;
+    displayLine: string;
+    lat: number;
+    lon: number;
+    lang: string;
+    source: string;
+  }
+
+  const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const GEO_CACHE_MAX = 600;
+  const geoCache = new Map<string, { payload: GeoResultPayload; cachedAt: number }>();
+  const geoInflight = new Map<string, Promise<GeoResultPayload | null>>();
+  let geoUpstreamQueue: Promise<void> = Promise.resolve();
+  let lastUpstreamGeoAt = 0;
+
+  function dedupeSegments(items: string[]): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of items) {
+      const clean = String(raw || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      out.push(clean);
+    }
+    return out;
+  }
+
+  function normalizeReverseGeocodeData(raw: unknown, lat: number, lon: number, lang: string, source: string): GeoResultPayload | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    const addr = (obj.address && typeof obj.address === 'object' ? obj.address : {}) as Record<string, unknown>;
+
+    const pickStr = (...vals: unknown[]): string => {
+      for (const v of vals) {
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return '';
+    };
+
+    const village = pickStr(
+      obj.village,
+      obj.locality,
+      addr.village,
+      addr.hamlet,
+      addr.town,
+      addr.suburb,
+      addr.neighbourhood,
+      addr.quarter,
+      addr.residential,
+      addr.city_district,
+      addr.city
+    );
+    const cityFallback = pickStr(addr.city, addr.municipality, obj.city);
+    const rawDistrict = pickStr(
+      obj.district,
+      addr.state_district,
+      addr.county,
+      addr.district,
+      cityFallback && cityFallback.toLowerCase() !== village.toLowerCase() ? cityFallback : ''
+    );
+    const district = rawDistrict.toLowerCase() === village.toLowerCase() ? '' : rawDistrict;
+    const state = pickStr(obj.state, addr.state, obj.principalSubdivision, addr.region);
+    const country = pickStr(obj.country, addr.country, obj.countryName);
+    const postcode = pickStr(obj.postcode, addr.postcode);
+    const road = pickStr(obj.road, addr.road, addr.pedestrian);
+
+    const headParts = dedupeSegments([village, district, state]);
+    const addrParts = dedupeSegments([road, village, district, postcode, state, country]);
+    const headline = pickStr(obj.headline, headParts.join(', '));
+    const address = pickStr(obj.address && typeof obj.address === 'string' ? obj.address : '', addrParts.join(', '), typeof obj.display_name === 'string' ? obj.display_name : '');
+
+    if (!village && !district && !state && !address) return null;
+    return {
+      village,
+      locality: village,
+      district,
+      state,
+      country,
+      postcode,
+      road,
+      headline,
+      address,
+      displayLine: dedupeSegments([village, district, state]).join(', ') || headline || address,
+      lat,
+      lon,
+      lang,
+      source,
+    };
+  }
+
+  function schedulePoliteUpstream<T>(fn: () => Promise<T>): Promise<T> {
+    const minSpacingMs = (process.env.GEOCODER_URL || '').trim() ? 120 : 1050;
+    const run = geoUpstreamQueue.then(async () => {
+      const waitMs = Math.max(0, lastUpstreamGeoAt + minSpacingMs - Date.now());
+      if (waitMs > 0) {
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+      lastUpstreamGeoAt = Date.now();
+      return fn();
+    });
+    geoUpstreamQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  async function fetchUpstreamReverseGeocode(lat: number, lon: number, lang: string): Promise<GeoResultPayload | null> {
+    const customTemplate = (process.env.GEOCODER_URL || '').trim();
+    const apiKey = (process.env.GEOCODER_API_KEY || '').trim();
+    const userAgent = (process.env.GEOCODER_USER_AGENT || 'ONEORA-GPS-MapCamera/4.7 (https://oneora.app; contact@oneora.app)').trim();
+
+    let upstreamUrl = '';
+    let sourceLabel = 'nominatim-proxy';
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Accept-Language': `${lang},en;q=0.7`,
+      'User-Agent': userAgent,
+    };
+
+    if (customTemplate) {
+      sourceLabel = 'configured-geocoder';
+      if (customTemplate.includes('{lat}') || customTemplate.includes('{lon}')) {
+        upstreamUrl = customTemplate
+          .replace(/\{lat\}/g, encodeURIComponent(String(lat)))
+          .replace(/\{lon\}/g, encodeURIComponent(String(lon)))
+          .replace(/\{lang\}/g, encodeURIComponent(lang))
+          .replace(/\{apiKey\}/g, encodeURIComponent(apiKey));
+      } else {
+        const parsed = new URL(customTemplate);
+        parsed.searchParams.set('lat', String(lat));
+        parsed.searchParams.set('lon', String(lon));
+        if (!parsed.searchParams.has('format')) parsed.searchParams.set('format', 'jsonv2');
+        if (!parsed.searchParams.has('accept-language')) parsed.searchParams.set('accept-language', lang);
+        if (apiKey && !parsed.searchParams.has('key') && !parsed.searchParams.has('apiKey')) {
+          headers['Authorization'] = `Bearer ${apiKey}`;
+        }
+        upstreamUrl = parsed.toString();
+      }
+    } else {
+      upstreamUrl =
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}` +
+        `&lon=${encodeURIComponent(String(lon))}&zoom=18&addressdetails=1&accept-language=${encodeURIComponent(lang)}`;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7500);
+    try {
+      const resp = await fetch(upstreamUrl, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      if (!resp.ok) return null;
+      const json = (await resp.json()) as unknown;
+      return normalizeReverseGeocodeData(json, lat, lon, lang, sourceLabel);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  app.get('/api/geocode/reverse', async (req: Request, res: Response) => {
+    if (!verifyOneoraAppKey(req, res)) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkRateLimit(`geo:${clientIp}`, 35, 60_000)) {
+      res.status(429).json({ ok: false, error: 'Too many location lookups right now. Please wait a moment.' });
+      return;
+    }
+
+    const rawLat = Number(req.query.lat);
+    const rawLon = Number(req.query.lon);
+    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon) || Math.abs(rawLat) > 90 || Math.abs(rawLon) > 180) {
+      res.status(400).json({ ok: false, error: 'Valid lat and lon query parameters are required.' });
+      return;
+    }
+
+    const langRaw = typeof req.query.lang === 'string' ? req.query.lang.trim().toLowerCase().slice(0, 5) : 'en';
+    const lang = langRaw === 'bn' || langRaw === 'hi' ? langRaw : 'en';
+    const rLat = Number(rawLat.toFixed(4));
+    const rLon = Number(rawLon.toFixed(4));
+    const cacheKey = `${rLat.toFixed(4)},${rLon.toFixed(4)}:${lang}`;
+
+    const cached = geoCache.get(cacheKey);
+    if (cached && Date.now() - cached.cachedAt < GEO_CACHE_TTL_MS) {
+      geoCache.delete(cacheKey);
+      geoCache.set(cacheKey, cached);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json({ ok: true, ...cached.payload, cached: true });
+      return;
+    }
+
+    let pending = geoInflight.get(cacheKey);
+    if (!pending) {
+      pending = schedulePoliteUpstream(() => fetchUpstreamReverseGeocode(rLat, rLon, lang)).finally(() => {
+        geoInflight.delete(cacheKey);
+      });
+      geoInflight.set(cacheKey, pending);
+    }
+
+    const result = await pending;
+    if (!result) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(502).json({
+        ok: false,
+        error: 'Reverse geocoding temporarily unavailable',
+        village: '',
+        locality: '',
+        district: '',
+        state: '',
+        address: '',
+        lat: rLat,
+        lon: rLon,
+      });
+      return;
+    }
+
+    if (geoCache.size >= GEO_CACHE_MAX) {
+      const oldestKey = geoCache.keys().next().value;
+      if (oldestKey) geoCache.delete(oldestKey);
+    }
+    geoCache.set(cacheKey, { payload: result, cachedAt: Date.now() });
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json({ ok: true, ...result, cached: false });
+  });
 
   // 2. Central Monetization & Feature Configuration (Safe Public View — Zero Secrets)
   const appEnv = process.env.APP_ENV || (isProduction ? 'production' : 'development');
@@ -569,9 +806,11 @@ async function createServer() {
   });
 
   // 4. Independent ONEORA Public Website, Legal & Dedicated SEO Tool Routes
+  const staticRoot = path.resolve(__dirname, isProduction ? 'dist' : 'public');
   const resolveBaseUrl = (req: Request): string => {
-    const envUrl = (process.env.APP_URL || '').trim();
-    if (envUrl) return envUrl.replace(/\/$/, '');
+    const envUrl = (process.env.SITE_URL || process.env.APP_URL || '').trim();
+    if (envUrl) return envUrl.replace(/\/+$/, '');
+    if (SITE_CONFIG.SITE_URL) return SITE_CONFIG.SITE_URL.replace(/\/+$/, '');
     const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
     const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'oneora.app';
     return `${proto}://${host}`;
@@ -580,6 +819,7 @@ async function createServer() {
   app.get('/api/seo/tools', (_req: Request, res: Response) => {
     res.json({
       total: ONEORA_SEO_TOOLS.length,
+      siteUrl: SITE_CONFIG.SITE_URL,
       categories: ONEORA_CATEGORIES,
       tools: ONEORA_SEO_TOOLS.map((t) => ({
         slug: t.slug,
@@ -597,43 +837,89 @@ async function createServer() {
 
   app.get('/sitemap.xml', (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    const staticSitemap = path.join(staticRoot, 'sitemap.xml');
+    if (fs.existsSync(staticSitemap)) {
+      res.sendFile(staticSitemap);
+      return;
+    }
     res.send(generateSitemapXml(resolveBaseUrl(req)));
   });
 
-  app.get('/tools', (_req: Request, res: Response) => {
-    res.redirect(302, '/landing.html#all-tools');
-  });
-
-  app.get('/tools/:slug', (req: Request, res: Response) => {
-    const tool = getSeoToolBySlug(req.params.slug);
-    if (!tool) {
-      res.status(404).redirect('/landing.html#all-tools');
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    const staticRobots = path.join(staticRoot, 'robots.txt');
+    if (fs.existsSync(staticRobots)) {
+      res.sendFile(staticRobots);
       return;
     }
+    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${resolveBaseUrl(req)}/sitemap.xml\n`);
+  });
+
+  app.get('/sw.js', (_req: Request, res: Response, next) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Service-Worker-Allowed', '/');
+    next();
+  });
+
+  app.get('/tools', (_req: Request, res: Response) => {
+    res.redirect(302, '/#all-tools');
+  });
+
+  app.get(['/tools/:slug', '/tools/:slug/'], (req: Request, res: Response) => {
+    const slug = String(req.params.slug || '').replace(/\.html$/i, '');
+    const tool = getSeoToolBySlug(slug);
+    if (!tool) {
+      res.status(404).redirect('/#all-tools');
+      return;
+    }
+    const prerendered = path.join(staticRoot, 'tools', tool.slug, 'index.html');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (fs.existsSync(prerendered)) {
+      res.sendFile(prerendered);
+      return;
+    }
     res.send(renderToolSeoHtml(tool, resolveBaseUrl(req)));
   });
 
-  const standalonePages: Array<'about' | 'privacy' | 'terms' | 'contact'> = ['about', 'privacy', 'terms', 'contact'];
+  const standalonePages: Array<'about' | 'privacy' | 'terms' | 'contact' | 'disclaimer'> = [
+    'about',
+    'privacy',
+    'terms',
+    'contact',
+    'disclaimer',
+  ];
   for (const page of standalonePages) {
-    app.get(`/${page}`, (req: Request, res: Response) => {
+    app.get([`/${page}`, `/${page}.html`], (req: Request, res: Response) => {
+      const prerendered = path.join(staticRoot, `${page}.html`);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (fs.existsSync(prerendered)) {
+        res.sendFile(prerendered);
+        return;
+      }
       res.send(renderStaticSitePageHtml(page, resolveBaseUrl(req)));
     });
   }
 
-  for (const route of ['/website', '/pricing']) {
+  for (const route of ['/', '/website', '/pricing', '/landing.html']) {
     app.get(route, (_req: Request, res: Response) => {
-      const target = isProduction
-        ? path.resolve(__dirname, 'dist', 'landing.html')
-        : path.resolve(__dirname, 'public', 'landing.html');
+      const target = path.join(staticRoot, 'landing.html');
       if (fs.existsSync(target)) {
         res.sendFile(target);
       } else {
-        res.redirect('/landing.html');
+        res.status(404).send('Not found');
       }
     });
   }
+
+  app.get('/app/', (req: Request, res: Response, next) => {
+    if (req.path !== '/app/') {
+      next();
+      return;
+    }
+    const qIdx = req.originalUrl.indexOf('?');
+    const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
+    res.redirect(308, `/app${qs}`);
+  });
 
   // 5. Dev Vite Middleware vs Production Static Dist Serving
   if (!isProduction) {
@@ -642,12 +928,30 @@ async function createServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    app.get(['/app', '/app/*'], async (req: Request, res: Response, next) => {
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { extensions: ['html'] }));
+    const appHtmlPath = path.join(distDir, 'index.html');
+    app.get(['/app', '/app/*'], (_req: Request, res: Response) => {
+      res.sendFile(appHtmlPath);
+    });
+    app.use(express.static(distDir, { extensions: ['html'], index: false }));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      const landingPath = path.join(distDir, 'landing.html');
+      if (fs.existsSync(landingPath)) {
+        res.status(404).sendFile(landingPath);
+      } else {
+        res.status(404).sendFile(appHtmlPath);
+      }
     });
   }
 

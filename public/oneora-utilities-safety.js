@@ -3,8 +3,12 @@
 
   var STORAGE_KEY = "oneora_utilities_safety_v1";
 
+  var US_SUBS = ["hub", "land_converter", "land_plot", "password_safety", "pwd_checker", "speed_test"];
+
   var state = {
-    tab: "land_converter", // "land_converter" | "password_safety" | "speed_test"
+    tab: "hub",
+    landSub: "converter",
+    pwdSub: "generator",
     // Land Converter & Plot Area
     landRegion: "wb", // wb | assam | bihar | up | south
     landVal: "1",
@@ -681,37 +685,9 @@
       savedHtml += '</div></div>';
     }
 
-    return (
-      '<div class="space-y-4">' +
-        // State Standard Selector
-        '<div class="rounded-[24px] p-4 bg-[#FFE7C2]/70 dark:bg-[#3D2E1D]/80 border border-black/5 dark:border-white/10 space-y-2.5">' +
-          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
-            '<div>' +
-              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804900] dark:text-[#FDE68A]">State Land Standard · আঞ্চলিক মাপ</p>' +
-              '<p class="text-xs font-semibold text-[#4A2D00] dark:text-[#FDE68A]/90 mt-0.5">' + esc(reg.note) + '</p>' +
-            '</div>' +
-            '<select id="usLandRegion" class="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/15 text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] shrink-0">' +
-              Object.keys(LAND_REGIONS).map(function (k) {
-                return '<option value="' + k + '"' + (k === state.landRegion ? " selected" : "") + '>' + esc(LAND_REGIONS[k].name) + '</option>';
-              }).join("") +
-            '</select>' +
-          '</div>' +
-        '</div>' +
-
-        // Instant Multi-Unit Converter
-        '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-3">' +
-          '<h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Instant Land Unit Converter · জমি রূপান্তর</h3>' +
-          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
-            '<input type="number" step="any" id="usLandVal" value="' + esc(state.landVal) + '" placeholder="Enter area..." class="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]" />' +
-            '<select id="usLandUnit" class="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' +
-              units.map(function (u) {
-                return '<option value="' + u.key + '"' + (u.key === state.landUnit ? " selected" : "") + '>' + esc(u.label) + '</option>';
-              }).join("") +
-            '</select>' +
-          '</div>' +
-          '<div id="usLandConvGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">' + unitRows + '</div>' +
-        '</div>' +
-
+    var landPanelHtml = "";
+    if (state.tab === "land_plot") {
+      landPanelHtml =
         // Plot Area & Valuation Calculator
         '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-3">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
@@ -770,9 +746,40 @@
             '<button type="button" data-us-act="exportLandSheet" class="min-h-[44px] rounded-2xl bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold">Summary</button>' +
           '</div>' +
         '</div>' +
-        savedHtml +
-      '</div>'
-    );
+        savedHtml;
+    } else {
+      landPanelHtml =
+        // State Standard Selector
+        '<div class="rounded-[24px] p-4 bg-[#FFE7C2]/70 dark:bg-[#3D2E1D]/80 border border-black/5 dark:border-white/10 space-y-2.5">' +
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
+            '<div>' +
+              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804900] dark:text-[#FDE68A]">State Land Standard · আঞ্চলিক মাপ</p>' +
+              '<p class="text-xs font-semibold text-[#4A2D00] dark:text-[#FDE68A]/90 mt-0.5">' + esc(reg.note) + '</p>' +
+            '</div>' +
+            '<select id="usLandRegion" class="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/15 text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] shrink-0">' +
+              Object.keys(LAND_REGIONS).map(function (k) {
+                return '<option value="' + k + '"' + (k === state.landRegion ? " selected" : "") + '>' + esc(LAND_REGIONS[k].name) + '</option>';
+              }).join("") +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        // Instant Multi-Unit Converter
+        '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-3">' +
+          '<h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Instant Land Unit Converter · জমি রূপান্তর</h3>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+            '<input type="number" step="any" id="usLandVal" value="' + esc(state.landVal) + '" placeholder="Enter area..." class="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]" />' +
+            '<select id="usLandUnit" class="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' +
+              units.map(function (u) {
+                return '<option value="' + u.key + '"' + (u.key === state.landUnit ? " selected" : "") + '>' + esc(u.label) + '</option>';
+              }).join("") +
+            '</select>' +
+          '</div>' +
+          '<div id="usLandConvGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">' + unitRows + '</div>' +
+        '</div>';
+    }
+
+    return '<div class="space-y-4">' + landPanelHtml + '</div>';
   }
 
   function renderPasswordTab() {
@@ -822,9 +829,23 @@
         '</div>';
     }
 
+    if (state.tab === "pwd_checker") {
+      return (
+        '<div class="space-y-4">' +
+          '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-2.5">' +
+            '<h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Offline Password Strength Checker · পাসওয়ার্ড যাচাই</h3>' +
+            '<p class="text-[11px] text-[#6B5E7B] dark:text-[#B9AEC9]">Checked 100% inside your device — never sent over the internet or saved.</p>' +
+            '<input type="password" id="usCheckPwdInput" value="' + esc(state.checkPwdInput) + '" placeholder="Type any password to test strength..." class="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-sm font-bold text-[#2B2236] dark:text-[#F5EEFF]" />' +
+            (chkStr
+              ? '<div id="usCheckPwdRes" class="flex items-center justify-between text-xs font-extrabold"><span style="color:' + chkStr.color + '">' + esc(chkStr.label) + ' (' + chkStr.bits + ' bits)</span><span class="text-[#6B5E7B] dark:text-[#B9AEC9]">Crack: ' + esc(chkStr.crack) + '</span></div>'
+              : '<div id="usCheckPwdRes" class="text-[11px] text-[#6B5E7B] dark:text-[#B9AEC9]">Use 12+ characters with mixed case, numbers &amp; symbols for banking/email.</div>') +
+          '</div>' +
+        '</div>'
+      );
+    }
+
     return (
       '<div class="space-y-4">' +
-        // Mode Selector + Main Display
         '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-3.5">' +
           '<div class="grid grid-cols-3 gap-1.5">' +
             '<button type="button" data-us-act="setPwdMode" data-mode="password" class="min-h-[44px] rounded-xl text-xs font-extrabold ' + (state.pwdMode === "password" ? "bg-[#5B3FD0] text-white" : "bg-[#FFF7EE] dark:bg-[#17131F] text-[#2B2236] dark:text-[#F5EEFF]") + '">Password</button>' +
@@ -852,7 +873,6 @@
           optionsHtml +
         '</div>' +
 
-        // Quick 4 Alternatives
         '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-2">' +
           '<h3 class="text-xs font-extrabold uppercase tracking-wider text-[#6B5E7B] dark:text-[#B9AEC9]">More Instant Options · আরও বিকল্প</h3>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
@@ -865,16 +885,6 @@
               );
             }).join("") +
           '</div>' +
-        '</div>' +
-
-        // Local Offline Strength Checker
-        '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-2.5">' +
-          '<h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Offline Password Strength Checker · পাসওয়ার্ড যাচাই</h3>' +
-          '<p class="text-[11px] text-[#6B5E7B] dark:text-[#B9AEC9]">Checked 100% inside your device — never sent over the internet or saved.</p>' +
-          '<input type="password" id="usCheckPwdInput" value="' + esc(state.checkPwdInput) + '" placeholder="Type any password to test strength..." class="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FFF7EE] dark:bg-[#17131F] border border-black/10 dark:border-white/15 text-sm font-bold text-[#2B2236] dark:text-[#F5EEFF]" />' +
-          (chkStr
-            ? '<div id="usCheckPwdRes" class="flex items-center justify-between text-xs font-extrabold"><span style="color:' + chkStr.color + '">' + esc(chkStr.label) + ' (' + chkStr.bits + ' bits)</span><span class="text-[#6B5E7B] dark:text-[#B9AEC9]">Crack: ' + esc(chkStr.crack) + '</span></div>'
-            : '<div id="usCheckPwdRes" class="text-[11px] text-[#6B5E7B] dark:text-[#B9AEC9]">Use 12+ characters with mixed case, numbers &amp; symbols for banking/email.</div>') +
         '</div>' +
       '</div>'
     );
@@ -947,7 +957,7 @@
           '<p class="text-xs font-semibold text-[#6B5E7B] dark:text-[#B9AEC9]">' + esc(getSpeedVerdict(state.speedDown, state.speedPing || 0)) + '</p>' +
 
           '<div class="flex flex-wrap items-center justify-center gap-2">' +
-            '<button type="button" data-us-act="startSpeed" ' + (state.speedRunning ? "disabled" : "") + ' class="flex-1 min-w-[180px] min-h-[48px] px-5 rounded-2xl bg-[#5B3FD0] text-white text-sm font-extrabold shadow-sm disabled:opacity-50">' +
+            '<button type="button" data-us-act="startSpeed" ' + (state.speedRunning ? "disabled" : "") + ' class="flex-1 w-full sm:w-auto sm:min-w-[180px] min-h-[48px] px-5 rounded-2xl bg-[#5B3FD0] text-white text-sm font-extrabold shadow-sm disabled:opacity-50">' +
               (state.speedRunning ? "Testing... (" + state.speedProgress + "%)" : "Start Speed Test · স্পিড মাপুন") +
             '</button>' +
             (state.speedDown != null
@@ -967,51 +977,119 @@
     );
   }
 
+  var US_TILES = [
+    {
+      id: "land_converter",
+      title: "Land Unit Converter",
+      desc: "Bigha, Katha, Shatak & Sq Ft by state standard.",
+      bg: "#FFE7C2", fg: "#6B3E00",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>'
+    },
+    {
+      id: "land_plot",
+      title: "Plot Area Calculator",
+      desc: "4-side Amin plot area and estimated valuation.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>'
+    },
+    {
+      id: "password_safety",
+      title: "Password & PIN Maker",
+      desc: "Create strong passwords, passphrases & PINs offline.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+    },
+    {
+      id: "pwd_checker",
+      title: "Password Strength Check",
+      desc: "Test password entropy and crack time on-device.",
+      bg: "#FFF1A8", fg: "#6E5000",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>'
+    },
+    {
+      id: "speed_test",
+      title: "Internet Speed Test",
+      desc: "Measure download, upload, ping & jitter live.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>'
+    }
+  ];
+
+  function renderMainBodyOnly(root) {
+    var bodyWrap = root.querySelector("#usMainPanelWrap");
+    if (bodyWrap) {
+      bodyWrap.innerHTML =
+        (state.tab === "land_converter" || state.tab === "land_plot" ? renderLandTab() :
+         state.tab === "password_safety" || state.tab === "pwd_checker" ? renderPasswordTab() :
+         renderSpeedTestTab()) +
+        renderResultSheet();
+    }
+    bindEvents(root);
+  }
+
   function render(rootEl, forcedTab) {
-    if (forcedTab === "land_converter" || forcedTab === "password_safety" || forcedTab === "speed_test") {
+    if (typeof rootEl === "string" && !forcedTab) {
+      forcedTab = rootEl;
+      rootEl = null;
+    }
+    if (forcedTab && US_SUBS.indexOf(forcedTab) >= 0) {
       state.tab = forcedTab;
+    } else if (!state.tab || US_SUBS.indexOf(state.tab) < 0) {
+      state.tab = "hub";
     }
     var root = rootEl || document.getElementById("oneoraUtilitiesSafetyRoot");
     if (!root) return;
 
-    var bannerBg =
-      state.tab === "land_converter" ? "bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E00] dark:text-[#FDE68A]" :
-      state.tab === "password_safety" ? "bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF]" :
-      "bg-[#D6E8FF] dark:bg-[#1E2E4A] text-[#1A4B8C] dark:text-[#BFDBFE]";
+    if (state.tab === "hub") {
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-10">' +
+          US_TILES.map(function (t) {
+            return (
+              '<button type="button" data-us-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + esc(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + esc(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
+      root.querySelectorAll("[data-us-tile]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var next = btn.getAttribute("data-us-tile");
+          if (next) {
+            haptic("light");
+            render(root, next);
+          }
+        });
+      });
+      return;
+    }
 
-    var heading =
-      state.tab === "land_converter" ? "Indian Land Converter & Plot Area · জমি পরিমাপ" :
-      state.tab === "password_safety" ? "Password & PIN Generator · পাসওয়ার্ড নিরাপত্তা" :
-      "Internet Speed Test · ইন্টারনেট স্পিড";
-
-    var subHeading =
-      state.tab === "land_converter" ? "Bigha, Katha, Shatak/Decimal, Sq Ft & 4-Side Amin Plot Valuation — 100% offline." :
-      state.tab === "password_safety" ? "Cryptographically secure passwords, passphrases, PINs & local strength check." :
-      "Real HTTP Ping, Jitter, Download & Upload speed test with offline history.";
-
+    var meta = US_TILES.find(function (t) { return t.id === state.tab; }) || US_TILES[0];
     root.innerHTML =
       '<div class="space-y-4 pb-10">' +
-        '<div class="rounded-[26px] p-4 sm:p-5 ' + bannerBg + '">' +
-          '<p class="text-[11px] font-extrabold uppercase tracking-wider opacity-85">ONEORA Utilities &amp; Safety</p>' +
-          '<h2 class="text-xl sm:text-2xl font-extrabold text-[#1E1729] dark:text-[#F5EEFF] mt-0.5">' + heading + '</h2>' +
-          '<p class="text-xs opacity-90 mt-0.5">' + subHeading + '</p>' +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="usBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Smart Utilities</span>' +
+          '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + esc(meta.title) + '</h3>' +
         '</div>' +
-
-        // Sub-Tab Switcher
-        '<div class="grid grid-cols-3 gap-1.5 p-1.5 rounded-[20px] bg-white/85 dark:bg-[#221C2E] border border-black/10 dark:border-white/10">' +
-          '<button type="button" data-us-act="switchTab" data-tab="land_converter" class="min-h-[44px] px-2 rounded-2xl text-xs font-extrabold transition ' +
-            (state.tab === "land_converter" ? "bg-[#5B3FD0] text-white shadow-xs" : "text-[#2B2236] dark:text-[#F5EEFF]") + '">Land · জমি</button>' +
-          '<button type="button" data-us-act="switchTab" data-tab="password_safety" class="min-h-[44px] px-2 rounded-2xl text-xs font-extrabold transition ' +
-            (state.tab === "password_safety" ? "bg-[#5B3FD0] text-white shadow-xs" : "text-[#2B2236] dark:text-[#F5EEFF]") + '">Password &amp; PIN</button>' +
-          '<button type="button" data-us-act="switchTab" data-tab="speed_test" class="min-h-[44px] px-2 rounded-2xl text-xs font-extrabold transition ' +
-            (state.tab === "speed_test" ? "bg-[#5B3FD0] text-white shadow-xs" : "text-[#2B2236] dark:text-[#F5EEFF]") + '">Speed Test</button>' +
+        '<div id="usMainPanelWrap">' +
+          (state.tab === "land_converter" || state.tab === "land_plot" ? renderLandTab() :
+           state.tab === "password_safety" || state.tab === "pwd_checker" ? renderPasswordTab() :
+           renderSpeedTestTab()) +
+          renderResultSheet() +
         '</div>' +
-
-        (state.tab === "land_converter" ? renderLandTab() :
-         state.tab === "password_safety" ? renderPasswordTab() :
-         renderSpeedTestTab()) +
-        renderResultSheet() +
       '</div>';
+
+    var backBtn = root.querySelector("#usBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function () {
+        haptic("light");
+        render(root, "hub");
+      });
+    }
 
     bindEvents(root);
   }
@@ -1216,8 +1294,8 @@
         var v = btn.getAttribute("data-val") || "";
         copyText(v).then(function () { toast("Copied!", "Option copied to clipboard."); });
       } else if (act === "openPwdVault") {
-        if (typeof global.openPdfBondhuTool === "function") {
-          global.openPdfBondhuTool("documentCenter", { sub: "passwords", fromCat: "vault" });
+        if (typeof global.openOneoraTool === "function") {
+          global.openOneoraTool("documentCenter", { sub: "passwords", fromCat: "vault" });
         }
       } else if (act === "startSpeed") {
         runSpeedTest(root);
@@ -1257,6 +1335,8 @@
 
   global.OneoraUtilitiesSafety = {
     render: render,
+    isSubOpen: function () { return state.tab !== "hub"; },
+    backToHub: function () { render(null, "hub"); },
     generateSecret: generateSingleSecret,
     evaluateStrength: evaluateStrength
   };

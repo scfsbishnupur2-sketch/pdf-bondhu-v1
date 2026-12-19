@@ -6,7 +6,7 @@
   var LIGHT_CAL_KEY = "oneora_light_cal_v1";
 
   var SUB_IDS = ["compass", "metal", "sound", "light", "flashlight", "magnifier", "mirror"];
-  var activeSub = "compass";
+  var activeSub = "hub";
   var mounted = false;
 
   // =========================================================================
@@ -222,7 +222,7 @@
     // Footer disclaimer
     ctx.fillStyle = dark ? "#A5ADC2" : "#5C506B";
     ctx.font = "600 22px 'Plus Jakarta Sans', system-ui, sans-serif";
-    ctx.fillText(opts.footer || "Generated offline with ONEORA Smart Tools", 56, h - 42);
+    ctx.fillText(opts.footer || "Generated offline with ONEORA Smart Lab", 56, h - 42);
 
     return canvas;
   }
@@ -2560,6 +2560,58 @@
     stopMirror();
   }
 
+  var SENSOR_TILES = [
+    {
+      id: "compass",
+      title: "Compass",
+      desc: "True magnetic heading and cardinal direction.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>'
+    },
+    {
+      id: "metal",
+      title: "Metal Detector",
+      desc: "Detect magnetic fields and metallic spikes nearby.",
+      bg: "#FFF1A8", fg: "#6E5000",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/></svg>'
+    },
+    {
+      id: "sound",
+      title: "Sound Meter",
+      desc: "Measure ambient noise levels in decibels.",
+      bg: "#FFD6D6", fg: "#8E1B3B",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+    },
+    {
+      id: "light",
+      title: "Light Meter",
+      desc: "Check brightness levels in lux for reading & plants.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>'
+    },
+    {
+      id: "flashlight",
+      title: "Flashlight & SOS",
+      desc: "LED torch, screen light, strobe and SOS beacon.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/></svg>'
+    },
+    {
+      id: "magnifier",
+      title: "Magnifier",
+      desc: "Zoom camera with freeze frame and high contrast.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
+    },
+    {
+      id: "mirror",
+      title: "Mirror",
+      desc: "Front camera mirror with zoom and ring light.",
+      bg: "#CFF5FA", fg: "#0C667E",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="7"/><path d="M12 17v5"/><path d="M8 22h8"/></svg>'
+    }
+  ];
+
   function renderActiveSub() {
     stopAll();
     if (activeSub === "compass") renderCompassUi();
@@ -2574,42 +2626,62 @@
   function render(sub) {
     var root = document.getElementById("oneoraSensorsRoot");
     if (!root) return;
-    if (sub && SUB_IDS.indexOf(sub) >= 0) {
+    if (sub === "hub") {
+      activeSub = "hub";
+    } else if (sub && SUB_IDS.indexOf(sub) >= 0) {
       activeSub = sub;
+    } else if (!mounted) {
+      activeSub = "hub";
     }
 
-    var tabs = [
-      { id: "compass", label: tr("sensorTabCompass", "Compass") },
-      { id: "metal", label: tr("sensorTabMetal", "Metal Detector") },
-      { id: "sound", label: tr("sensorTabSound", "Sound Meter") },
-      { id: "light", label: tr("sensorTabLight", "Light Meter") },
-      { id: "flashlight", label: tr("sensorTabFlashlight", "Flashlight") },
-      { id: "magnifier", label: tr("sensorTabMagnifier", "Magnifier") },
-      { id: "mirror", label: tr("sensorTabMirror", "Mirror") }
-    ];
+    if (activeSub === "hub") {
+      stopAll();
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-6">' +
+          SENSOR_TILES.map(function(t) {
+            return (
+              '<button type="button" data-sensor-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + escHtml(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + escHtml(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
 
+      root.querySelectorAll("[data-sensor-tile]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          var next = btn.getAttribute("data-sensor-tile");
+          if (next) {
+            haptic("light");
+            render(next);
+          }
+        });
+      });
+      mounted = true;
+      return;
+    }
+
+    var meta = SENSOR_TILES.find(function(t) { return t.id === activeSub; }) || SENSOR_TILES[0];
     root.innerHTML =
       '<div class="space-y-4 pb-6">' +
-        '<div id="oneoraSensorTabs" role="tablist" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">' +
-          tabs.map(function(t) {
-            var active = activeSub === t.id;
-            return '<button type="button" role="tab" aria-selected="' + (active ? "true" : "false") + '" data-sensor-tab="' + t.id + '" class="min-h-[44px] px-4 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap border transition ' +
-              (active ? 'bg-[#5B3FD0] text-white border-[#5B3FD0] shadow-sm' : 'bg-[var(--oneora-surface)] text-[#2B2236] dark:text-[#F5EEFF] border-[var(--oneora-border)]') +
-              '">' + escHtml(t.label) + '</button>';
-          }).join("") +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="sensorsBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Sensors</span>' +
+          '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + escHtml(meta.title) + '</h3>' +
         '</div>' +
         '<div id="oneoraSensorsPanel"></div>' +
       '</div>';
 
-    root.querySelectorAll("[data-sensor-tab]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        var next = btn.getAttribute("data-sensor-tab");
-        if (next && next !== activeSub) {
-          haptic(8);
-          render(next);
-        }
+    var backBtn = document.getElementById("sensorsBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function() {
+        haptic("light");
+        render("hub");
       });
-    });
+    }
 
     renderActiveSub();
     mounted = true;
@@ -2633,6 +2705,8 @@
 
   global.OneoraSensors = {
     render: render,
+    isSubOpen: function() { return activeSub !== "hub"; },
+    backToHub: function() { activeSub = "hub"; render("hub"); },
     stopAll: stopAll
   };
 })(window);

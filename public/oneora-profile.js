@@ -7,10 +7,15 @@
     return "";
   }
   const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.oneora.app";
-  const SUPPORT_EMAIL = "suman.pba@gmail.com";
-  const APP_VERSION = (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || "4.0.0";
+  const SUPPORT_EMAIL = "support@oneora.app";
+  const APP_VERSION = (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || "4.7.0";
   const REVIEW_TASK_THRESHOLD = 3;
-  const SNOOZE_MS = 14 * 24 * 60 * 60 * 1e3;
+  const REVIEW_MIN_DAYS_SINCE_INSTALL = 3;
+  const DAY_MS = 24 * 60 * 60 * 1e3;
+  const SNOOZE_MS = 60 * DAY_MS;
+  const REVIEW_COOLDOWN_MS = 60 * DAY_MS;
+  const KEY_INSTALL_AT = "oneora_install_at_v1";
+  const KEY_REVIEW_LAST_AT = "oneora_profile_review_last_at";
   const KEY_CONTACT = "oneora_profile_contact";
   const KEY_USAGE_DAYS = "oneora_profile_usage_days";
   const KEY_TASK_COUNT = "oneora_profile_task_count";
@@ -22,6 +27,13 @@
   const ONBOARD_KEY = "oneoraOnboarding_v1";
   const RECENT_DOCS_KEY = "oneora_recent_docs_v2";
   const VAULT_PIN_KEY = "oneora_vault_pin_hash_v2";
+  let isFirstLaunchSession = false;
+  try {
+    if (!localStorage.getItem(KEY_INSTALL_AT)) {
+      localStorage.setItem(KEY_INSTALL_AT, String(Date.now()));
+      isFirstLaunchSession = true;
+    }
+  } catch (e) {}
   const PERSONA_LABELS = {
     student: "Student",
     shop_owner: "Shop Owner",
@@ -185,7 +197,7 @@
     }
     const fbCfgNotice = document.getElementById("oneoraFbConfigNotice");
     if (fbCfgNotice) {
-      fbCfgNotice.classList.toggle("hidden", Boolean(getFeedbackEndpoint()));
+      fbCfgNotice.classList.add("hidden");
     }
     const savedRating = loadJson(KEY_RATING, null);
     if (savedRating && savedRating.stars) {
@@ -221,14 +233,15 @@
     renderStarRow(".oneora-sheet-star", selectedStars, selectedStars);
     const headline = document.getElementById("oneoraRateSheetHeadline");
     if (headline) {
+      const tr = (k, fb) => (global.OneoraI18n && typeof global.OneoraI18n.t === "function") ? global.OneoraI18n.t(k, fb) : fb;
       const labels = {
-        1: "Sorry it fell short — tell us how to improve",
-        2: "Thanks for telling us — we want to make it better",
-        3: "Thanks for rating ONEORA — what can we improve?",
-        4: "Glad you like ONEORA!",
-        5: "Thank you for loving ONEORA!"
+        1: tr("rate_headline_1", "Sorry it fell short — tell us how to improve"),
+        2: tr("rate_headline_2", "Thanks for telling us — we want to make it better"),
+        3: tr("rate_headline_3", "Thanks for rating ONEORA — what can we improve?"),
+        4: tr("rate_headline_4", "Glad you like ONEORA!"),
+        5: tr("rate_headline_5", "Thank you for loving ONEORA!")
       };
-      headline.textContent = labels[selectedStars] || "Share your experience with ONEORA";
+      headline.textContent = labels[selectedStars] || tr("rate_headline_default", "Share your experience");
     }
     selectedRateTags = new Set(Array.isArray(saved == null ? void 0 : saved.tags) ? saved.tags : []);
     syncRateTagChips();
@@ -236,10 +249,14 @@
       commentInp.value = saved.comment;
     }
     sheet.classList.remove("hidden");
+    if (window.OneoraNav) {
+      window.OneoraNav.push("sheet:oneoraRateSheet", closeRateSheet, { kind: "sheet", elementId: "oneoraRateSheet" });
+    }
     haptic(12);
   }
   function closeRateSheet() {
     var _a;
+    if (window.OneoraNav) window.OneoraNav.remove("sheet:oneoraRateSheet");
     (_a = document.getElementById("oneoraRateSheet")) == null ? void 0 : _a.classList.add("hidden");
   }
   function syncRateTagChips() {
@@ -262,13 +279,22 @@
     saveJson(KEY_RATING, payload);
     return payload;
   }
-  function openPlayStoreReview() {
-    if (selectedStars > 0) persistCurrentRating();
-    localStorage.setItem(KEY_REVIEW_DONE, "1");
+  function openPlayStoreListingDirect() {
     closeRateSheet();
     closeReviewPromptModal();
     haptic(14);
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.openPlayStorePage === "function") {
+        global.AndroidBridge.openPlayStorePage();
+        return;
+      }
+    } catch (e) {}
     openExternalLink(PLAY_STORE_URL);
+  }
+  function openPlayStoreReview() {
+    localStorage.setItem(KEY_REVIEW_DONE, "1");
+    localStorage.setItem(KEY_REVIEW_LAST_AT, String(Date.now()));
+    openPlayStoreListingDirect();
     toast("Opening Play Store", "Thank you for sharing your honest review!", "success");
     refreshProfileUI();
   }
@@ -276,25 +302,96 @@
     const modal = document.getElementById("oneoraReviewPromptModal");
     if (!modal) return;
     reviewPromptShownThisSession = true;
+    localStorage.setItem(KEY_REVIEW_LAST_AT, String(Date.now()));
     modal.classList.remove("hidden");
+    if (global.OneoraNav) {
+      global.OneoraNav.push("sheet:oneoraReviewPromptModal", closeReviewPromptModal, { kind: "sheet", elementId: "oneoraReviewPromptModal" });
+    }
     haptic(10);
   }
   function closeReviewPromptModal() {
     var _a;
+    if (global.OneoraNav) global.OneoraNav.remove("sheet:oneoraReviewPromptModal");
     (_a = document.getElementById("oneoraReviewPromptModal")) == null ? void 0 : _a.classList.add("hidden");
   }
-  function maybeTriggerReviewPromptAfterTask() {
-    if (reviewPromptShownThisSession) return;
-    if (localStorage.getItem(KEY_REVIEW_DONE) === "1") return;
+  function getInstallTimestamp() {
+    try {
+      const raw = parseInt(localStorage.getItem(KEY_INSTALL_AT) || "0", 10);
+      if (raw > 0) return raw;
+      const now = Date.now();
+      localStorage.setItem(KEY_INSTALL_AT, String(now));
+      return now;
+    } catch (e) {
+      return Date.now();
+    }
+  }
+  function canTriggerReviewNow() {
+    if (reviewPromptShownThisSession) return { ok: false, reason: "already_shown_this_session" };
+    if (isFirstLaunchSession) return { ok: false, reason: "first_launch_session" };
+    const now = Date.now();
+    const lastAt = parseInt(localStorage.getItem(KEY_REVIEW_LAST_AT) || "0", 10) || 0;
+    if (lastAt > 0 && now - lastAt < REVIEW_COOLDOWN_MS) return { ok: false, reason: "cooldown_60d" };
     const snoozeUntil = parseInt(localStorage.getItem(KEY_REVIEW_SNOOZE) || "0", 10) || 0;
-    if (Date.now() < snoozeUntil) return;
+    if (snoozeUntil > 0 && now < snoozeUntil) return { ok: false, reason: "snoozed" };
+    const installAt = getInstallTimestamp();
+    if (now - installAt < REVIEW_MIN_DAYS_SINCE_INSTALL * DAY_MS) return { ok: false, reason: "under_3_days_since_install" };
     const total = getFilesProcessedCount();
-    if (total < REVIEW_TASK_THRESHOLD) return;
+    if (total < REVIEW_TASK_THRESHOLD) return { ok: false, reason: "under_3_tasks" };
+    return { ok: true, reason: "eligible", tasks: total, daysSinceInstall: Math.floor((now - installAt) / DAY_MS) };
+  }
+  function triggerNativeOrSafeReview() {
+    reviewPromptShownThisSession = true;
+    localStorage.setItem(KEY_REVIEW_LAST_AT, String(Date.now()));
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.requestInAppReview === "function") {
+        // Policy-safe Google Play In-App Review API: zero custom star filtering, zero rewards
+        global.AndroidBridge.requestInAppReview();
+        return;
+      }
+    } catch (e) {}
+    // Web fallback: direct non-filtered link prompt (no custom star gate)
+    openReviewPromptModal();
+  }
+  function maybeTriggerReviewPromptAfterTask() {
+    const check = canTriggerReviewNow();
+    if (!check.ok) return false;
     reviewPromptShownThisSession = true;
     setTimeout(() => {
-      if (localStorage.getItem(KEY_REVIEW_DONE) === "1") return;
-      openReviewPromptModal();
+      if (document.hidden) return;
+      triggerNativeOrSafeReview();
     }, 1100);
+    return true;
+  }
+  function debugGetReviewState() {
+    const installAt = getInstallTimestamp();
+    return {
+      isFirstLaunchSession,
+      reviewPromptShownThisSession,
+      taskCount: getFilesProcessedCount(),
+      installAt,
+      daysSinceInstall: Math.floor((Date.now() - installAt) / DAY_MS),
+      lastRequestAt: parseInt(localStorage.getItem(KEY_REVIEW_LAST_AT) || "0", 10) || 0,
+      snoozeUntil: parseInt(localStorage.getItem(KEY_REVIEW_SNOOZE) || "0", 10) || 0,
+      eligibility: canTriggerReviewNow()
+    };
+  }
+  function debugSetReviewState(overrides) {
+    overrides = overrides || {};
+    if (typeof overrides.isFirstLaunchSession === "boolean") isFirstLaunchSession = overrides.isFirstLaunchSession;
+    if (typeof overrides.reviewPromptShownThisSession === "boolean") reviewPromptShownThisSession = overrides.reviewPromptShownThisSession;
+    if (typeof overrides.taskCount === "number") localStorage.setItem(KEY_TASK_COUNT, String(overrides.taskCount));
+    if (typeof overrides.daysAgoInstalled === "number") {
+      localStorage.setItem(KEY_INSTALL_AT, String(Date.now() - overrides.daysAgoInstalled * DAY_MS));
+    }
+    if (overrides.lastRequestAt !== undefined) {
+      if (overrides.lastRequestAt) localStorage.setItem(KEY_REVIEW_LAST_AT, String(overrides.lastRequestAt));
+      else localStorage.removeItem(KEY_REVIEW_LAST_AT);
+    }
+    if (overrides.snoozeUntil !== undefined) {
+      if (overrides.snoozeUntil) localStorage.setItem(KEY_REVIEW_SNOOZE, String(overrides.snoozeUntil));
+      else localStorage.removeItem(KEY_REVIEW_SNOOZE);
+    }
+    return debugGetReviewState();
   }
   function loadFeedbackQueue() {
     const q = loadJson(KEY_FEEDBACK_QUEUE, []);
@@ -533,10 +630,14 @@
   function openChangelogSheet() {
     var _a;
     (_a = document.getElementById("oneoraChangelogSheet")) == null ? void 0 : _a.classList.remove("hidden");
+    if (global.OneoraNav) {
+      global.OneoraNav.push("sheet:oneoraChangelogSheet", closeChangelogSheet, { kind: "sheet", elementId: "oneoraChangelogSheet" });
+    }
     haptic("medium");
   }
   function closeChangelogSheet() {
     var _a;
+    if (global.OneoraNav) global.OneoraNav.remove("sheet:oneoraChangelogSheet");
     (_a = document.getElementById("oneoraChangelogSheet")) == null ? void 0 : _a.classList.add("hidden");
     haptic("light");
   }
@@ -637,7 +738,7 @@
     (_g = document.getElementById("oneoraReviewPromptFeedbackBtn")) == null ? void 0 : _g.addEventListener("click", () => {
       localStorage.setItem(KEY_REVIEW_SNOOZE, String(Date.now() + SNOOZE_MS));
       closeReviewPromptModal();
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("profileSettingsTab");
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("profileSettingsTab");
       setTimeout(() => {
         var _a2, _b2;
         (_a2 = document.getElementById("oneoraFeedbackCard")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -645,13 +746,13 @@
       }, 220);
     });
     (_h = document.getElementById("oneoraReviewMaybeLaterBtn")) == null ? void 0 : _h.addEventListener("click", () => {
-      localStorage.setItem(KEY_REVIEW_SNOOZE, String(Date.now() + SNOOZE_MS));
+      localStorage.setItem(KEY_REVIEW_SNOOZE, String(Date.now() + REVIEW_COOLDOWN_MS));
       closeReviewPromptModal();
       haptic(6);
-      toast("No Problem", "We won’t ask again for at least 14 days.", "info");
+      toast("No Problem", "We won’t ask again for at least 60 days.", "info");
     });
     (_i = document.getElementById("oneoraReviewPromptBackdrop")) == null ? void 0 : _i.addEventListener("click", () => {
-      localStorage.setItem(KEY_REVIEW_SNOOZE, String(Date.now() + SNOOZE_MS));
+      localStorage.setItem(KEY_REVIEW_SNOOZE, String(Date.now() + REVIEW_COOLDOWN_MS));
       closeReviewPromptModal();
     });
     document.querySelectorAll(".oneora-fb-type-chip").forEach((chip) => {
@@ -727,11 +828,11 @@
     });
     (_l = document.getElementById("settingsShareAppBtn")) == null ? void 0 : _l.addEventListener("click", () => shareApp("share"));
     (_m = document.getElementById("oneoraInviteFriendsBtn")) == null ? void 0 : _m.addEventListener("click", () => shareApp("invite"));
-    (_n = document.getElementById("settingsRateAppBtn")) == null ? void 0 : _n.addEventListener("click", () => openRateSheet(selectedStars || 5));
+    (_n = document.getElementById("settingsRateAppBtn")) == null ? void 0 : _n.addEventListener("click", () => openPlayStoreListingDirect());
     (_o = document.getElementById("oneoraProfileAppLockBtn")) == null ? void 0 : _o.addEventListener("click", () => {
       haptic(8);
-      if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("documentCenter");
+      if (typeof global.openOneoraTool === "function") {
+        global.openOneoraTool("documentCenter");
         setTimeout(() => {
           var _a2;
           (_a2 = document.getElementById("vaultSetupPinInput")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -746,13 +847,6 @@
     (_q = document.getElementById("oneoraWhatsNewBtn")) == null ? void 0 : _q.addEventListener("click", openChangelogSheet);
     (_r = document.getElementById("oneoraChangelogCloseBtn")) == null ? void 0 : _r.addEventListener("click", closeChangelogSheet);
     (_s = document.getElementById("oneoraChangelogBackdrop")) == null ? void 0 : _s.addEventListener("click", closeChangelogSheet);
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeRateSheet();
-        closeReviewPromptModal();
-        closeChangelogSheet();
-      }
-    });
     document.addEventListener("oneora:taskcompleted", () => {
       const next = getFilesProcessedCount() + 1;
       localStorage.setItem(KEY_TASK_COUNT, String(next));
@@ -770,7 +864,12 @@
     refresh: refreshProfileUI,
     shareApp,
     openRateSheet,
+    openPlayStoreListing: openPlayStoreListingDirect,
     openChangelogSheet,
-    flushFeedbackQueue
+    flushFeedbackQueue,
+    canTriggerReviewNow,
+    maybeTriggerReviewPromptAfterTask,
+    debugGetReviewState,
+    debugSetReviewState
   };
 })(window);

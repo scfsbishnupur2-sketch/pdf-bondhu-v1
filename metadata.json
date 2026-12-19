@@ -1,6 +1,6 @@
 {
   "name": "ONEORA",
   "description": "ONEORA — One App, More Possibilities. 100% offline-first mobile utility app for PDFs, Images, Office documents, Planner, Money Manager, Encrypted Vault & AI.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -15,7 +15,7 @@
     student: {
       id: 'student',
       label: 'Student',
-      subtitle: 'Reader, PDF notes, Smart Measure, Offline OCR & Games',
+      subtitle: 'Reader, PDF notes, Measure, Offline OCR & Games',
       pastelCat: 'pdf',
       categoryOrder: ['pdf', 'office', 'smarttools', 'image', 'india', 'lifemoney', 'games', 'vault'],
       starterFavs: ['pdfReaderTool', 'oneoraVoiceHelperTool:voice_notes', 'oneoraMeasureTool:photo', 'ocrScanner'],
@@ -24,10 +24,10 @@
     shop_owner: {
       id: 'shop_owner',
       label: 'Shop Owner',
-      subtitle: 'Khata/Udhar, GST, Direct WhatsApp, Scanner & Smart Tools',
+      subtitle: 'Khata/Udhar, GST, Direct WhatsApp, Scanner & Smart Lab',
       pastelCat: 'lifemoney',
       categoryOrder: ['lifemoney', 'pdf', 'india', 'office', 'smarttools', 'image', 'vault', 'games'],
-      starterFavs: ['oneoraMoneyTab:khata', 'oneoraFinCalcTool:gst', 'oneoraSocialTool:wa_direct', 'pdfScanner'],
+      starterFavs: ['oneoraMoneyTab:khata', 'calcGstScreen', 'oneoraSocialTool:wa_direct', 'pdfScanner'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>'
     },
     job_seeker: {
@@ -42,10 +42,10 @@
     general: {
       id: 'general',
       label: 'General',
-      subtitle: 'PDF, Smart Measure & Sensors, Finance, Vault & Offline Games',
+      subtitle: 'PDF Studio, Smart Lab, Finance, Private Vault & Play Zone',
       pastelCat: 'vault',
       categoryOrder: ['pdf', 'image', 'office', 'lifemoney', 'india', 'vault', 'smarttools', 'games'],
-      starterFavs: ['pdfReaderTool', 'oneoraMeasureTool:photo', 'oneoraFinCalcTool:sip', 'oneoraGamesTool:g2048'],
+      starterFavs: ['pdfReaderTool', 'oneoraMeasureTool:photo', 'calcSipScreen', 'oneoraGamesTool:g2048'],
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>'
     }
   };
@@ -76,6 +76,45 @@
     return 'normal';
   }
 
+  function tr(key, fallback) {
+    try {
+      if (global.OneoraI18n && typeof global.OneoraI18n.t === 'function') {
+        const val = global.OneoraI18n.t(key, fallback || '');
+        if (val && val !== key) return val;
+      }
+    } catch (_) {}
+    return fallback || key;
+  }
+
+  function getPersonaLabel(p) {
+    const map = {
+      student: 'ob_persona_student',
+      shop_owner: 'ob_persona_shop',
+      job_seeker: 'ob_persona_job',
+      general: 'ob_persona_general'
+    };
+    return tr(map[p.id] || '', p.label);
+  }
+
+  function getPersonaSubtitle(p) {
+    const map = {
+      student: 'ob_persona_student_sub',
+      shop_owner: 'ob_persona_shop_sub',
+      job_seeker: 'ob_persona_job_sub',
+      general: 'ob_persona_general_sub'
+    };
+    return tr(map[p.id] || '', p.subtitle);
+  }
+
+  function getScaleLabel(s) {
+    const map = {
+      normal: 'ob_scale_normal',
+      large: 'ob_scale_large',
+      xl: 'ob_scale_xl'
+    };
+    return tr(map[s.id] || '', s.label);
+  }
+
   function applyFontScale(scaleId, silent) {
     const prevScale = getFontScale();
     const cfg = FONT_SCALES[scaleId] || FONT_SCALES.normal;
@@ -94,7 +133,7 @@
     if (silent === false && cfg.id !== prevScale) {
       haptic(8);
       if (global.utils && typeof global.utils.showToast === 'function') {
-        global.utils.showToast('Text Size Updated', `Display text set to ${cfg.label} (${cfg.pct}).`, 'success', 2000);
+        global.utils.showToast('Text Size Updated', `Display text set to ${getScaleLabel(cfg)} (${cfg.pct}).`, 'success', 2000);
       }
     }
   }
@@ -209,7 +248,10 @@
 
   function getCurrentLang() {
     try {
-      return localStorage.getItem('oneora_lang_v2') || localStorage.getItem('oneoraLang_v1') || localStorage.getItem('pdfBondhuLang_v1') || 'en';
+      if (global.OneoraI18n && typeof global.OneoraI18n.getLang === 'function') {
+        return global.OneoraI18n.getLang();
+      }
+      return localStorage.getItem('oneora_lang_v2') || localStorage.getItem('oneoraLang_v1') || 'en';
     } catch (_) {
       return 'en';
     }
@@ -233,83 +275,96 @@
     let bodyHtml = '';
 
     if (currentSlide === 0) {
-      // Screen 1: Welcome + Language
+      // Screen 1: Choose language (English, Bengali, Hindi) — applied immediately
       bodyHtml = `
         <div class="space-y-6 text-center animate-fade-in">
-          <div class="pt-1">${getWelcomeIllustration()}</div>
+          <div class="pt-2">
+            <img src="./icon.svg" alt="ONEORA" class="w-20 h-20 rounded-[26px] mx-auto shadow-[0_18px_38px_-14px_rgba(91,63,208,0.45)]" />
+          </div>
           <div class="space-y-2">
-            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#D7C9FF]">Welcome to ONEORA</span>
-            <h2 class="text-[28px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">Every daily tool, calm &amp; offline</h2>
-            <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed max-w-sm mx-auto">Scan documents, edit PDFs, size passport photos, track money &amp; lock personal IDs — all on your device.</p>
+            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#D7C9FF]">${tr('ob_badge_welcome', 'Step 1 of 3 · Language')}</span>
+            <h2 class="text-[28px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">${tr('ob_welcome_title', 'Choose your language')}</h2>
+            <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed max-w-sm mx-auto">${tr('ob_welcome_sub', 'Pick English, বাংলা or हिन्दी. You can change it anytime in Settings.')}</p>
           </div>
           <div class="pastel-ob-card p-4 space-y-2.5 text-left">
-            <div class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] px-1">Choose your language</div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] px-1">${tr('ob_choose_lang', 'App language')}</div>
+            <div class="grid grid-cols-3 gap-2.5">
               ${[
-                { code: 'en', label: 'English' },
-                { code: 'bn', label: 'বাংলা' },
-                { code: 'hi', label: 'हिन्दी' }
+                { code: 'en', label: 'English', sub: 'Default' },
+                { code: 'bn', label: 'বাংলা', sub: 'Bengali' },
+                { code: 'hi', label: 'हिन्दी', sub: 'Hindi' }
               ]
                 .map(
                   (l) => `
-                  <button type="button" data-ob-lang="${l.code}" class="pastel-scale-btn text-xs ${activeLang === l.code ? 'is-active' : ''}">${l.label}</button>`
+                  <button type="button" data-ob-lang="${l.code}" class="pastel-scale-btn flex flex-col items-center justify-center py-3 text-sm ${activeLang === l.code ? 'is-active' : ''}">
+                    <span class="font-extrabold">${l.label}</span>
+                  </button>`
                 )
                 .join('')}
             </div>
           </div>
         </div>`;
     } else if (currentSlide === 1) {
-      // Screen 2: Persona Selection (Personalises Home)
+      // Screen 2: What ONEORA does + On-device privacy
       bodyHtml = `
-        <div class="space-y-5 animate-fade-in">
-          <div class="text-center space-y-1.5">
-            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E08] dark:text-[#FFE0B2]">Step 2 of 3 · Personalise</span>
-            <h2 class="text-[26px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">How will you use ONEORA?</h2>
-            <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA]">We’ll arrange your Home categories to put your favourite tools first.</p>
+        <div class="space-y-5 text-center animate-fade-in">
+          <div class="pt-1">${getWelcomeIllustration()}</div>
+          <div class="space-y-2">
+            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#CFF3E2] dark:bg-[#1B362E] text-[#0F5137] dark:text-[#B9F2D9]">${tr('ob_badge_overview', 'Step 2 of 3 · All in one')}</span>
+            <h2 class="text-[26px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">${tr('ob_overview_title', 'Scan, stamp and organize offline')}</h2>
+            <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed max-w-sm mx-auto">${tr('ob_overview_sub', 'PDF, photo, office and everyday tools in one app — your files stay privately on your phone.')}</p>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="pastel-ob-card p-3.5 flex items-center gap-3 text-left">
+            <span class="w-10 h-10 rounded-2xl bg-[#E4D9FF] dark:bg-[#2D2347] text-[#5B3FD0] dark:text-[#CBBBFF] inline-flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${tr('ob_badge_privacy', '100% On-Device Privacy')}</p>
+              <p class="text-[11px] font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-snug mt-0.5">${tr('ob_privacy_title', 'Your files never leave your device')}</p>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      // Screen 3: Personalise (Student, Shop Owner, Job Seeker, General) + Comfortable Text Size
+      bodyHtml = `
+        <div class="space-y-4 animate-fade-in">
+          <div class="text-center space-y-1.5">
+            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#6B3E08] dark:text-[#FFE0B2]">${tr('ob_badge_persona', 'Step 3 of 3 · Personalise')}</span>
+            <h2 class="text-[25px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">${tr('ob_persona_title', 'How will you use ONEORA?')}</h2>
+            <p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA]">${tr('ob_persona_sub', 'We’ll reorder your Home suggestions to put your favourite tools first.')}</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
             ${Object.values(PERSONAS)
               .map(
                 (p) => `
                 <button type="button" data-ob-persona="${p.id}" data-pastel-cat="${p.pastelCat}" class="pastel-persona-card ${selectedPersona === p.id ? 'is-selected' : ''}" aria-pressed="${selectedPersona === p.id ? 'true' : 'false'}">
                   <div class="flex items-start justify-between gap-2">
-                    <span class="pastel-white-tile !w-11 !h-11 !rounded-[16px]">${p.icon}</span>
+                    <span class="pastel-white-tile !w-10 !h-10 !rounded-[14px]">${p.icon}</span>
                     ${
                       selectedPersona === p.id
-                        ? '<span class="w-6 h-6 rounded-full bg-[#5B3FD0] text-white inline-flex items-center justify-center shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>'
+                        ? '<span class="w-5 h-5 rounded-full bg-[#5B3FD0] text-white inline-flex items-center justify-center shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>'
                         : ''
                     }
                   </div>
-                  <div class="mt-3.5">
-                    <div class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${p.label}</div>
-                    <p class="text-[11px] font-semibold text-[#4C3F5E] dark:text-[#D6CAF0] mt-1 leading-snug">${p.subtitle}</p>
+                  <div class="mt-2.5">
+                    <div class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${getPersonaLabel(p)}</div>
+                    <p class="text-[11px] font-semibold text-[#4C3F5E] dark:text-[#D6CAF0] mt-0.5 leading-snug">${getPersonaSubtitle(p)}</p>
                   </div>
                 </button>`
               )
               .join('')}
           </div>
-        </div>`;
-    } else {
-      // Screen 3: Private Offline + Font Scaling Accessibility
-      bodyHtml = `
-        <div class="space-y-5 text-center animate-fade-in">
-          <div>${getPrivacyIllustration()}</div>
-          <div class="space-y-1.5">
-            <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-extrabold bg-[#CFF3E2] dark:bg-[#1B362E] text-[#0F5137] dark:text-[#B9F2D9]">100% On-Device Privacy</span>
-            <h2 class="text-[26px] font-extrabold tracking-tight leading-tight text-[#2B2236] dark:text-[#F5EEFF]">Your files never leave your device</h2>
-            <p class="text-sm font-medium text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed max-w-sm mx-auto">Lock your Vault with PIN or fingerprint, and share files from any app using “Open with ONEORA”.</p>
-          </div>
-          <div class="pastel-ob-card p-4 space-y-2.5 text-left">
-            <div class="flex items-center justify-between px-1">
-              <span class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Comfortable Text Size</span>
-              <span class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">Change anytime in Settings</span>
+          <div class="pastel-ob-card p-3.5 space-y-2 text-left">
+            <div class="flex items-center justify-between gap-2 px-0.5">
+              <span class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${tr('ob_text_size', 'Comfortable Text Size')}</span>
+              <span class="text-[10px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">${tr('ob_text_size_hint', 'Change anytime in Settings')}</span>
             </div>
             <div class="grid grid-cols-3 gap-2">
               ${Object.values(FONT_SCALES)
                 .map(
                   (s) => `
                   <button type="button" data-ob-scale="${s.id}" class="pastel-scale-btn text-xs ${selectedScale === s.id ? 'is-active' : ''}">
-                    ${s.label}
+                    ${getScaleLabel(s)}
                   </button>`
                 )
                 .join('')}
@@ -325,7 +380,7 @@
           <span class="text-sm font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF]">ONEORA</span>
         </div>
         <button type="button" id="oneoraObSkipBtn" class="px-4 py-2 rounded-full text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] hover:bg-black/5 dark:hover:bg-white/10 min-h-[44px] transition">
-          Skip
+          ${tr('ob_skip', 'Skip')}
         </button>
       </div>
 
@@ -336,11 +391,11 @@
         <div class="flex items-center gap-2.5">
           ${
             currentSlide > 0
-              ? '<button type="button" id="oneoraObBackBtn" class="px-5 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] min-h-[52px] shadow-sm transition">Back</button>'
+              ? `<button type="button" id="oneoraObBackBtn" class="px-5 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] min-h-[52px] shadow-sm transition">${tr('ob_back', 'Back')}</button>`
               : ''
           }
           <button type="button" id="oneoraObNextBtn" class="flex-1 rounded-full bg-[#5B3FD0] hover:bg-[#4B2FC0] text-white text-sm font-extrabold min-h-[52px] px-6 shadow-[0_14px_28px_-14px_rgba(91,63,208,0.65)] transition">
-            ${isLast ? 'Start Using ONEORA →' : 'Continue'}
+            ${isLast ? tr('ob_start', 'Start Using ONEORA →') : tr('ob_continue', 'Continue')}
           </button>
         </div>
       </div>
@@ -382,7 +437,11 @@
           closeOnboarding(true);
           if (global.utils && typeof global.utils.showToast === 'function') {
             const p = PERSONAS[selectedPersona] || PERSONAS.general;
-            global.utils.showToast('Welcome to ONEORA', `Home personalised for ${p.label}.`, 'success');
+            global.utils.showToast(
+              tr('ob_toast_title', 'Welcome to ONEORA'),
+              tr('ob_toast_body', 'Home personalised for {persona}.').replace('{persona}', getPersonaLabel(p)),
+              'success'
+            );
           }
         }
       });
@@ -392,7 +451,9 @@
       btn.addEventListener('click', () => {
         const lang = btn.getAttribute('data-ob-lang') || 'en';
         haptic(8);
-        if (typeof global.setAppLanguage === 'function') {
+        if (global.OneoraI18n && typeof global.OneoraI18n.setLang === 'function') {
+          global.OneoraI18n.setLang(lang);
+        } else if (typeof global.setAppLanguage === 'function') {
           global.setAppLanguage(lang);
         } else {
           try {
@@ -431,10 +492,16 @@
     renderOnboardingOverlay();
     overlayEl.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    if (global.OneoraNav) {
+      global.OneoraNav.push('modal:oneoraOnboardingOverlay', function () {
+        closeOnboarding(false);
+      }, { kind: 'modal', elementId: 'oneoraOnboardingOverlay' });
+    }
     updateSlideUI();
   }
 
   function closeOnboarding(persist) {
+    if (global.OneoraNav) global.OneoraNav.remove('modal:oneoraOnboardingOverlay');
     if (persist) markDone();
     if (overlayEl) {
       overlayEl.remove();
@@ -485,9 +552,7 @@
     const hasExistingData = Boolean(
       localStorage.getItem('oneora_recent_tools_v2') ||
         localStorage.getItem('oneora_profile_v2') ||
-        localStorage.getItem('oneoraProfile_v1') ||
-        localStorage.getItem('pdfBondhuRecentTools_v2') ||
-        localStorage.getItem('pdfBondhuProfile_v2')
+        localStorage.getItem('oneoraProfile_v1')
     );
 
     if (!isDone() && !hasExistingData && !hasDeepLink) {

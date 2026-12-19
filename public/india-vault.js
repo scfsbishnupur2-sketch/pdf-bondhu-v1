@@ -23,7 +23,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "pdfReaderTool", cat: "pdf", name: "Document Reader", desc: "All-Document Reader — PDF, Word, Excel, PPT, Photo & ZIP full-screen, ad-free", popular: true, keywords: "read pdf viewer open word doc docx excel xls xlsx csv ppt pptx powerpoint rtf txt photo image zip extract reader ad free night mode sepia search" },
     { id: "pdfScanner", cat: "pdf", name: "Document Scanner", desc: "AI Document Scanner — Auto 4-corner crop, Magic Color & instant PDF", popular: true, keywords: "scan document camera adobe auto crop photo to pdf" },
     { id: "pdfCompress", cat: "pdf", name: "Compress PDF", desc: "Shrink PDF to exact KB or MB size locally", popular: true, keywords: "compress pdf reduce pdf size shrink kb mb small" },
-    { id: "pdfIncreaseSize", cat: "pdf", name: "Increase PDF Size", desc: "Pad PDF up to exact KB or MB size locally without changing pages", popular: true, keywords: "increase pdf size pad pdf bigger kb mb minimum size portal upload" },
+    { id: "pdfIncreaseSize", cat: "pdf", name: "Increase PDF Size", desc: "Pad PDF up to exact KB or MB size locally without changing pages", popular: true, isNew: true, keywords: "increase pdf size pad pdf bigger kb mb minimum size portal upload" },
     { id: "pdfMerge", cat: "pdf", name: "Merge PDF", desc: "Combine two or more PDFs into one file", popular: true, keywords: "merge pdf merge two pdfs combine join pdf" },
     { id: "pdfSplit", cat: "pdf", name: "Split PDF", desc: "Split & Extract specific pages or page ranges cleanly", popular: false, keywords: "split pdf extract pages cut remove pages" },
     { id: "pdfEdit", cat: "pdf", name: "Edit PDF", desc: "Add text, whiteout, highlight, draw & insert images", popular: true, keywords: "edit pdf write text whiteout highlight draw annotate" },
@@ -37,62 +37,91 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "pdfRepair", cat: "pdf", name: "Repair PDF", desc: "Repair Corrupted PDF — fix damaged XRef tables & rescue pages", popular: false, keywords: "repair pdf fix corrupted broken damaged recover" },
     { id: "textToPdf", cat: "pdf", name: "Text to PDF", desc: "Turn letters, applications or notes into clean A4 PDF", popular: false, keywords: "text to pdf notes letter application write" },
     { id: "pdfMetadataTool", cat: "pdf", name: "PDF Metadata", desc: "PDF Metadata Viewer & Editor — Title, Author, Subject & Date", popular: false, keywords: "metadata viewer editor author title date properties" },
-    // Image Studio
+    // Photo Lab
     { id: "passportMaker", cat: "image", name: "Passport Photo", desc: "Passport Photo Maker — 35×45mm India/PAN/Visa photo & A4 sheet", popular: true, keywords: "make passport photo size maker sheet a4 4x6 background" },
     { id: "imageCompress", cat: "image", name: "KB Size Reducer", desc: "Image Size Reducer (KB) — shrink photo to 20KB, 50KB, 100KB or custom", popular: true, keywords: "reduce image size kb compress photo shrink" },
-    { id: "imageIncreaseSize", cat: "image", name: "Increase Image Size", desc: "Increase JPG, PNG or WebP to exact KB or MB size locally", popular: true, keywords: "increase image size kb mb photo pad bigger minimum size upload" },
+    { id: "imageIncreaseSize", cat: "image", name: "Increase Image Size", desc: "Increase JPG, PNG or WebP to exact KB or MB size locally", popular: true, isNew: true, keywords: "increase image size kb mb photo pad bigger minimum size upload" },
     { id: "imgToPdf", cat: "image", name: "Images to PDF", desc: "Convert JPG, PNG & WebP photos into a clean PDF", popular: true, keywords: "convert image to pdf jpg to pdf photos album" },
     { id: "imgResize", cat: "image", name: "Signature Resizer", desc: "Signature & ID Photo Resizer — exact px & KB for PAN, SSC, UPSC", popular: false, keywords: "signature resizer id card photo resizer exam form" },
     { id: "idCardMaker", cat: "image", name: "ID Card Maker", desc: "ID Card 2-in-1 A4 Maker — Front & Back Aadhaar/PAN/Voter on 1 page", popular: false, keywords: "id card front back aadhaar pan voter a4 pdf" },
     { id: "imgCropTool", cat: "image", name: "Image Cropper", desc: "Crop, rotate & flip images with exact aspect ratios", popular: false, keywords: "image cropper crop photo cut aspect ratio rotate" },
     { id: "imgConvert", cat: "image", name: "Image Converter", desc: "Image Format Converter — switch between JPG, PNG & WebP offline", popular: false, keywords: "image converter format jpg png webp" },
     { id: "ocrScanner", cat: "image", name: "Offline OCR", desc: "Offline Bengali + English OCR — extract text from photos & PDFs + send to Bijoy", popular: true, keywords: "ocr text extractor bengali bangla english offline scan text bijoy image to text" },
-    // Office Studio
-    { id: "oneoraOfficeProTool", sub: "bangla_convert", cat: "office", name: "Unicode ↔ Bijoy", desc: "Offline Bangla Unicode (Avro) ↔ Bijoy (SutonnyMJ) Converter with history", popular: true, keywords: "bangla bengali unicode bijoy avro sutonnymj ansi font converter office typing" },
+    // Work Desk
+    { id: "oneoraOfficeProTool", sub: "bangla_convert", cat: "office", name: "Unicode ↔ Bijoy", desc: "Offline Bangla Unicode (Avro) ↔ Bijoy (SutonnyMJ) Converter with history", popular: true, isNew: true, keywords: "bangla bengali unicode bijoy avro sutonnymj ansi font converter office typing" },
     { id: "oneoraOfficeProTool", sub: "excel_helper", cat: "office", name: "Excel Helper", desc: "Live Column Stats, 1-tap SUM/AVG/Sort/Clean in Reader + Formula Builder", popular: true, keywords: "excel helper formula sum average vlookup if countif sort clean spreadsheet xlsx csv" },
     { id: "excelMerge", cat: "office", name: "Excel Merger", desc: "Combine multiple Excel & CSV spreadsheets cleanly", popular: false, keywords: "excel merger merge xlsx combine spreadsheets" },
     { id: "excelCleaner", cat: "office", name: "Excel Cleaner", desc: "Remove duplicate rows from spreadsheets automatically", popular: false, keywords: "excel cleaner remove duplicates clean rows" },
     { id: "pdfToExcel", cat: "office", name: "PDF to Excel", desc: "Extract PDF tables & lines into Excel (.xlsx)", popular: false, keywords: "pdf to excel table extract spreadsheet" },
     { id: "csvViewerTool", cat: "office", name: "CSV Viewer", desc: "CSV & Spreadsheet Viewer — preview tables & convert CSV to Excel", popular: false, keywords: "csv viewer spreadsheet preview csv to excel" },
     { id: "zipStudioTool", cat: "office", name: "ZIP Studio", desc: "ZIP Creator & Extractor — compress files to ZIP or unzip archives", popular: false, keywords: "zip creator extractor archive compress unzip" },
-    // Daily Utilities
-    { id: "dailyUtilitiesHub", sub: "dailyPanelCalc", cat: "daily", name: "Calculators", desc: "GST, EMI, Scientific, Percentage & Age calculators", popular: true, keywords: "calculate gst calculate emi calculator scientific age percentage" },
-    { id: "dailyUtilitiesHub", sub: "dailyPanelConv", cat: "daily", name: "Unit Converters", desc: "Unit & Electricity Converters — Length, Weight, Area & Electricity Bill", popular: false, keywords: "unit converter length weight bigha katha electricity bill" },
-    { id: "dailyUtilitiesHub", sub: "dailyPanelProd", cat: "daily", name: "Notes & Timer", desc: "Quick Notes, To-Do, Shopping List, Stopwatch, Timer & Reminders", popular: false, keywords: "notes todo shopping list stopwatch timer reminders" },
-    { id: "dailyUtilitiesHub", sub: "dailyPanelSmart", cat: "daily", name: "QR & Speed Test", desc: "QR Scanner, QR Generator, Wi-Fi QR & Internet Speed Test", popular: true, keywords: "create qr code qr scanner wifi qr barcode internet speed test" },
-    { id: "oneoraSocialTool", sub: "wa_direct", cat: "daily", name: "Direct WhatsApp", desc: "Message any WhatsApp number without saving contact + Chat QR & quick templates", popular: true, keywords: "whatsapp direct chat message without saving number wa.me qr link phone হোয়াটসঅ্যাপ" },
-    { id: "oneoraSocialTool", sub: "social_img", cat: "image", name: "Social Image Resizer", desc: "Offline WhatsApp DP, Status, Instagram, YouTube & Facebook image compressor & resizer", popular: true, keywords: "social image compressor resizer whatsapp dp status instagram post youtube thumbnail facebook cover ছবি" },
-    { id: "oneoraSocialTool", sub: "ai_social", cat: "daily", name: "AI Caption & Bio", desc: "Bengali/English/Banglish Captions, Profile Bios & Hashtags (Needs internet + offline templates)", popular: false, needsInternet: true, keywords: "ai caption bio hashtag generator instagram facebook whatsapp status youtube bengali banglish ক্যাপশন" },
-    { id: "oneoraVoiceHelperTool", sub: "voice_notes", cat: "daily", name: "Bengali Voice Typing", desc: "Voice-to-Text in Bengali, English & Hindi — dictate notes, read aloud & save offline", popular: true, keywords: "voice to text bengali bangla speech typing dictation mic notes audio ভয়েস বাংলা টাইপিং" },
+    // Calculators Hub & 12 Individual Calculator Screens
+    { id: "calcHubScreen", cat: "daily", name: "Calculators", desc: "EMI, SIP, Gold, GST, Loan Compare & trading", popular: true, keywords: "calculate gst calculate emi calculator scientific age percentage sip lumpsum gold brokerage loan comparison" },
+    { id: "calcEmiScreen", cat: "finance", hubChild: true, name: "Loan & EMI", desc: "Monthly loan EMI, interest & full report", popular: true, keywords: "emi loan home car personal interest prepayment amortization calculator লোন ইএমআই" },
+    { id: "calcSipScreen", cat: "finance", hubChild: true, name: "SIP Calculator", desc: "Mutual fund SIP wealth growth & Step-Up plan", popular: true, keywords: "sip mutual fund wealth return step up inflation calculator finance এসআইপি" },
+    { id: "calcLumpsumScreen", cat: "finance", hubChild: true, name: "Lumpsum Calculator", desc: "One-time mutual fund investment growth", popular: false, keywords: "lumpsum mutual fund compounding wealth calculator" },
+    { id: "calcGoldScreen", cat: "finance", name: "Gold & Price Tools", desc: "24K/22K/18K gold in Gram & Vori/Ana", popular: true, keywords: "gold price rate sonar dam vori ana roti hallmark 22k 24k making charge gst jewellery সোনা ভরি আনা" },
+    { id: "calcGstScreen", cat: "finance", hubChild: true, name: "GST Calculator", desc: "CGST, SGST & IGST add or remove tax billing", popular: false, keywords: "gst cgst sgst igst tax shop billing calculator জিএসটি" },
+    { id: "calcDiscountScreen", cat: "finance", hubChild: true, name: "Discount Calculator", desc: "Stacked sale deals, coupons & final price", popular: false, keywords: "discount mrp coupon off sale final price calculator ছাড় ডিসকাউন্ট" },
+    { id: "calcPercentageScreen", cat: "daily", hubChild: true, name: "Percentage", desc: "Quick X% of Y & percent change calculator", popular: false, keywords: "percentage percent change discount ratio calculator" },
+    { id: "calcAgeScreen", cat: "daily", hubChild: true, name: "Age Calculator", desc: "Exact age in years, months & days", popular: false, keywords: "age calculator birthday date difference exact years months days" },
+    { id: "calcScientificScreen", cat: "daily", hubChild: true, name: "Scientific Calculator", desc: "Trig, logs, powers & standard keypad", popular: false, keywords: "scientific calculator math sin cos tan log sqrt calculator" },
+    { id: "calcBrokerageScreen", cat: "finance", hubChild: true, name: "Option Brokerage", desc: "NSE/BSE F&O brokerage, STT & breakeven", popular: true, isNew: true, keywords: "option brokerage scalping nifty banknifty sensex stt charges breakeven trading অপশন ব্রোকারেজ" },
+    { id: "calcRiskRewardScreen", cat: "finance", hubChild: true, name: "Risk-Reward", desc: "Position sizing, stop-loss & R:R ratio", popular: false, keywords: "risk reward stop loss target lot size position sizing trading" },
+    { id: "calcLoanCompareScreen", cat: "finance", hubChild: true, name: "Loan Comparison", desc: "Compare 2 loans, EMI & total interest savings", popular: false, isNew: true, keywords: "loan comparison compare two loans emi interest savings bank rate tenure calculator" },
+    // Unit Converters Hub & 10 Standalone Converter Screens
+    { id: "convHubScreen", cat: "daily", name: "Unit Converters", desc: "Length, weight, area, temp, currency & bill", popular: true, keywords: "unit converter length weight area volume temp speed time data currency electricity bill" },
+    { id: "convLengthScreen", cat: "daily", hubChild: true, name: "Length Converter", desc: "Meters, cm, km, feet, inches & miles", popular: false, keywords: "length converter meter feet inch cm km miles" },
+    { id: "convWeightScreen", cat: "daily", hubChild: true, name: "Weight Converter", desc: "Kilograms, grams, pounds, ounces & tonnes", popular: false, keywords: "weight converter kg gram pound lb ounce tonne" },
+    { id: "convAreaScreen", cat: "daily", hubChild: true, name: "Area Converter", desc: "Sq ft, sq meter, acre, hectare & bigha", popular: false, keywords: "area converter sq ft sq meter acre hectare bigha" },
+    { id: "convVolumeScreen", cat: "daily", hubChild: true, name: "Volume Converter", desc: "Liters, milliliters, gallons & cubic feet", popular: false, keywords: "volume converter liter ml gallon cup fluid oz" },
+    { id: "convTemperatureScreen", cat: "daily", hubChild: true, name: "Temperature", desc: "Celsius, Fahrenheit & Kelvin converter", popular: false, keywords: "temperature converter celsius fahrenheit kelvin" },
+    { id: "convSpeedScreen", cat: "daily", hubChild: true, name: "Speed Converter", desc: "km/h, m/s, mph & knots converter", popular: false, keywords: "speed converter kmh mph mps knots" },
+    { id: "convTimeScreen", cat: "daily", hubChild: true, name: "Time Converter", desc: "Seconds, minutes, hours, days & weeks", popular: false, keywords: "time converter seconds minutes hours days weeks" },
+    { id: "convDataScreen", cat: "daily", hubChild: true, name: "Data Storage", desc: "Bytes, KB, MB, GB & TB converter", popular: false, keywords: "data storage converter kb mb gb tb bytes" },
+    { id: "convCurrencyScreen", cat: "finance", hubChild: true, name: "Currency Converter", desc: "INR, USD, EUR, GBP, AED & BDT rates", popular: false, keywords: "currency converter inr usd eur gbp aed bdt exchange" },
+    { id: "convElectricityScreen", cat: "daily", hubChild: true, name: "Electricity Bill", desc: "Estimate monthly home kWh charges & tariff", popular: false, keywords: "electricity bill unit kwh tariff estimator power calculator" },
+    // Standalone Everyday Productivity Tools (plus legacy Notes & Timer Hub kept searchable)
+    { id: "notesTimerHubScreen", cat: "daily", hubChild: true, name: "Notes & Timer", desc: "Notes, to-do, shopping, timer & reminders", popular: false, keywords: "notes todo shopping list stopwatch timer reminders" },
+    { id: "toolNotesScreen", cat: "daily", name: "Notes", desc: "Pin, color-tag & export notes to PDF", popular: true, keywords: "quick notes memo checklist pin pdf export" },
+    { id: "toolTodoScreen", cat: "daily", name: "To-Do", desc: "Checkable daily tasks saved offline", popular: false, keywords: "todo list tasks checklist daily" },
+    { id: "toolShoppingScreen", cat: "daily", name: "Shopping List", desc: "Grocery & market list with running total", popular: false, keywords: "shopping list grocery market price total" },
+    { id: "toolTimerScreen", cat: "daily", name: "Timer & Stopwatch", desc: "Countdown alert timer & precision stopwatch", popular: false, keywords: "timer stopwatch countdown alarm lap clock" },
+    { id: "toolRemindersScreen", cat: "daily", name: "Reminders", desc: "Timed alerts synced privately on phone", popular: false, keywords: "reminders alarm medicine bill daily alert" },
+    // QR Tools Hub & 3 Standalone Screens
+    { id: "qrSpeedHubScreen", cat: "daily", name: "QR Tools", desc: "QR scanner, UPI/Wi-Fi QR maker & speed test", popular: true, keywords: "create qr code qr scanner wifi qr barcode internet speed test" },
+    { id: "toolQrScanScreen", cat: "daily", hubChild: true, name: "QR Scanner", desc: "Decode QR & barcodes via camera or image", popular: true, keywords: "qr scanner barcode reader camera scan image" },
+    { id: "toolQrMakerScreen", cat: "daily", hubChild: true, name: "QR Maker", desc: "Create URL, UPI & Wi-Fi QR code PNGs", popular: true, keywords: "qr generator maker wifi qr upi url png" },
+    { id: "toolSpeedTestScreen", cat: "daily", hubChild: true, name: "Quick Speed Test", desc: "Instant ping & HTTP download throughput", popular: false, needsInternet: true, keywords: "speed test ping download mbps internet wifi" },
+    // Everyday Social & Voice Tools
+    { id: "oneoraSocialTool", sub: "wa_direct", cat: "daily", name: "Direct WhatsApp Chat", desc: "Message any WhatsApp number without saving contact + Chat QR", popular: true, keywords: "whatsapp direct chat message without saving number wa.me qr link phone হোয়াটসঅ্যাপ" },
+    { id: "oneoraSocialTool", sub: "social_img", cat: "image", name: "Social Image Compressor", desc: "Offline WhatsApp DP, Status, Instagram, YouTube & Facebook compressor", popular: true, keywords: "social image compressor resizer whatsapp dp status instagram post youtube thumbnail facebook cover ছবি" },
+    { id: "oneoraSocialTool", sub: "ai_social", cat: "daily", hubChild: true, name: "AI Caption & Bio", desc: "Bengali/English/Banglish Captions, Profile Bios & Hashtags (Needs internet + offline templates)", popular: false, needsInternet: true, keywords: "ai caption bio hashtag generator instagram facebook whatsapp status youtube bengali banglish ক্যাপশন" },
+    { id: "oneoraVoiceHelperTool", sub: "voice_notes", cat: "daily", name: "Voice Typing", desc: "Voice-to-Text in Bengali, English & Hindi — dictate notes & save offline", popular: true, keywords: "voice to text bengali bangla speech typing dictation mic notes audio ভয়েস বাংলা টাইপিং" },
     { id: "oneoraVoiceHelperTool", sub: "letter_drafts", cat: "india", name: "Letter & Applications", desc: "Bengali & English School Leave, Bank KYC, Job & Civic Application Drafts + A4 PDF", popular: true, keywords: "letter application draft bengali dorkhasto leave bank kyc job complaint pdf দরখাস্ত চিঠি আবেদনপত্র" },
-    { id: "oneoraVoiceHelperTool", sub: "quick_reminders", cat: "daily", name: "Offline Reminders", desc: "Quick Medicine, Bill, EMI & Call Reminders — synced offline with Life Planner", popular: false, keywords: "reminder medicine bill emi alarm alert daily helper offline planner রিমাইন্ডার" },
-    // India Essentials, Vault, Planner, Money, AI & Pro Extras
+    { id: "oneoraVoiceHelperTool", sub: "quick_reminders", cat: "daily", hubChild: true, name: "Offline Reminders", desc: "Quick Medicine, Bill, EMI & Call Reminders — synced offline with Life Planner", popular: false, keywords: "reminder medicine bill emi alarm alert daily helper offline planner রিমাইন্ডার" },
+    // Bharat Desk, Private Vault, Planner, Money, AI & Pro Extras
     { id: "oneoraUtilitiesSafetyTool", sub: "land_converter", cat: "india", name: "Land & Plot Area", desc: "Indian Land Converter (Bigha, Katha, Shatak/Decimal, Sq Ft) & 4-Side Amin Plot Valuation", popular: true, keywords: "land converter bigha katha shatak decimal chhatak acre plot area amin valuation jomi map wb assam bihar জমি বিঘা কাঠা শতক" },
     { id: "oneoraUtilitiesSafetyTool", sub: "password_safety", cat: "vault", name: "Password & PIN", desc: "Cryptographic Password, Memorable Passphrase, Secure PIN Generator & Local Strength Check", popular: true, keywords: "password generator pin otp passphrase strength checker safety security vault offline পাসওয়ার্ড পিন" },
     { id: "oneoraUtilitiesSafetyTool", sub: "speed_test", cat: "daily", name: "Internet Speed Test", desc: "Real Ping, Jitter, Download & Upload Speed Test with history (Needs internet)", popular: true, needsInternet: true, keywords: "internet speed test ping jitter download upload mbps wifi 5g 4g network bandwidth স্পিড টেস্ট" },
-    { id: "indiaEssentials", cat: "india", name: "India Essentials", desc: "Official Govt Portals, PAN/Aadhaar/Passport checklists", popular: false, keywords: "india government portal pan aadhaar voter passport checklist scholarship" },
+    { id: "indiaEssentials", cat: "india", name: "Bharat Desk", desc: "Official Govt Portals, PAN/Aadhaar/Passport checklists", popular: false, keywords: "india bharat government portal pan aadhaar voter passport checklist scholarship" },
     { id: "documentCenter", cat: "vault", name: "Document Vault", desc: "Personal Document Center — Folders, PIN, Biometric & AES-256 Vault", popular: false, keywords: "my files document center vault folders pin biometric encrypt" },
-    { id: "oneoraPlannerTab", cat: "life", name: "Life Planner", desc: "My Daily Life Planner — Calendar, Date Notes, Reminders, Tasks & Habits", popular: true, keywords: "planner calendar date notes reminders medicine birthday tasks habits daily schedule" },
-    { id: "oneoraCompanionTab", sub: "lifeplus", cat: "life", name: "Life+ Hub", desc: "Shopping Lists, Birthday Countdowns & Daily Routine Builder", popular: true, keywords: "shopping list grocery birthday anniversary countdown daily routine morning evening" },
+    { id: "oneoraPlannerTab", cat: "life", name: "Life Planner & Calendar", desc: "Calendar, date notes, reminders, tasks & habits offline", popular: true, keywords: "planner calendar date notes reminders medicine birthday tasks habits daily schedule" },
+    { id: "oneoraCompanionTab", sub: "lifeplus", cat: "life", hubChild: true, name: "Life+ Hub", desc: "Shopping Lists, Birthday Countdowns & Daily Routine Builder", popular: false, keywords: "shopping list grocery birthday anniversary countdown daily routine morning evening" },
     { id: "oneoraCompanionTab", sub: "doctemplates", cat: "pdf", name: "Doc Templates", desc: "Document Templates Studio — Offline Resume, GST Invoice, Quotation & Letters", popular: true, keywords: "resume cv maker invoice gst quotation receipt official letter template a4 pdf" },
-    { id: "oneoraCompanionTab", sub: "lifestyle", cat: "lifestyle", name: "Wellness Hub", desc: "Lifestyle & Wellness — Exercise, Sleep Notes, Medicine & Personal Goals", popular: false, keywords: "exercise workout sleep notes medicine tracker personal goals wellness health" },
+    { id: "oneoraCompanionTab", sub: "lifestyle", cat: "lifestyle", hubChild: true, name: "Wellness Hub", desc: "Lifestyle & Wellness — Exercise, Sleep Notes, Medicine & Personal Goals", popular: false, keywords: "exercise workout sleep notes medicine tracker personal goals wellness health" },
     { id: "documentCenter", sub: "passwords", cat: "vault", name: "Password Vault", desc: "AES-256 Password Vault & Secure Notes — zero-plaintext offline", popular: true, keywords: "password vault manager secure notes aes 256 encryption secret pin generator" },
     { id: "oneoraMoneyTab", cat: "finance", name: "Money Manager", desc: "Money & Expense Manager — Income, Budgets, Goals, Bills, SIP & Reports", popular: true, keywords: "money expense income budget savings goals bills debt sip fuel split salary report" },
     { id: "oneoraMoneyTab", sub: "khata", cat: "finance", name: "Khata / Udhar", desc: "Khata Book — Parties, দিলাম / পেলাম ledger, WhatsApp reminders & PDF statements", popular: true, keywords: "khata udhar ledger party customer supplier dilam pelam baki credit debit reminder statement খাতা ধার বাকি দিলাম পেলাম" },
-    { id: "oneoraFinCalcTool", sub: "sip", cat: "finance", name: "SIP & Lumpsum", desc: "SIP + Lumpsum Wealth Calculator — Step-Up, inflation & yearly growth schedule", popular: true, keywords: "sip lumpsum mutual fund wealth return step up inflation calculator finance এসআইপি" },
-    { id: "oneoraFinCalcTool", sub: "gold", cat: "finance", name: "Gold Price", desc: "Gold Jewellery Price Calculator — 24K/22K/18K, Gram & Vori/Ana/Roti, Making & GST", popular: true, keywords: "gold price rate sonar dam vori ana roti hallmark 22k 24k making charge gst jewellery সোনা ভরি আনা" },
-    { id: "oneoraFinCalcTool", sub: "emi", cat: "finance", name: "Loan & EMI", desc: "Loan & EMI Calculator — Monthly EMI, prepayment savings & amortization table", popular: true, keywords: "emi loan home car personal interest prepayment amortization calculator লোন ইএমআই" },
-    { id: "oneoraFinCalcTool", sub: "gst", cat: "finance", name: "GST & Discount", desc: "GST (CGST/SGST/IGST) Add/Remove & Stacked Coupon Discount Calculator", popular: false, keywords: "gst cgst sgst igst tax discount mrp coupon final price shop billing calculator জিএসটি ছাড়" },
-    { id: "oneoraFinCalcTool", sub: "trading", cat: "finance", name: "Option Brokerage", desc: "NSE/BSE F&O Option Brokerage, Charges, Breakeven & Scalping Risk-Reward", popular: true, keywords: "option brokerage scalping nifty banknifty sensex stt charges breakeven risk reward position size trading অপশন ব্রোকারেজ" },
     { id: "oneoraAiTab", cat: "ai", name: "ONEORA AI", desc: (global.FEATURES && global.FEATURES.ai === true) ? "Multilingual Bengali/English/Hindi AI Chat, Voice & Document Q&A" : "Upcoming · Coming soon — Multilingual AI chat & document assistant", popular: Boolean(global.FEATURES && global.FEATURES.ai === true), needsInternet: true, keywords: "ai assistant chat summarize pdf letter email translate grammar voice" },
     { id: "oneoraExtrasTab", cat: "pdf", name: "Redact & Pro", desc: "PDF Redact, Collage, Watermark, Password Gen, World Clock & Expiry", popular: false, keywords: "redact flatten pdf collage watermark background color password generator world clock text formatter links emergency helpline expiry" },
-    // Smart Tools · Measure Suite
-    { id: "oneoraMeasureTool", sub: "photo", cat: "smarttools", name: "Measure", desc: "Photo Ruler, Height & Distance, Screen Ruler, Bubble Level, Volume & Units", popular: true, keywords: "measure photo ruler calibrate line polygon rectangle circle angle height distance level bubble inclinometer volume unit converter পরিমাপ মাপ রুলার" },
+    // Smart Lab · Measure Suite
+    { id: "oneoraMeasureTool", sub: "photo", cat: "smarttools", name: "Measure", desc: "Photo Ruler, Height & Distance, Screen Ruler, Bubble Level, Volume & Units", popular: true, isNew: true, keywords: "measure photo ruler calibrate line polygon rectangle circle angle height distance level bubble inclinometer volume unit converter পরিমাপ মাপ রুলার" },
     { id: "oneoraMeasureTool", sub: "height", cat: "smarttools", name: "Height & Distance", desc: "Camera + phone tilt trigonometry to estimate distance & object height", popular: true, keywords: "height distance measure camera tilt sensor trigonometry eye height crosshair উচ্চতা দূরত্ব" },
     { id: "oneoraMeasureTool", sub: "ruler", cat: "smarttools", name: "Ruler, Level & Angle", desc: "Card-calibrated Screen Ruler, 2-axis Bubble Level & Protractor Inclinometer", popular: false, keywords: "screen ruler cm inch card calibrate bubble spirit level inclinometer angle meter রুলার লেভেল কোণ" },
     { id: "oneoraMeasureTool", sub: "volume", cat: "smarttools", name: "Volume Helper", desc: "Cuboid, Cube, Cylinder & Sphere volume and surface area calculator", popular: false, keywords: "volume helper cuboid cube cylinder sphere liter surface area calculator আয়তন ঘনক" },
     { id: "oneoraMeasureTool", sub: "units", cat: "smarttools", name: "Unit Converter Pro", desc: "Basic, Living, Science & Misc units — all conversions at once + favourites", popular: true, keywords: "unit converter length area weight volume temperature speed pressure energy power time data fuel cooking shoe clothing currency offline একক রূপান্তর" },
-    // Smart Tools · Sensor & Light Suite
+    // Smart Lab · Sensor & Light Suite
     { id: "oneoraSensorsTool", sub: "compass", cat: "smarttools", name: "Compass", desc: "Magnetic heading, degrees, N/E/S/W dial, tilt bubble & bearing lock", popular: true, keywords: "compass direction north south east west heading degree tilt bearing lock কম্পাস দিক নির্ণয়" },
     { id: "oneoraSensorsTool", sub: "metal", cat: "smarttools", name: "Metal Detector", desc: "Magnetic field in µT with radial gauge, live graph, beep & vibration", popular: true, keywords: "metal detector magnetic field microtesla sensor beep vibrate graph ধাতু শনাক্তকারী" },
     { id: "oneoraSensorsTool", sub: "sound", cat: "smarttools", name: "Sound Meter", desc: "Approximate microphone dB gauge with min/avg/max, live graph & calibration", popular: true, keywords: "sound meter decibel db noise microphone graph calibration approximate শব্দ মিটার ডেসিবেল" },
@@ -100,11 +129,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraSensorsTool", sub: "flashlight", cat: "smarttools", name: "Flashlight", desc: "Rear LED torch, international SOS Morse signal, strobe & screen light", popular: true, keywords: "flashlight torch led sos morse strobe light lamp টর্চ ফ্ল্যাশলাইট" },
     { id: "oneoraSensorsTool", sub: "magnifier", cat: "smarttools", name: "Magnifier", desc: "Camera zoom up to 8× with freeze frame, flash & reading contrast", popular: false, keywords: "magnifier magnifying glass camera zoom freeze flash read fine print ম্যাগনিফায়ার জুম" },
     { id: "oneoraSensorsTool", sub: "mirror", cat: "smarttools", name: "Mirror", desc: "Front camera mirror with ring-light border, flip view, zoom & freeze", popular: false, keywords: "mirror front camera selfie ring light flip freeze আয়না মিরর" },
-    // Smart Tools · Camera & Vision Suite
-    { id: "oneoraCamToolsTool", sub: "gpscam", cat: "smarttools", name: "GPS Map Camera", desc: "Burn lat/lon (Decimal & DMS), altitude, compass, address, mini map & GPS EXIF", popular: true, keywords: "gps map camera geotag stamp latitude longitude dms altitude exif photo location জিপিএস ম্যাপ ক্যামেরা" },
+    // Smart Lab · Camera & Vision Suite
+    { id: "oneoraCamToolsTool", sub: "gpscam", cat: "smarttools", name: "GPS Map Camera", desc: "Burn lat/lon (Decimal & DMS), altitude, compass, address, mini map & GPS EXIF", popular: true, isNew: true, keywords: "gps map camera geotag stamp latitude longitude dms altitude exif photo location জিপিএস ম্যাপ ক্যামেরা" },
     { id: "oneoraCamToolsTool", sub: "color", cat: "smarttools", name: "Color Detector", desc: "Live camera or image color picker — HEX, RGB, HSL, CMYK, color name & palette", popular: true, keywords: "color detector picker hex rgb hsl cmyk palette swatch camera colour রঙ শনাক্তকারী" },
     { id: "oneoraCamToolsTool", sub: "motion", cat: "smarttools", name: "Motion Cam", desc: "Auto-capture movement with frame difference, sensitivity, gallery & wake lock", popular: false, keywords: "motion cam detector security camera auto capture frame diff timestamp মোশন ক্যামেরা" },
-    // Games & Fun (11 Offline Games)
+    // Play Zone (11 Offline Games)
     { id: "oneoraGamesTool", sub: "g2048", cat: "games", name: "2048", desc: "Classic 4×4 sliding tile puzzle with undo & local high score", popular: true, keywords: "2048 puzzle number tile game offline গেম" },
     { id: "oneoraGamesTool", sub: "tictactoe", cat: "games", name: "Tic Tac Toe", desc: "Play vs Friend or vs Computer (Casual & Unbeatable AI)", popular: true, keywords: "tic tac toe xo game friend computer ai offline" },
     { id: "oneoraGamesTool", sub: "rps", cat: "games", name: "Rock Paper Scissors", desc: "Fast offline showdown with win streak & best score", popular: false, keywords: "rock paper scissors rps game hand offline" },
@@ -116,8 +145,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraGamesTool", sub: "tug", cat: "games", name: "Tug of War", desc: "2-player split-screen tap battle or play solo vs Bot", popular: false, keywords: "tug of war 2 player party tap battle rope game" },
     { id: "oneoraGamesTool", sub: "wheel", cat: "games", name: "Lucky Wheel", desc: "Customizable spinner wheel with editable options & tick sound", popular: true, keywords: "lucky wheel spin decision picker editable options লাকি হুইল" },
     { id: "oneoraGamesTool", sub: "bottle", cat: "games", name: "Spin the Bottle", desc: "Interactive party bottle spinner with smooth physics", popular: false, keywords: "spin the bottle party game truth dare offline" },
-    // Life & Money · Health Hub
-    { id: "oneoraHealthTool", sub: "bmi", cat: "lifestyle", name: "Health & Fitness", desc: "BMI, BMR/Daily Calories & Water Tracker linked to ONEORA Reminders", popular: true, keywords: "health bmi bmr calories tdee water tracker hydration reminder fitness স্বাস্থ্য জল" }
+    // Everyday Hub · Health Hub
+    { id: "oneoraHealthTool", sub: "bmi", cat: "lifestyle", name: "Wellness & Health", desc: "BMI, BMR/Daily Calories & Water Tracker linked to ONEORA Reminders", popular: true, keywords: "wellness health bmi bmr calories tdee water tracker hydration reminder fitness স্বাস্থ্য জল" }
   ];
   const FAV_KEY = "oneora_favs_v2";
   const RECENT_TOOLS_KEY = "oneora_recent_tools_v2";
@@ -126,15 +155,58 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const PROFILE_KEY = "oneora_profile_v2";
   const THEME_MODE_KEY = "oneora_theme_mode_v2";
   const CAT_VIEW_MODE_KEY = "oneora_cat_view_mode_v1";
+  const NAV_RESTORE_KEY = "oneora_nav_restore_v1";
+  const HUB_SECTION_IDS = new Set([
+    "calcHubScreen",
+    "convHubScreen",
+    "notesTimerHubScreen",
+    "qrSpeedHubScreen",
+    "oneoraPlannerTab",
+    "oneoraMoneyTab",
+    "oneoraMeasureTool",
+    "oneoraSensorsTool",
+    "oneoraCamToolsTool",
+    "oneoraGamesTool",
+    "oneoraHealthTool"
+  ]);
   let activeToolId = "homeDashboard";
+  let activeToolSub = "";
   let activePastelCat = null;
   let toolOriginCat = null;
   let toolOriginSection = null;
+  let enteredViaDirectSub = false;
   let lastToolOrigin = null;
   let sheetToolCtx = null;
   let activeCatFilter = "all";
   let catSkeletonTimer = null;
+  let allToolsSkeletonTimer = null;
+  let allToolsScrollLockUntil = 0;
+  let allToolsScrollTicking = false;
   let catScrollTicking = false;
+  let restoringNavState = false;
+  function saveNavRestoreState(stateObj) {
+    if (restoringNavState || !stateObj) return;
+    try {
+      const payload = JSON.stringify({
+        sectionId: stateObj.sectionId || "homeDashboard",
+        sub: stateObj.sub || "",
+        pastelCat: stateObj.pastelCat || "",
+        fromCat: stateObj.fromCat || "",
+        originSection: stateObj.originSection || "",
+        ts: Date.now()
+      });
+      if (global.sessionStorage) global.sessionStorage.setItem(NAV_RESTORE_KEY, payload);
+      localStorage.setItem(NAV_RESTORE_KEY, payload);
+    } catch (e) {
+    }
+  }
+  function clearNavRestoreState() {
+    try {
+      if (global.sessionStorage) global.sessionStorage.removeItem(NAV_RESTORE_KEY);
+      localStorage.removeItem(NAV_RESTORE_KEY);
+    } catch (e) {
+    }
+  }
   function tr(key, fallback) {
     try {
       if (global.OneoraI18n && typeof global.OneoraI18n.t === "function") {
@@ -219,60 +291,118 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const PASTEL_CATEGORIES = {
     pdf: {
       key: "pdf",
-      label: "PDF",
-      subtitle: "Reader, Scanner, Compress, Merge, Sign & Templates",
+      label: "PDF Studio",
+      subtitle: "Reader, scan, merge & sign",
       svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
       match: (t) => t.cat === "pdf"
     },
     image: {
       key: "image",
-      label: "Image",
-      subtitle: "Passport Photo, KB Reducer, Crop, Convert & OCR",
+      label: "Photo Lab",
+      subtitle: "Passport, KB resize & OCR",
       svg: '<rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
       match: (t) => t.cat === "image"
     },
     office: {
       key: "office",
-      label: "Office",
-      subtitle: "Bangla Unicode-Bijoy, Excel Helper, Merger, CSV & ZIP",
+      label: "Work Desk",
+      subtitle: "Bijoy, Excel, CSV & ZIP",
       svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
       match: (t) => t.cat === "office"
     },
     lifemoney: {
       key: "lifemoney",
-      label: "Life & Money",
-      subtitle: "Khata, SIP/Gold/EMI, WhatsApp, Voice & Daily Tools",
+      label: "Everyday Hub",
+      subtitle: "Khata, finance, voice & daily",
       svg: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
-      match: (t) => t.cat === "life" || t.cat === "finance" || t.cat === "lifestyle" || t.cat === "daily"
+      match: (t) => t.cat === "life" || t.cat === "finance" || t.cat === "lifestyle" || t.cat === "daily" || (t.id === "oneoraSocialTool" && t.sub === "social_img")
     },
     india: {
       key: "india",
-      label: "India",
-      subtitle: "Land & Plot Area, Letters, PAN/Aadhaar & ID Verify",
+      label: "Bharat Desk",
+      subtitle: "Land area, letters & IDs",
       svg: '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m12 2 9 5H3l9-5Z"/>',
       match: (t) => t.cat === "india" || t.id === "idCardMaker" || t.id === "imgResize" || t.id === "pdfSigVerify"
     },
     vault: {
       key: "vault",
-      label: "Vault",
-      subtitle: "Encrypted Vault, Passwords, PIN Generator & Security",
+      label: "Private Vault",
+      subtitle: "AES vault, PIN & security",
       svg: '<rect x="3" y="11" width="18" height="11" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
       match: (t) => t.cat === "vault" || t.id === "pdfSecurityTool" || t.id === "oneoraExtrasTab"
     },
     smarttools: {
       key: "smarttools",
-      label: "Smart Tools",
-      subtitle: "Measure, 7 Sensors, GPS Map Cam, Color & Motion Cam",
+      label: "Smart Lab",
+      subtitle: "Measure, sensors & GPS cam",
       svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
       match: (t) => t.cat === "smarttools" || t.cat === "ai"
     },
     games: {
       key: "games",
-      label: "Games & Fun",
-      subtitle: "Offline Mini-Games, Cricket Scorer, Lucky Wheel & More",
+      label: "Play Zone",
+      subtitle: "2048, cricket & offline games",
       svg: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
       match: (t) => t.cat === "games"
     }
+  };
+  function getToolCatalogKey(t) {
+    return t && t.sub ? `${t.id}:${t.sub}` : (t ? t.id : "");
+  }
+  function formatToolCountLabel(count) {
+    const n = Number(count) || 0;
+    const word = n === 1 ? tr("catToolsWordSingular", "tool") : tr("catToolsWordPlural", "tools");
+    const numStr = global.OneoraI18n && typeof global.OneoraI18n.formatNumber === "function"
+      ? global.OneoraI18n.formatNumber(n)
+      : String(n);
+    const lang = global.OneoraI18n && typeof global.OneoraI18n.getLang === "function"
+      ? global.OneoraI18n.getLang()
+      : "en";
+    if (lang === "bn") return `${numStr}${word}`;
+    return `${numStr} ${word}`;
+  }
+  const PASTEL_CATEGORY_SECTIONS = {
+    pdf: [
+      { key: "create", i18n: "secCreate", fallback: "Create", keys: ["pdfScanner", "textToPdf", "oneoraCompanionTab:doctemplates"] },
+      { key: "edit", i18n: "secEdit", fallback: "Edit", keys: ["pdfReaderTool", "pdfEdit", "pdfMerge", "pdfSplit", "pdfOrganize", "pdfWatermark", "pdfSign"] },
+      { key: "convert", i18n: "secConvert", fallback: "Convert", keys: ["pdfToImgTool", "pdfCompress", "pdfIncreaseSize", "pdfCompareTool", "pdfRepair", "pdfMetadataTool"] },
+      { key: "protect", i18n: "secProtect", fallback: "Protect", keys: ["pdfSecurityTool", "pdfSigVerify", "oneoraExtrasTab"] }
+    ],
+    image: [
+      { key: "identity", i18n: "secIdentity", fallback: "Identity", keys: ["passportMaker", "imgResize", "idCardMaker"] },
+      { key: "resize", i18n: "secResize", fallback: "Resize", keys: ["imageCompress", "imageIncreaseSize", "oneoraSocialTool:social_img"] },
+      { key: "convert", i18n: "secConvert", fallback: "Convert", keys: ["imgToPdf", "imgConvert"] },
+      { key: "enhance", i18n: "secEnhance", fallback: "Enhance", keys: ["imgCropTool", "ocrScanner"] }
+    ],
+    office: [
+      { key: "spreadsheets", i18n: "secSpreadsheets", fallback: "Spreadsheets", keys: ["oneoraOfficeProTool:excel_helper", "excelMerge", "excelCleaner", "csvViewerTool"] },
+      { key: "convertText", i18n: "secConvertText", fallback: "Convert & Text", keys: ["oneoraOfficeProTool:bangla_convert", "pdfToExcel"] },
+      { key: "archives", i18n: "secArchives", fallback: "Archives", keys: ["zipStudioTool"] }
+    ],
+    lifemoney: [
+      { key: "moneyCalc", i18n: "secMoneyCalc", fallback: "Money & Calculators", keys: ["calcHubScreen", "oneoraMoneyTab", "oneoraMoneyTab:khata", "calcGoldScreen"] },
+      { key: "dailyProd", i18n: "secDailyProd", fallback: "Daily Productivity", keys: ["toolNotesScreen", "toolTodoScreen", "toolShoppingScreen", "toolTimerScreen", "toolRemindersScreen", "oneoraPlannerTab"] },
+      { key: "convUtils", i18n: "secConvUtils", fallback: "Converters & Utilities", keys: ["convHubScreen", "qrSpeedHubScreen", "oneoraVoiceHelperTool:voice_notes", "oneoraUtilitiesSafetyTool:speed_test"] },
+      { key: "socialWell", i18n: "secSocialWell", fallback: "Social & Wellness", keys: ["oneoraSocialTool:wa_direct", "oneoraSocialTool:social_img", "oneoraHealthTool:bmi"] }
+    ],
+    india: [
+      { key: "idCerts", i18n: "secIdCerts", fallback: "Identity & Certificates", keys: ["pdfSigVerify", "idCardMaker", "imgResize"] },
+      { key: "landLetters", i18n: "secLandLetters", fallback: "Land, Letters & Govt", keys: ["oneoraUtilitiesSafetyTool:land_converter", "oneoraVoiceHelperTool:letter_drafts", "indiaEssentials"] }
+    ],
+    vault: [
+      { key: "storageSecrets", i18n: "secStorageSecrets", fallback: "Storage & Secrets", keys: ["documentCenter", "documentCenter:passwords"] },
+      { key: "protectLocks", i18n: "secProtectLocks", fallback: "Protection & Locks", keys: ["oneoraUtilitiesSafetyTool:password_safety", "pdfSecurityTool", "oneoraExtrasTab"] }
+    ],
+    smarttools: [
+      { key: "measure", i18n: "secMeasure", fallback: "Measure", keys: ["oneoraMeasureTool:photo", "oneoraMeasureTool:height", "oneoraMeasureTool:ruler", "oneoraMeasureTool:volume", "oneoraMeasureTool:units"] },
+      { key: "sensorsLight", i18n: "secSensorsLight", fallback: "Sensors & Light", keys: ["oneoraSensorsTool:compass", "oneoraSensorsTool:metal", "oneoraSensorsTool:sound", "oneoraSensorsTool:light", "oneoraSensorsTool:flashlight", "oneoraSensorsTool:magnifier", "oneoraSensorsTool:mirror"] },
+      { key: "cameraAi", i18n: "secCameraAi", fallback: "Camera & Vision", keys: ["oneoraCamToolsTool:gpscam", "oneoraCamToolsTool:color", "oneoraCamToolsTool:motion", "oneoraAiTab"] }
+    ],
+    games: [
+      { key: "puzzlesArcade", i18n: "secPuzzlesArcade", fallback: "Puzzles & Arcade", keys: ["oneoraGamesTool:g2048", "oneoraGamesTool:tower", "oneoraGamesTool:math"] },
+      { key: "matchSports", i18n: "secMatchSports", fallback: "Quick Match & Sports", keys: ["oneoraGamesTool:tictactoe", "oneoraGamesTool:rps", "oneoraGamesTool:cricket", "oneoraGamesTool:tug"] },
+      { key: "partySpinners", i18n: "secPartySpinners", fallback: "Party & Spinners", keys: ["oneoraGamesTool:wheel", "oneoraGamesTool:dice", "oneoraGamesTool:coin", "oneoraGamesTool:bottle"] }
+    ]
   };
   function getPastelCatForTool(tool) {
     if (!tool) return "pdf";
@@ -368,6 +498,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const target = document.getElementById(sectionId);
     if (!target) return;
     const prevToolId = activeToolId;
+    const prevPastelCat = activePastelCat;
     const prevSec = prevToolId && prevToolId !== sectionId ? document.getElementById(prevToolId) : null;
     if (prevToolId === "documentCenter" && sectionId !== "documentCenter" && hasVaultPin()) {
       vaultUnlocked = false;
@@ -375,7 +506,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       vaultBioAutoPrompted = false;
     }
     clearActiveExitScreen();
-    const topTabs = ["homeDashboard", "allToolsHub", "oneoraAiTab", "documentCenter"];
+    const topTabs = ["homeDashboard", "myFilesTab", "documentCenter", "profileSettingsTab"];
     const isTopTab = topTabs.includes(sectionId);
     const isCategoryScreen = sectionId === "pastelCategoryScreen";
 
@@ -460,7 +591,19 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         imgCropTool: ["cropper"],
         ocrScanner: ["tesseract", "pdfjs", "pdflib"],
         oneoraOfficeProTool: ["xlsx"],
-        dailyUtilitiesHub: ["qrcode", "jsqr"]
+        toolQrScanScreen: ["jsqr"],
+        toolQrMakerScreen: ["qrcode"],
+        toolNotesScreen: ["pdflib"],
+        calcEmiScreen: ["pdflib"],
+        calcSipScreen: ["pdflib"],
+        calcLumpsumScreen: ["pdflib"],
+        calcGoldScreen: ["pdflib"],
+        calcGstScreen: ["pdflib"],
+        calcDiscountScreen: ["pdflib"],
+        calcBrokerageScreen: ["pdflib"],
+        calcRiskRewardScreen: ["pdflib"],
+        calcLoanCompareScreen: ["pdflib"],
+        oneoraFinCalcTool: ["pdflib"]
       };
       const needed = vendorMap[sectionId];
       if (needed && needed.length) {
@@ -471,13 +614,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         });
       }
     }
+    enteredViaDirectSub = Boolean(options.sub);
+    const parentHubAttr = (!isTopTab && !isCategoryScreen) ? target.getAttribute("data-parent-hub") : null;
     if (isTopTab) {
+      activeToolSub = typeof options.sub === "string" ? options.sub : "";
       toolOriginCat = null;
       toolOriginSection = null;
       if (sectionId === "homeDashboard") activePastelCat = null;
     } else if (!isCategoryScreen) {
+      activeToolSub = typeof options.sub === "string" ? options.sub : (prevToolId === sectionId ? activeToolSub : "");
       toolOriginCat = options.fromCat || null;
-      toolOriginSection = options.originSection || (options.fromCat ? "pastelCategoryScreen" : null);
+      toolOriginSection = parentHubAttr || options.originSection || (options.fromCat ? "pastelCategoryScreen" : null);
     }
     const backBar = document.getElementById("toolContextBackBar");
     const backTitle = document.getElementById("toolContextTitle");
@@ -494,7 +641,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         const catCfg = PASTEL_CATEGORIES[catKey];
         backBar.setAttribute("data-pastel-cat", catKey);
         if (backTitle) {
-          backTitle.textContent = meta ? meta.name : sectionId === "profileSettingsTab" ? "Profile & Settings" : "ONEORA";
+          backTitle.textContent = meta ? meta.name : sectionId === "profileSettingsTab" ? "More" : sectionId === "allToolsHub" ? "All Tools" : "ONEORA";
         }
         if (backSub) {
           backSub.textContent = meta ? `${catCfg ? catCfg.label + " · " : ""}${meta.desc}` : "100% offline · Private on device";
@@ -519,6 +666,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             backLabel.textContent = "Back to Home";
           } else if (toolOriginSection === "recentActivityTab") {
             backLabel.textContent = "Back to Recent";
+          } else if (toolOriginSection === "calcHubScreen") {
+            backLabel.textContent = "Back to Calculators";
+          } else if (toolOriginSection === "convHubScreen") {
+            backLabel.textContent = "Back to Converters";
+          } else if (toolOriginSection === "notesTimerHubScreen") {
+            backLabel.textContent = "Back to Notes & Timer";
+          } else if (toolOriginSection === "qrSpeedHubScreen") {
+            backLabel.textContent = "Back to QR & Speed";
+          } else if (toolOriginSection === "indiaEssentials") {
+            backLabel.textContent = "Back to Bharat Desk";
           } else if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
             backLabel.textContent = `Back to ${PASTEL_CATEGORIES[toolOriginCat].label}`;
           } else {
@@ -527,10 +684,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
       }
     }
-    let activeNavKey = "allToolsHub";
+    let activeNavKey = "";
     if (isTopTab) activeNavKey = sectionId;
-    else if (sectionId === "profileSettingsTab") activeNavKey = "";
-    else activeNavKey = "allToolsHub";
+    else if (sectionId === "oneoraAiTab") activeNavKey = "profileSettingsTab";
+    else if (sectionId === "allToolsHub" || sectionId === "pastelCategoryScreen") activeNavKey = "homeDashboard";
     document.querySelectorAll(".pb-nav-btn").forEach((btn) => {
       const match = btn.getAttribute("data-nav-target") === activeNavKey;
       btn.setAttribute("aria-current", match ? "page" : "false");
@@ -543,9 +700,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!isTopTab && !isCategoryScreen || sectionId === "documentCenter" || sectionId === "oneoraPlannerTab" || sectionId === "oneoraMoneyTab") {
       recordRecentTool(sectionId, options.sub || "");
     }
-    if (options.sub && typeof global.openDailyUtilitySubTab === "function" && sectionId === "dailyUtilitiesHub") {
-      const subBtn = document.querySelector(`.daily-subtab-btn[data-subtab="${options.sub}"]`);
-      if (subBtn) subBtn.click();
+    if (sectionId === "myFilesTab" && global.OneoraMyFiles && typeof global.OneoraMyFiles.refresh === "function") {
+      global.OneoraMyFiles.refresh();
     }
     if (sectionId === "recentActivityTab") renderRecentActivityTab();
     if (sectionId === "homeDashboard") {
@@ -554,7 +710,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         global.OneoraMotion.refreshHomeCountUpStats(false);
       }
     }
-    if (sectionId === "allToolsHub") renderAllToolsGrid();
+    if (sectionId === "allToolsHub") openAllToolsWithSkeleton();
     if (sectionId === "documentCenter") {
       if (options.sub === "passwords" || options.sub === "files") {
         activeVaultSubTab = options.sub;
@@ -567,57 +723,180 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         global.OneoraProfile.refresh();
       }
     }
-    if (sectionId === "oneoraPlannerTab" && global.OneoraPlanner) global.OneoraPlanner.render();
+    if (sectionId === "oneoraPlannerTab" && global.OneoraPlanner) {
+      global.OneoraPlanner.render(options.sub || "hub");
+    }
     if (sectionId === "oneoraMoneyTab" && global.OneoraMoney) {
-      if (options.sub && typeof global.OneoraMoney.setSubTab === "function") {
-        global.OneoraMoney.setSubTab(options.sub);
+      if (typeof global.OneoraMoney.setSubTab === "function") {
+        global.OneoraMoney.setSubTab(options.sub || "hub");
       } else {
         global.OneoraMoney.render();
       }
     }
     if (sectionId === "oneoraFinCalcTool" && global.OneoraFinCalc) {
-      global.OneoraFinCalc.render(null, options.sub || "");
+      global.OneoraFinCalc.render(null, options.sub || "hub");
     }
     if (sectionId === "oneoraSocialTool" && global.OneoraSocialTools) {
-      global.OneoraSocialTools.render(null, options.sub || "");
+      global.OneoraSocialTools.render(null, options.sub || "hub");
     }
     if (sectionId === "oneoraVoiceHelperTool" && global.OneoraVoiceHelper) {
-      global.OneoraVoiceHelper.render(null, options.sub || "");
+      global.OneoraVoiceHelper.render(null, options.sub || "hub");
     }
     if (sectionId === "oneoraOfficeProTool" && global.OneoraOfficePro) {
-      global.OneoraOfficePro.render(null, options.sub || "");
+      global.OneoraOfficePro.render(null, options.sub || "hub");
     }
     if (sectionId === "oneoraUtilitiesSafetyTool" && global.OneoraUtilitiesSafety) {
-      global.OneoraUtilitiesSafety.render(null, options.sub || "");
+      global.OneoraUtilitiesSafety.render(null, options.sub || "hub");
     }
     if (sectionId === "oneoraMeasureTool" && global.OneoraMeasure) {
-      global.OneoraMeasure.render(options.sub || "photo");
+      global.OneoraMeasure.render(options.sub || "hub");
     }
     if (sectionId === "oneoraSensorsTool" && global.OneoraSensors) {
-      global.OneoraSensors.render(options.sub || "compass");
+      global.OneoraSensors.render(options.sub || "hub");
     }
     if (sectionId === "oneoraCamToolsTool" && global.OneoraCamTools) {
-      global.OneoraCamTools.render(options.sub || "gpscam");
+      global.OneoraCamTools.render(options.sub || "hub", Object.assign({ fromSectionOpen: true }, options));
     }
     if (sectionId === "oneoraGamesTool" && global.OneoraGames) {
-      global.OneoraGames.render(options.sub || "g2048");
+      global.OneoraGames.render(options.sub || "hub");
     }
     if (sectionId === "oneoraHealthTool" && global.OneoraHealth) {
-      global.OneoraHealth.render(options.sub || "bmi");
+      global.OneoraHealth.render(options.sub || "hub");
     }
     if (sectionId === "oneoraAiTab" && global.OneoraExtras) global.OneoraExtras.renderAi();
-    if (sectionId === "oneoraExtrasTab" && global.OneoraExtras) global.OneoraExtras.renderExtras();
-    if (sectionId === "oneoraCompanionTab" && global.OneoraCompanion) global.OneoraCompanion.render(options.sub || "");
+    if (sectionId === "oneoraExtrasTab" && global.OneoraExtras) global.OneoraExtras.renderExtras(options.sub || "hub");
+    if (sectionId === "oneoraCompanionTab" && global.OneoraCompanion) global.OneoraCompanion.render(options.sub || "hub", options.innerSub || "");
     document.dispatchEvent(new CustomEvent("oneora:sectionchange", {
-      detail: { sectionId, sub: options.sub || "", fromCat: toolOriginCat || "", instantCamera: options.instantCamera !== false }
+      detail: {
+        sectionId,
+        sub: options.sub || "",
+        fromCat: toolOriginCat || "",
+        instantCamera: options.instantCamera !== false,
+        keepSession: Boolean(options.keepSession)
+      }
     }));
+    if (global.OneoraNav) {
+      if (prevToolId && prevToolId !== sectionId) {
+        global.OneoraNav.clear(function(layer) {
+          return layer.kind === "sub";
+        });
+      }
+      if (sectionId === "homeDashboard") {
+        global.OneoraNav.clear(function(layer) {
+          return layer.kind === "screen" || layer.kind === "sub";
+        });
+      } else if (!options._fromNavPop) {
+        if (isTopTab || isCategoryScreen) {
+          if (!options._preserveStack) {
+            global.OneoraNav.clear(function(layer) {
+              return layer.kind === "screen" || layer.kind === "sub";
+            });
+          }
+          if (isCategoryScreen) {
+            global.OneoraNav.push("screen:pastelCategoryScreen", function() {
+              closePastelCategoryToHome();
+            }, { kind: "screen", elementId: "pastelCategoryScreen" });
+          } else {
+            global.OneoraNav.push("screen:" + sectionId, function() {
+              openSection("homeDashboard", { transition: "back", _fromNavPop: true });
+            }, { kind: "screen", elementId: sectionId });
+          }
+        } else {
+          const selfMeta = TOOL_CATALOG.find((t) => t.id === sectionId && (!options.sub || t.sub === options.sub)) || TOOL_CATALOG.find((t) => t.id === sectionId);
+          const parentMeta = parentHubAttr ? TOOL_CATALOG.find((t) => t.id === parentHubAttr) : null;
+          const resolvedHubCat = options.fromCat || activePastelCat || getPastelCatForTool(parentMeta || selfMeta);
+          const isHubScreen = HUB_SECTION_IDS.has(sectionId);
+          const backTargetId = parentHubAttr || toolOriginSection || (isHubScreen ? "pastelCategoryScreen" : (prevToolId && prevToolId !== sectionId && !topTabs.includes(prevToolId) ? prevToolId : "homeDashboard"));
+          const backTargetCat = toolOriginCat || (backTargetId === "pastelCategoryScreen" ? (prevPastelCat || activePastelCat || resolvedHubCat || "") : (parentHubAttr ? resolvedHubCat : ""));
+
+          if (parentHubAttr && document.getElementById(parentHubAttr)) {
+            global.OneoraNav.clear(function(layer) {
+              return layer.kind === "screen" && layer.id !== "screen:pastelCategoryScreen" && layer.id !== ("screen:" + parentHubAttr);
+            });
+            if (!global.OneoraNav.has("screen:pastelCategoryScreen") && resolvedHubCat && PASTEL_CATEGORIES[resolvedHubCat]) {
+              global.OneoraNav.push("screen:pastelCategoryScreen", function() {
+                closePastelCategoryToHome();
+              }, { kind: "screen", elementId: "pastelCategoryScreen" });
+            }
+            if (!global.OneoraNav.has("screen:" + parentHubAttr)) {
+              global.OneoraNav.push("screen:" + parentHubAttr, function() {
+                if (resolvedHubCat && PASTEL_CATEGORIES[resolvedHubCat]) {
+                  openPastelCategory(resolvedHubCat, { transition: "back", instant: true, _fromNavPop: true });
+                } else {
+                  openSection("homeDashboard", { transition: "back", _fromNavPop: true });
+                }
+              }, { kind: "screen", elementId: parentHubAttr });
+            }
+          } else if (isHubScreen && resolvedHubCat && PASTEL_CATEGORIES[resolvedHubCat]) {
+            if (!global.OneoraNav.has("screen:pastelCategoryScreen")) {
+              global.OneoraNav.clear(function(layer) {
+                return layer.kind === "screen" && layer.id !== "screen:pastelCategoryScreen";
+              });
+              global.OneoraNav.push("screen:pastelCategoryScreen", function() {
+                closePastelCategoryToHome();
+              }, { kind: "screen", elementId: "pastelCategoryScreen" });
+            }
+          } else if (prevToolId && prevToolId !== sectionId && !topTabs.includes(prevToolId) && !global.OneoraNav.has("screen:" + prevToolId)) {
+            if (prevToolId === "pastelCategoryScreen") {
+              global.OneoraNav.push("screen:pastelCategoryScreen", function() {
+                closePastelCategoryToHome();
+              }, { kind: "screen", elementId: "pastelCategoryScreen" });
+            } else {
+              global.OneoraNav.push("screen:" + prevToolId, function() {
+                openSection("homeDashboard", { transition: "back", _fromNavPop: true });
+              }, { kind: "screen", elementId: prevToolId });
+            }
+          }
+
+          global.OneoraNav.push("screen:" + sectionId, function() {
+            playSharedElementReverseTransition(function() {
+              if (parentHubAttr && document.getElementById(parentHubAttr)) {
+                openSection(parentHubAttr, {
+                  transition: "back",
+                  fromCat: resolvedHubCat || "",
+                  originSection: "pastelCategoryScreen",
+                  _fromNavPop: true
+                });
+              } else if (backTargetId === "pastelCategoryScreen" && backTargetCat && PASTEL_CATEGORIES[backTargetCat]) {
+                openPastelCategory(backTargetCat, { transition: "back", instant: true, _fromNavPop: true });
+              } else if (backTargetId && backTargetId !== sectionId && document.getElementById(backTargetId)) {
+                openSection(backTargetId, { transition: "back", _fromNavPop: true });
+              } else if (backTargetCat && PASTEL_CATEGORIES[backTargetCat]) {
+                openPastelCategory(backTargetCat, { transition: "back", instant: true, _fromNavPop: true });
+              } else {
+                openSection("homeDashboard", { transition: "back", _fromNavPop: true });
+              }
+            });
+          }, { kind: "screen", elementId: sectionId });
+        }
+      } else if (!global.OneoraNav.has("screen:" + sectionId)) {
+        if (isCategoryScreen) {
+          global.OneoraNav.push("screen:pastelCategoryScreen", function() {
+            closePastelCategoryToHome();
+          }, { kind: "screen", elementId: "pastelCategoryScreen" });
+        } else {
+          global.OneoraNav.push("screen:" + sectionId, function() {
+            openSection("homeDashboard", { transition: "back", _fromNavPop: true });
+          }, { kind: "screen", elementId: sectionId });
+        }
+      }
+    }
+    if (sectionId === "homeDashboard") {
+      clearNavRestoreState();
+    } else {
+      saveNavRestoreState({
+        sectionId,
+        sub: activeToolSub,
+        pastelCat: activePastelCat || "",
+        fromCat: toolOriginCat || "",
+        originSection: toolOriginSection || ""
+      });
+    }
     if (sectionId !== "pdfScanner") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
   global.openOneoraTool = openSection;
-  // Backward-compatible alias
-  global.openPdfBondhuTool = openSection;
   global.getOneoraToolCatalog = function() {
     return TOOL_CATALOG.slice();
   };
@@ -770,8 +1049,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function renderCategorySkeleton(catKey) {
     const listEl = document.getElementById("pastelCatToolsList");
+    const popSec = document.getElementById("pastelCatPopularSection");
+    if (popSec) popSec.classList.add("hidden");
     if (!listEl) return;
     const mode = getCatViewMode();
+    listEl.classList.remove("pastel-cat-sections-wrap");
     listEl.classList.toggle("pastel-cat-grid", mode === "grid");
     listEl.classList.toggle("pastel-cat-list", mode === "list");
     const count = 6;
@@ -869,8 +1151,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const cfg = catKey && PASTEL_CATEGORIES[catKey] ? PASTEL_CATEGORIES[catKey] : null;
     const headerEl = document.getElementById("pastelCatHeader");
     const fromRect = headerEl && !isMotionSimplified() ? headerEl.getBoundingClientRect() : null;
+    if (global.OneoraNav) global.OneoraNav.remove("screen:pastelCategoryScreen");
     oneoraHaptic("light");
-    openSection("homeDashboard", { transition: "back-pop" });
+    openSection("homeDashboard", { transition: "back-pop", _fromNavPop: true });
     if (!cfg || !fromRect || fromRect.width < 60 || isMotionSimplified()) return;
     try {
       const layer = buildCategoryFlipLayer(cfg, fromRect);
@@ -923,18 +1206,25 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (screen) screen.setAttribute("data-pastel-cat", cfg.key);
     if (headerEl) headerEl.classList.remove("is-collapsed");
     if (iconEl) {
-      iconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>`;
+      iconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>`;
     }
     if (compactIconEl) {
       compactIconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${cfg.svg}</svg>`;
     }
-    if (titleEl) titleEl.textContent = cfg.label;
-    if (compactTitleEl) compactTitleEl.textContent = cfg.label;
-    if (subEl) subEl.textContent = cfg.subtitle;
+    const catLabel = tr("cat_" + cfg.key, cfg.label);
+    const catDesc = tr("catDesc_" + cfg.key, cfg.subtitle);
+    if (titleEl) titleEl.textContent = catLabel;
+    if (compactTitleEl) compactTitleEl.textContent = catLabel;
+    if (subEl) subEl.textContent = catDesc;
     if (searchEl) searchEl.value = "";
+    const clearSearchBtn = document.getElementById("pastelCatSearchClearBtn");
+    if (clearSearchBtn) clearSearchBtn.classList.add("hidden");
     const catScanBtn = document.getElementById("pastelCatScanNowBtn");
     if (catScanBtn) {
-      catScanBtn.classList.toggle("hidden", cfg.key !== "pdf");
+      const showScanBtn = cfg.key === "pdf";
+      catScanBtn.classList.toggle("hidden", !showScanBtn);
+      catScanBtn.classList.toggle("inline-flex", showScanBtn);
+      catScanBtn.hidden = !showScanBtn;
     }
     syncCatViewToggleUi();
     syncCatFilterChipsUi("all");
@@ -943,7 +1233,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (shouldExpand) {
       playCategoryFlipExpand(sourceEl, cfg);
     }
-    openSection("pastelCategoryScreen", { transition: options.transition || (shouldExpand ? "expand" : "forward") });
+    openSection("pastelCategoryScreen", {
+      transition: options.transition || (shouldExpand ? "expand" : "forward"),
+      _fromNavPop: Boolean(options._fromNavPop)
+    });
     if (options.instant || isMotionSimplified()) {
       renderPastelCategoryList(cfg.key, "");
     } else {
@@ -961,15 +1254,26 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const cfg = PASTEL_CATEGORIES[catKey];
     const listEl = document.getElementById("pastelCatToolsList");
     const countEl = document.getElementById("pastelCatCountText");
+    const popSec = document.getElementById("pastelCatPopularSection");
+    const popRow = document.getElementById("pastelCatPopularRow");
+    const popCount = document.getElementById("pastelCatPopularCount");
+    const clearSearchBtn = document.getElementById("pastelCatSearchClearBtn");
     if (!cfg || !listEl) return;
+    const catLabel = tr("cat_" + cfg.key, cfg.label);
+    const catDesc = tr("catDesc_" + cfg.key, cfg.subtitle);
+    const titleEl = document.getElementById("pastelCatTitle");
+    const compactTitleEl = document.getElementById("pastelCatCompactTitle");
+    const subEl = document.getElementById("pastelCatSubtitle");
+    if (titleEl) titleEl.textContent = catLabel;
+    if (compactTitleEl) compactTitleEl.textContent = catLabel;
+    if (subEl) subEl.textContent = catDesc;
     const mode = getCatViewMode();
-    listEl.classList.toggle("pastel-cat-grid", mode === "grid");
-    listEl.classList.toggle("pastel-cat-list", mode === "list");
     const q = String(query || "").trim().toLowerCase();
+    if (clearSearchBtn) clearSearchBtn.classList.toggle("hidden", !q);
     const favs = getFavourites();
-    const allInCat = TOOL_CATALOG.filter((t) => cfg.match(t));
+    const allInCat = TOOL_CATALOG.filter((t) => cfg.match(t) && (q ? true : !t.hubChild));
     const filtered = allInCat.filter((t) => {
-      const key = t.sub ? `${t.id}:${t.sub}` : t.id;
+      const key = getToolCatalogKey(t);
       if (activeCatFilter === "popular" && !t.popular) return false;
       if (activeCatFilter === "pinned" && !favs.includes(key)) return false;
       if (activeCatFilter === "offline" && t.needsInternet) return false;
@@ -977,17 +1281,39 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       return !q || `${t.name} ${t.desc} ${t.keywords}`.toLowerCase().includes(q);
     });
     if (countEl) {
-      countEl.textContent = `${filtered.length} ${filtered.length === 1 ? "tool" : "tools"}`;
+      countEl.textContent = formatToolCountLabel(filtered.length);
+    }
+    const popularTools = !q && activeCatFilter === "all" ? allInCat.filter((t) => t.popular) : [];
+    if (popSec && popRow) {
+      if (popularTools.length > 0) {
+        popSec.classList.remove("hidden");
+        if (popCount) popCount.textContent = String(popularTools.length);
+        popRow.innerHTML = renderToolGrid(popularTools, {
+          catKey: cfg.key,
+          variant: "carousel",
+          originSection: "pastelCategoryScreen",
+          innerOnly: true
+        });
+        bindToolCards(popRow);
+      } else {
+        popSec.classList.add("hidden");
+        popRow.innerHTML = "";
+      }
     }
     if (!filtered.length) {
+      listEl.classList.remove("pastel-cat-sections-wrap", "pastel-cat-list");
+      listEl.classList.add("pastel-cat-grid");
+      const emptyHintText = activeCatFilter === "pinned" && !q
+        ? tr("catEmptyPinnedHint", "Pin your favourite tools with the star icon to see them here.")
+        : tr("catEmptyHint", "Try a different keyword or clear the filter.");
       listEl.innerHTML = `
         <div class="col-span-2 oneora-empty-state flex flex-col items-center gap-2 py-10">
-          <div class="pastel-white-tile !w-12 !h-12 mb-1">
+          <div class="pastel-white-tile pastel-cat-glass-tile mb-1">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </div>
-          <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No matching tools in ${escHtml(cfg.label)}</p>
-          <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Try another keyword or clear the filter.</p>
-          ${activeCatFilter !== "all" || q ? `<button type="button" id="pastelCatResetFilterBtn" class="mt-2 px-4 py-2 rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold min-h-[44px]">${escHtml(tr("catFilterAll", "Show All"))}</button>` : ""}
+          <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${escHtml(tr("catEmptyTitle", "No matching tools"))}</p>
+          <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] text-center max-w-xs">${escHtml(emptyHintText)}</p>
+          ${activeCatFilter !== "all" || q ? `<button type="button" id="pastelCatResetFilterBtn" class="mt-2 px-4 py-2 rounded-full pastel-cat-accent-cta text-xs font-extrabold min-h-[44px]">${escHtml(tr("catClearFilterBtn", "Show all"))}</button>` : ""}
         </div>`;
       const resetBtn = document.getElementById("pastelCatResetFilterBtn");
       if (resetBtn) {
@@ -1001,6 +1327,74 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
       return;
     }
+    const sectionDefs = !q && activeCatFilter === "all" ? PASTEL_CATEGORY_SECTIONS[cfg.key] : null;
+    if (Array.isArray(sectionDefs) && sectionDefs.length > 0) {
+      const assignedKeys = new Set();
+      const toolByKey = new Map();
+      filtered.forEach((t) => toolByKey.set(getToolCatalogKey(t), t));
+      const renderedSections = [];
+      let staggerOffset = 0;
+      sectionDefs.forEach((sec) => {
+        const secTools = [];
+        sec.keys.forEach((k) => {
+          const matched = toolByKey.get(k);
+          if (matched && !assignedKeys.has(k)) {
+            assignedKeys.add(k);
+            secTools.push(matched);
+          }
+        });
+        if (!secTools.length) return;
+        const secLabel = tr(sec.i18n, sec.fallback);
+        const cardsHtml = renderToolGrid(secTools, {
+          catKey: cfg.key,
+          mode,
+          originSection: "pastelCategoryScreen",
+          staggerBase: staggerOffset,
+          innerOnly: true
+        });
+        staggerOffset += secTools.length;
+        renderedSections.push(`
+          <div class="oneora-cat-purpose-section">
+            <div class="oneora-cat-section-head">
+              <span class="oneora-cat-accent-bar" aria-hidden="true"></span>
+              <h3 class="oneora-cat-section-title">${escHtml(secLabel)}</h3>
+              <span class="oneora-cat-section-count tabular-nums">${secTools.length}</span>
+            </div>
+            <div class="${mode === "list" ? "pastel-cat-list" : "pastel-cat-grid"}">
+              ${cardsHtml}
+            </div>
+          </div>`);
+      });
+      const leftovers = filtered.filter((t) => !assignedKeys.has(getToolCatalogKey(t)));
+      if (leftovers.length > 0) {
+        const cardsHtml = renderToolGrid(leftovers, {
+          catKey: cfg.key,
+          mode,
+          originSection: "pastelCategoryScreen",
+          staggerBase: staggerOffset,
+          innerOnly: true
+        });
+        renderedSections.push(`
+          <div class="oneora-cat-purpose-section">
+            <div class="oneora-cat-section-head">
+              <span class="oneora-cat-accent-bar" aria-hidden="true"></span>
+              <h3 class="oneora-cat-section-title">${escHtml(tr("catFilterAll", "All"))}</h3>
+              <span class="oneora-cat-section-count tabular-nums">${leftovers.length}</span>
+            </div>
+            <div class="${mode === "list" ? "pastel-cat-list" : "pastel-cat-grid"}">
+              ${cardsHtml}
+            </div>
+          </div>`);
+      }
+      listEl.classList.remove("pastel-cat-grid", "pastel-cat-list");
+      listEl.classList.add("pastel-cat-sections-wrap");
+      listEl.innerHTML = renderedSections.join("");
+      bindToolCards(listEl);
+      return;
+    }
+    listEl.classList.remove("pastel-cat-sections-wrap");
+    listEl.classList.toggle("pastel-cat-grid", mode === "grid");
+    listEl.classList.toggle("pastel-cat-list", mode === "list");
     listEl.innerHTML = renderToolGrid(filtered, {
       catKey: cfg.key,
       mode,
@@ -1068,7 +1462,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     });
     const catBackBtn = document.getElementById("pastelCatBackBtn");
     if (catBackBtn) {
-      catBackBtn.addEventListener("click", () => closePastelCategoryToHome());
+      catBackBtn.addEventListener("click", () => {
+        if (global.OneoraNav && global.OneoraNav.pop()) return;
+        closePastelCategoryToHome();
+      });
     }
     const catScanBtn = document.getElementById("pastelCatScanNowBtn");
     if (catScanBtn) {
@@ -1078,9 +1475,22 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       });
     }
     const catSearch = document.getElementById("pastelCatSearchInput");
+    const catSearchClearBtn = document.getElementById("pastelCatSearchClearBtn");
     if (catSearch) {
       catSearch.addEventListener("input", () => {
+        if (catSearchClearBtn) {
+          catSearchClearBtn.classList.toggle("hidden", !String(catSearch.value || "").trim());
+        }
         if (activePastelCat) renderPastelCategoryList(activePastelCat, catSearch.value);
+      });
+    }
+    if (catSearchClearBtn && catSearch) {
+      catSearchClearBtn.addEventListener("click", () => {
+        oneoraHaptic("light");
+        catSearch.value = "";
+        catSearchClearBtn.classList.add("hidden");
+        catSearch.focus();
+        if (activePastelCat) renderPastelCategoryList(activePastelCat, "");
       });
     }
     const wireSegmentedViewControl = (segId) => {
@@ -1172,27 +1582,29 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         openSection(tool.id, { sub: tool.sub || "", fromCat: activeToolId === "pastelCategoryScreen" ? catKey : "" });
       });
     }
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && sheet && !sheet.classList.contains("hidden")) {
-        closePastelToolSheet();
-      }
-    });
   }
   function wireNavigation() {
     document.querySelectorAll(".pb-nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        openSection(btn.getAttribute("data-nav-target"));
+        const target = btn.getAttribute("data-nav-target");
+        if (target) openSection(target);
       });
     });
+    const centerScanBtn = document.getElementById("navCenterScanBtn");
+    if (centerScanBtn) {
+      centerScanBtn.addEventListener("click", () => {
+        oneoraHaptic("medium");
+        openSection("pdfScanner", { instantCamera: true, forceSystemCamera: true });
+      });
+    }
     const navigateBackFromTool = () => {
       oneoraHaptic("light");
+      if (global.OneoraNav && global.OneoraNav.pop()) return;
       playSharedElementReverseTransition(() => {
-        if (toolOriginSection === "allToolsHub") {
-          openSection("allToolsHub", { transition: "back" });
-        } else if (toolOriginSection === "homeDashboard") {
-          openSection("homeDashboard", { transition: "back" });
-        } else if (toolOriginSection === "recentActivityTab") {
-          openSection("recentActivityTab", { transition: "back" });
+        if (toolOriginSection === "pastelCategoryScreen" && toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
+          openPastelCategory(toolOriginCat, { transition: "back", instant: true });
+        } else if (toolOriginSection && document.getElementById(toolOriginSection)) {
+          openSection(toolOriginSection, { transition: "back" });
         } else if (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]) {
           openPastelCategory(toolOriginCat, { transition: "back", instant: true });
         } else {
@@ -1215,58 +1627,49 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         backPinBtn.classList.toggle("!text-[#5B3FD0]", added);
       });
     }
-    const prevBack = global.handleAndroidBackPress;
-    global.handleAndroidBackPress = () => {
-      const resultModal = document.getElementById("pastelResultModal");
-      if (resultModal && !resultModal.classList.contains("hidden")) {
-        if (typeof global.closePastelResultScreen === "function") global.closePastelResultScreen();
-        return true;
+    if (global.OneoraNav) {
+      global.OneoraNav.setHomeChecker(() => activeToolId === "homeDashboard");
+      global.OneoraNav.setReturnHomeFn(() => openSection("homeDashboard", { transition: "back", _fromNavPop: true }));
+      const getSubHubModules = () => ({
+        indiaEssentials: global.OneoraIndiaDesk,
+        oneoraFinCalcTool: global.OneoraFinCalc,
+        oneoraMoneyTab: global.OneoraMoney,
+        oneoraPlannerTab: global.OneoraPlanner,
+        oneoraHealthTool: global.OneoraHealth,
+        oneoraCompanionTab: global.OneoraCompanion,
+        oneoraMeasureTool: global.OneoraMeasure,
+        oneoraSensorsTool: global.OneoraSensors,
+        oneoraCamToolsTool: global.OneoraCamTools,
+        oneoraUtilitiesSafetyTool: global.OneoraUtilitiesSafety,
+        oneoraGamesTool: global.OneoraGames,
+        oneoraExtrasTab: global.OneoraExtras,
+        oneoraSocialTool: global.OneoraSocialTools,
+        oneoraVoiceHelperTool: global.OneoraVoiceHelper,
+        oneoraOfficeProTool: global.OneoraOfficePro
+      });
+      const syncActiveSubHubNavLayer = () => {
+        if (!global.OneoraNav || !activeToolId) return;
+        const mod = getSubHubModules()[activeToolId];
+        const subId = "sub:" + activeToolId;
+        if (!enteredViaDirectSub && mod && typeof mod.isSubOpen === "function" && mod.isSubOpen()) {
+          if (!global.OneoraNav.has(subId)) {
+            const capturedToolId = activeToolId;
+            global.OneoraNav.push(subId, () => {
+              const m = getSubHubModules()[capturedToolId];
+              if (m && typeof m.backToHub === "function") m.backToHub();
+            }, { kind: "sub", elementId: capturedToolId });
+          }
+        } else {
+          global.OneoraNav.remove(subId);
+        }
+      };
+      const mainEl = document.getElementById("mainContent");
+      if (mainEl) {
+        mainEl.addEventListener("click", () => {
+          setTimeout(syncActiveSubHubNavLayer, 0);
+        });
       }
-      const sheet = document.getElementById("pastelToolSheet");
-      if (sheet && !sheet.classList.contains("hidden")) {
-        closePastelToolSheet();
-        return true;
-      }
-      if (typeof global.isOfficeDocFullscreenOpen === "function" && global.isOfficeDocFullscreenOpen()) {
-        if (typeof global.closeOfficeDocFullscreen === "function") global.closeOfficeDocFullscreen();
-        return true;
-      }
-      if (typeof global.isPdfReaderFullscreenOpen === "function" && global.isPdfReaderFullscreenOpen()) {
-        if (typeof global.closePdfReaderFullscreen === "function") global.closePdfReaderFullscreen();
-        return true;
-      }
-      const previewModal = document.getElementById("vaultPreviewModal");
-      if (previewModal && !previewModal.classList.contains("hidden")) {
-        previewModal.classList.add("hidden");
-        previewModal.classList.remove("flex");
-        return true;
-      }
-      const infoModal = document.getElementById("settingsInfoModal");
-      if (infoModal && !infoModal.classList.contains("hidden")) {
-        infoModal.classList.add("hidden");
-        infoModal.classList.remove("flex");
-        return true;
-      }
-      const fbModal = document.getElementById("feedbackModal");
-      if (fbModal && !fbModal.classList.contains("hidden")) {
-        fbModal.classList.add("hidden");
-        fbModal.classList.remove("flex");
-        return true;
-      }
-      if (activeToolId === "pastelCategoryScreen") {
-        closePastelCategoryToHome();
-        return true;
-      }
-      if (activeToolId !== "homeDashboard" && activeToolId !== "pastelCategoryScreen" && activeToolId !== "allToolsHub" && (toolOriginSection || (toolOriginCat && PASTEL_CATEGORIES[toolOriginCat]))) {
-        navigateBackFromTool();
-        return true;
-      }
-      if (activeToolId !== "homeDashboard") {
-        openSection("homeDashboard", { transition: "back" });
-        return true;
-      }
-      return typeof prevBack === "function" ? prevBack() : false;
-    };
+    }
   }
   function getFavourites() {
     return loadJson(FAV_KEY, ["pdfReaderTool", "pdfScanner", "pdfCompress", "passportMaker", "imageCompress"]);
@@ -1308,21 +1711,27 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function hookDownloadTracker() {
     if (!global.utils || typeof global.utils.downloadBlob !== "function" || global.utils._pb2Hooked) return;
     const origDownload = global.utils.downloadBlob.bind(global.utils);
-    global.utils.downloadBlob = function(blob, filename) {
-      try {
-        const docs = loadJson(RECENT_DOCS_KEY, []);
-        docs.unshift({
-          name: filename || "Document",
-          size: blob ? blob.size : 0,
-          type: blob && blob.type || "application/octet-stream",
-          toolId: activeToolId,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        saveJson(RECENT_DOCS_KEY, docs.slice(0, 25));
-        document.dispatchEvent(new CustomEvent("oneora:taskcompleted", {
-          detail: { filename: filename || "Document", toolId: activeToolId }
-        }));
-      } catch (e) {
+    global.utils.downloadBlob = function(blob, filename, opts) {
+      const skipRecord = Boolean(opts && opts.fromMyFiles);
+      if (!skipRecord) {
+        try {
+          const docs = loadJson(RECENT_DOCS_KEY, []);
+          docs.unshift({
+            name: filename || "Document",
+            size: blob ? blob.size : 0,
+            type: blob && blob.type || "application/octet-stream",
+            toolId: activeToolId,
+            createdAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+          saveJson(RECENT_DOCS_KEY, docs.slice(0, 25));
+          if (global.OneoraMyFiles && typeof global.OneoraMyFiles.recordFile === "function") {
+            global.OneoraMyFiles.recordFile(blob, filename || "Document", { toolId: activeToolId });
+          }
+          document.dispatchEvent(new CustomEvent("oneora:taskcompleted", {
+            detail: { filename: filename || "Document", toolId: activeToolId }
+          }));
+        } catch (e) {
+        }
       }
       return origDownload(blob, filename);
     };
@@ -1362,10 +1771,40 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     pdfToExcel: { bg: "from-green-600 to-emerald-700", svg: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/>' },
     csvViewerTool: { bg: "from-teal-600 to-emerald-500", svg: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>' },
     zipStudioTool: { bg: "from-violet-600 to-indigo-600", svg: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>' },
-    dailyPanelCalc: { bg: "from-amber-500 to-orange-500", svg: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M8 11h.01"/><path d="M12 11h.01"/><path d="M16 11h.01"/><path d="M8 15h.01"/><path d="M12 15h.01"/><path d="M16 15h.01"/>' },
-    dailyPanelConv: { bg: "from-cyan-500 to-blue-600", svg: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>' },
-    dailyPanelProd: { bg: "from-pink-500 to-violet-600", svg: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>' },
-    dailyPanelSmart: { bg: "from-emerald-500 to-cyan-500", svg: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/>' },
+    calcHubScreen: { bg: "from-amber-500 to-orange-500", tone: "tone-amber", svg: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M8 11h.01"/><path d="M12 11h.01"/><path d="M16 11h.01"/><path d="M8 15h.01"/><path d="M12 15h.01"/><path d="M16 15h.01"/>' },
+    calcEmiScreen: { bg: "from-blue-600 to-indigo-600", tone: "tone-blue", svg: '<rect width="18" height="14" x="3" y="5" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/>' },
+    calcSipScreen: { bg: "from-emerald-600 to-green-500", tone: "tone-emerald", svg: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>' },
+    calcLumpsumScreen: { bg: "from-teal-600 to-cyan-500", tone: "tone-emerald", svg: '<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>' },
+    calcGoldScreen: { bg: "from-amber-600 to-yellow-500", tone: "tone-amber", svg: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' },
+    calcGstScreen: { bg: "from-orange-600 to-amber-500", tone: "tone-amber", svg: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M9 14l6-6"/>' },
+    calcDiscountScreen: { bg: "from-pink-500 to-rose-500", tone: "tone-rose", svg: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>' },
+    calcPercentageScreen: { bg: "from-violet-500 to-indigo-500", tone: "tone-violet", svg: '<line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>' },
+    calcAgeScreen: { bg: "from-sky-500 to-blue-600", tone: "tone-blue", svg: '<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>' },
+    calcScientificScreen: { bg: "from-indigo-500 to-purple-600", tone: "tone-violet", svg: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M8 11h.01"/><path d="M12 11h.01"/><path d="M16 11h.01"/><path d="M8 15h.01"/><path d="M12 15h.01"/><path d="M16 15h.01"/>' },
+    calcBrokerageScreen: { bg: "from-violet-600 to-fuchsia-600", tone: "tone-violet", svg: '<path d="M3 3v18h18"/><path d="M8 14v-4"/><path d="M12 17V7"/><path d="M16 15v-5"/><path d="M20 11V5"/>' },
+    calcRiskRewardScreen: { bg: "from-emerald-600 to-cyan-600", tone: "tone-emerald", svg: '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>' },
+    calcLoanCompareScreen: { bg: "from-sky-500 to-indigo-600", tone: "tone-blue", svg: '<path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/>' },
+    convHubScreen: { bg: "from-cyan-500 to-blue-600", tone: "tone-blue", svg: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>' },
+    convLengthScreen: { bg: "from-sky-500 to-indigo-600", tone: "tone-blue", svg: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m8.5 6.5 2-2"/>' },
+    convWeightScreen: { bg: "from-emerald-600 to-teal-500", tone: "tone-emerald", svg: '<circle cx="12" cy="6" r="2"/><path d="M5 10h14l2 10H3l2-10Z"/>' },
+    convAreaScreen: { bg: "from-amber-600 to-orange-500", tone: "tone-amber", svg: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16"/><path d="M10 4v16"/>' },
+    convVolumeScreen: { bg: "from-blue-600 to-cyan-500", tone: "tone-blue", svg: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>' },
+    convTemperatureScreen: { bg: "from-rose-600 to-orange-500", tone: "tone-rose", svg: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>' },
+    convSpeedScreen: { bg: "from-violet-600 to-indigo-600", tone: "tone-violet", svg: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>' },
+    convTimeScreen: { bg: "from-teal-600 to-emerald-500", tone: "tone-emerald", svg: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>' },
+    convDataScreen: { bg: "from-fuchsia-600 to-purple-600", tone: "tone-violet", svg: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>' },
+    convCurrencyScreen: { bg: "from-green-600 to-emerald-500", tone: "tone-emerald", svg: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>' },
+    convElectricityScreen: { bg: "from-amber-500 to-yellow-500", tone: "tone-amber", svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+    notesTimerHubScreen: { bg: "from-pink-500 to-violet-600", tone: "tone-violet", svg: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>' },
+    toolNotesScreen: { bg: "from-amber-500 to-orange-600", tone: "tone-amber", svg: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>' },
+    toolTodoScreen: { bg: "from-violet-600 to-indigo-600", tone: "tone-violet", svg: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>' },
+    toolShoppingScreen: { bg: "from-emerald-600 to-green-500", tone: "tone-emerald", svg: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>' },
+    toolTimerScreen: { bg: "from-sky-500 to-blue-600", tone: "tone-blue", svg: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M12 2v3"/>' },
+    toolRemindersScreen: { bg: "from-pink-500 to-rose-500", tone: "tone-rose", svg: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' },
+    qrSpeedHubScreen: { bg: "from-emerald-500 to-cyan-500", tone: "tone-emerald", svg: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/>' },
+    toolQrScanScreen: { bg: "from-violet-600 to-purple-600", tone: "tone-violet", svg: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/>' },
+    toolQrMakerScreen: { bg: "from-emerald-600 to-cyan-600", tone: "tone-emerald", svg: '<rect width="6" height="6" x="3" y="3" rx="1"/><rect width="6" height="6" x="15" y="3" rx="1"/><rect width="6" height="6" x="3" y="15" rx="1"/><path d="M15 15h6v6h-6z"/>' },
+    toolSpeedTestScreen: { bg: "from-sky-500 to-blue-600", tone: "tone-blue", svg: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>' },
     indiaEssentials: { bg: "from-orange-500 via-amber-500 to-emerald-600", svg: '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m12 2 9 5H3l9-5Z"/>' },
     documentCenter: { bg: "from-teal-500 to-emerald-600", svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>' },
     oneoraPlannerTab: { bg: "from-indigo-600 to-cyan-500", svg: '<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>' },
@@ -1504,14 +1943,24 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const isOnline = Boolean(tool.needsInternet);
     const badgeOfflineTxt = tr("badgeOffline", "Offline");
     const badgeOnlineTxt = tr("badgeOnline", "Needs internet");
-    const badgeHtml = isOnline
+    const netBadgeHtml = isOnline
       ? `<span class="oneora-net-badge is-online"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOnlineTxt)}</span>`
       : `<span class="oneora-net-badge is-offline"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOfflineTxt)}</span>`;
+    const tagBadges = [];
+    if (tool.isNew) {
+      tagBadges.push(`<span class="oneora-tool-tag-badge is-new">${escHtml(tr("badgeNew", "New"))}</span>`);
+    } else if (tool.premium) {
+      tagBadges.push(`<span class="oneora-tool-tag-badge is-premium">${escHtml(tr("badgePremium", "Premium"))}</span>`);
+    } else if (tool.popular) {
+      tagBadges.push(`<span class="oneora-tool-tag-badge is-popular">${escHtml(tr("badgePopular", "Popular"))}</span>`);
+    }
+    const badgesRowHtml = `${netBadgeHtml}${tagBadges.join("")}`;
     const idx = typeof opts.index === "number" ? opts.index : 0;
     const staggerStyle = `--stagger-i:${Math.min(idx, 10)}`;
     const originAttr = opts.originSection ? ` data-sheet-origin="${escHtml(opts.originSection)}"` : "";
+    const pinAriaLabel = isFav ? tr("unpinFavLabel", "Unpin favourite") : tr("pinFavLabel", "Pin favourite");
     const starBtnList = showStar
-      ? `<button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-white/85 dark:bg-[#17131F]/60 shadow-xs" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/50 hover:text-[#5B3FD0]"}">
+      ? `<button type="button" data-fav-key="${key}" aria-label="${escHtml(pinAriaLabel)}" class="pb-fav-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition ${isFav ? "is-pinned-star text-[#5B3FD0] dark:text-[#CBBBFF] bg-white/85 dark:bg-[#17131F]/60 shadow-xs" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/50 hover:text-[#5B3FD0]"}">
            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
          </button>`
       : "";
@@ -1523,25 +1972,24 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
               <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
             </span>
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 min-w-0 flex-wrap">
+              <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <h3 class="text-sm sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2">${escHtml(tool.name)}</h3>
-                ${badgeHtml}
+                ${badgesRowHtml}
               </div>
-              <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-2">${escHtml(tool.desc)}</p>
+              <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 line-clamp-1">${escHtml(tool.desc)}</p>
             </div>
           </button>
           ${starBtnList}
         </div>`;
     }
-    const spanClass = opts.isSpanFull ? " is-span-full" : "";
     const carouselClass = variant === "carousel" ? " is-fav-carousel-card" : "";
     const starBtnCard = showStar
-      ? `<button type="button" data-fav-key="${key}" aria-label="${isFav ? "Unpin favourite" : "Pin favourite"}" class="pb-fav-btn pastel-card-pin ${isFav ? "text-[#5B3FD0] dark:text-[#CBBBFF] bg-[#EFEAFF]/80 dark:bg-[#17131F]/65" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/55 hover:text-[#5B3FD0]"}">
+      ? `<button type="button" data-fav-key="${key}" aria-label="${escHtml(pinAriaLabel)}" class="pb-fav-btn pastel-card-pin ${isFav ? "is-pinned-star text-[#5B3FD0] dark:text-[#CBBBFF] bg-[#EFEAFF]/80 dark:bg-[#17131F]/65" : "text-[#5C506B]/60 dark:text-[#C5B9DA]/55 hover:text-[#5B3FD0]"}">
            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
          </button>`
       : "";
     return `
-      <div class="pastel-tool-card pastel-stagger${spanClass}${carouselClass}" style="${staggerStyle}" data-pastel-cat="${resolvedCat}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${resolvedCat}" data-longpress-fav="${key}"${originAttr}>
+      <div class="pastel-tool-card pastel-stagger${carouselClass}" style="${staggerStyle}" data-pastel-cat="${resolvedCat}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${resolvedCat}" data-longpress-fav="${key}"${originAttr}>
         <button type="button" class="pastel-row-open pastel-card-open focus:outline-none">
           <div class="pastel-card-top w-full flex items-start justify-between mb-3 pr-9">
             <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
@@ -1551,10 +1999,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-between gap-2">
             <div class="min-w-0">
               <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2">${escHtml(tool.name)}</h3>
-              <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-relaxed line-clamp-2">${escHtml(tool.desc)}</p>
+              <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-snug line-clamp-1">${escHtml(tool.desc)}</p>
             </div>
-            <div class="pt-1 flex items-center gap-1.5">
-              ${badgeHtml}
+            <div class="pt-1 flex flex-wrap items-center gap-1 min-h-[22px]">
+              ${badgesRowHtml}
             </div>
           </div>
         </button>
@@ -1567,14 +2015,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const variant = opts.variant || "default";
     const mode = variant === "carousel" ? "grid" : (opts.mode || getCatViewMode());
     const favs = getFavourites();
-    const isOddGrid = mode === "grid" && variant !== "carousel" && list.length % 2 === 1;
     const staggerBase = typeof opts.staggerBase === "number" ? opts.staggerBase : 0;
     const cardsHtml = list.map((tool, idx) => renderToolCard(tool, {
       mode,
       variant,
       catKey: opts.catKey || "",
       index: staggerBase + idx,
-      isSpanFull: isOddGrid && idx === list.length - 1,
       showStar: opts.showStar !== false,
       originSection: opts.originSection || "",
       favs
@@ -1632,6 +2078,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             });
             return;
           }
+          if (tool.id === "oneoraCamToolsTool" && (tool.sub || "") === "gpscam") {
+            oneoraHaptic("medium");
+            openSection("oneoraCamToolsTool", {
+              sub: "gpscam",
+              fromCat: catKey || "smarttools",
+              originSection: originSec || activeToolId,
+              instantCamera: true
+            });
+            return;
+          }
           if (directOpen) {
             oneoraHaptic("light");
             playSharedElementTransition(row, tool, catKey, () => {
@@ -1665,7 +2121,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       btn.setAttribute("data-open-bound", "1");
       btn.addEventListener("click", () => {
         oneoraHaptic("light");
-        openSection(btn.getAttribute("data-open-tool"), { sub: btn.getAttribute("data-open-sub") || "" });
+        openSection(btn.getAttribute("data-open-tool"), {
+          sub: btn.getAttribute("data-open-sub") || btn.getAttribute("data-tool-sub") || "",
+          originSection: btn.getAttribute("data-origin-section") || "",
+          fromCat: btn.getAttribute("data-origin-cat") || ""
+        });
       });
     });
   }
@@ -1677,25 +2137,18 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     setMode: setCatViewMode
   };
   function syncHomeCategoryCardCounts() {
-    const hints = {
-      pdf: "Reader & Studio",
-      image: "Passport, Social & OCR",
-      office: "Bijoy, Excel & ZIP",
-      lifemoney: "Khata, SIP & Health",
-      india: "Land, Letters & IDs",
-      vault: "Files, PIN & AES",
-      smarttools: "Measure, Sensors & GPS Cam",
-      games: "2048, Cricket & Wheel"
-    };
     Object.keys(PASTEL_CATEGORIES).forEach((key) => {
-      const card = document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${key}"] .pastel-cat-sub`);
-      if (!card) return;
-      const count = TOOL_CATALOG.filter((t) => PASTEL_CATEGORIES[key].match(t)).length;
-      card.textContent = count > 0 ? `${count} tools · ${hints[key] || ""}` : hints[key] || "Coming soon";
+      const countEl = document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${key}"] .pastel-cat-sub`);
+      if (!countEl) return;
+      const count = TOOL_CATALOG.filter((t) => !t.hubChild && PASTEL_CATEGORIES[key].match(t)).length;
+      countEl.textContent = formatToolCountLabel(count);
     });
   }
   function renderHomeDynamicWidgets() {
     syncHomeCategoryCardCounts();
+    if (global.OneoraNotes && typeof global.OneoraNotes.renderHomeTodayChips === "function") {
+      global.OneoraNotes.renderHomeTodayChips();
+    }
     const favWrap = document.getElementById("homeFavToolsRow");
     if (favWrap) {
       const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 8);
@@ -1721,7 +2174,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     const popGrid = document.getElementById("homePopularToolsGrid");
     if (popGrid) {
-      const popular = TOOL_CATALOG.filter((t) => t.popular).slice(0, 6);
+      const popular = TOOL_CATALOG.filter((t) => !t.hubChild && t.popular).slice(0, 6);
       popGrid.innerHTML = renderToolGrid(popular, { originSection: "homeDashboard", innerOnly: true });
       bindToolCards(popGrid);
     }
@@ -1729,7 +2182,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (docsList) {
       const docs = loadJson(RECENT_DOCS_KEY, []).slice(0, 4);
       if (!docs.length) {
-        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        const i18n = global.OneoraI18n;
         const emptyTxt = i18n ? i18n.t("recentDocsEmpty") : "No processed documents yet.";
         docsList.innerHTML = `
           <div class="oneora-empty-state flex flex-col items-center gap-2">
@@ -1804,22 +2257,37 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         return { tool, score };
       }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
       panel.classList.remove("hidden");
+      const topToolsCount = TOOL_CATALOG.filter((t) => !t.hubChild).length;
+      const seeAllFooterHtml = `<button type="button" id="smartSearchSeeAllBtn" class="mt-2 w-full py-2.5 px-4 rounded-2xl bg-[#EFEAFF] dark:bg-[#2F244D] text-[#5B3FD0] dark:text-[#CBBBFF] text-xs font-extrabold flex items-center justify-between hover:opacity-95 transition"><span>See all ${topToolsCount} tools</span><span>→</span></button>`;
       if (!scored.length) {
-        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        const i18n = global.OneoraI18n;
         const emptyMsg = i18n ? i18n.t("noSearchResults") : "No matching tool found.";
-        resultsEl.innerHTML = `<div class="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">${escHtml(emptyMsg)}</div>`;
-        return;
+        resultsEl.innerHTML = `<div class="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">${escHtml(emptyMsg)}</div>${seeAllFooterHtml}`;
+      } else {
+        resultsEl.innerHTML = renderToolGrid(
+          scored.map((x) => x.tool),
+          { originSection: "homeDashboard" }
+        ) + seeAllFooterHtml;
+        bindToolCards(resultsEl, {
+          onBeforeOpen: () => {
+            saveSearchTerm(input.value);
+            panel.classList.add("hidden");
+          }
+        });
       }
-      resultsEl.innerHTML = renderToolGrid(
-        scored.map((x) => x.tool),
-        { originSection: "homeDashboard" }
-      );
-      bindToolCards(resultsEl, {
-        onBeforeOpen: () => {
-          saveSearchTerm(input.value);
+      const seeAllBtn = document.getElementById("smartSearchSeeAllBtn");
+      if (seeAllBtn) {
+        seeAllBtn.addEventListener("click", () => {
+          const curQ = input.value.trim();
           panel.classList.add("hidden");
-        }
-      });
+          openSection("allToolsHub", { originSection: "homeDashboard" });
+          const allSearchEl = document.getElementById("allToolsSearchInput");
+          if (allSearchEl && curQ) {
+            allSearchEl.value = curQ;
+            renderAllToolsGrid("all");
+          }
+        });
+      }
     }
     input.addEventListener("input", () => runSearch(input.value));
     input.addEventListener("focus", () => {
@@ -1839,70 +2307,201 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   let currentAllToolsCat = "all";
   const ALL_TOOLS_PASTEL_GROUPS = [
-    { key: "pdf", label: "PDF" },
-    { key: "image", label: "Image" },
-    { key: "office", label: "Office" },
-    { key: "lifemoney", label: "Life & Money" },
-    { key: "india", label: "India" },
-    { key: "vault", label: "Vault" },
-    { key: "smarttools", label: "Smart Tools" },
-    { key: "games", label: "Games & Fun" }
+    { key: "pdf", label: "PDF Studio" },
+    { key: "image", label: "Photo Lab" },
+    { key: "office", label: "Work Desk" },
+    { key: "lifemoney", label: "Everyday Hub" },
+    { key: "india", label: "Bharat Desk" },
+    { key: "vault", label: "Private Vault" },
+    { key: "smarttools", label: "Smart Lab" },
+    { key: "games", label: "Play Zone" }
   ];
-  function renderAllToolsFavourites() {
+  function renderAllToolsFavourites(hideForSearch = false) {
     const block = document.getElementById("allToolsFavBlock");
     const row = document.getElementById("allToolsFavRow");
     if (!block || !row) return;
-    const favTools = getFavourites().map(findToolByKey).filter(Boolean).slice(0, 12);
+    const favTools = hideForSearch ? [] : getFavourites().map(findToolByKey).filter(Boolean).slice(0, 12);
     block.classList.toggle("hidden", favTools.length === 0);
-    row.innerHTML = renderToolGrid(favTools, {
-      variant: "carousel",
-      originSection: "allToolsHub",
-      innerOnly: true
+    row.innerHTML = favTools.length
+      ? renderToolGrid(favTools, {
+          variant: "carousel",
+          originSection: "allToolsHub",
+          innerOnly: true
+        })
+      : "";
+    if (favTools.length) bindToolCards(row);
+  }
+  function renderAllToolsRecent(hideForSearch = false) {
+    const block = document.getElementById("allToolsRecentBlock");
+    const row = document.getElementById("allToolsRecentRow");
+    if (!block || !row) return;
+    const recTools = hideForSearch ? [] : loadJson(RECENT_TOOLS_KEY, []).map(findToolByKey).filter(Boolean).slice(0, 10);
+    block.classList.toggle("hidden", recTools.length === 0);
+    row.innerHTML = recTools.length
+      ? renderToolGrid(recTools, {
+          variant: "carousel",
+          originSection: "allToolsHub",
+          innerOnly: true
+        })
+      : "";
+    if (recTools.length) bindToolCards(row);
+  }
+  function syncAllToolsActiveChip(activeKey = "all", scrollChipIntoView = false) {
+    const strip = document.getElementById("allToolsStickyChips");
+    if (!strip) return;
+    let matchedBtn = null;
+    strip.querySelectorAll(".alltools-cat-btn").forEach((btn) => {
+      const act = btn.getAttribute("data-cat") === activeKey;
+      btn.setAttribute("aria-pressed", act ? "true" : "false");
+      btn.classList.toggle("is-active", act);
+      if (act) matchedBtn = btn;
     });
-    bindToolCards(row);
+    if (scrollChipIntoView && matchedBtn && typeof matchedBtn.scrollIntoView === "function") {
+      try {
+        matchedBtn.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+      } catch (e) {}
+    }
+  }
+  function renderAllToolsSkeleton() {
+    const grid = document.getElementById("allToolsHubGrid");
+    if (!grid) return;
+    const mode = getCatViewMode();
+    const wrapperClass = mode === "list" ? "pastel-cat-list" : "pastel-cat-grid";
+    let cards = "";
+    for (let i = 0; i < 6; i++) {
+      if (mode === "list") {
+        cards += `
+          <div class="pastel-cat-skeleton-card" aria-hidden="true">
+            <div class="pastel-skel-bar w-11 h-11 rounded-2xl shrink-0"></div>
+            <div class="flex-1 space-y-2">
+              <div class="pastel-skel-bar h-3.5 w-2/5"></div>
+              <div class="pastel-skel-bar h-3 w-4/5"></div>
+            </div>
+          </div>`;
+      } else {
+        cards += `
+          <div class="pastel-cat-skeleton-card" aria-hidden="true">
+            <div class="flex items-center justify-between">
+              <div class="pastel-skel-bar w-11 h-11 rounded-2xl"></div>
+              <div class="pastel-skel-bar w-6 h-6 rounded-full"></div>
+            </div>
+            <div class="space-y-2 mt-4">
+              <div class="pastel-skel-bar h-3.5 w-3/4"></div>
+              <div class="pastel-skel-bar h-2.5 w-full"></div>
+            </div>
+            <div class="pastel-skel-bar h-4 w-16 mt-3"></div>
+          </div>`;
+      }
+    }
+    grid.innerHTML = `<div class="${wrapperClass}">${cards}</div>`;
+  }
+  function openAllToolsWithSkeleton() {
+    clearTimeout(allToolsSkeletonTimer);
+    renderAllToolsFavourites(false);
+    renderAllToolsRecent(false);
+    const countBadge = document.getElementById("allToolsCountBadge");
+    if (countBadge) countBadge.textContent = `${TOOL_CATALOG.filter((t) => !t.hubChild).length} tools`;
+    const searchInput = document.getElementById("allToolsSearchInput");
+    const hasSearch = Boolean(searchInput && searchInput.value.trim());
+    if (hasSearch || isMotionSimplified()) {
+      renderAllToolsGrid(currentAllToolsCat);
+      return;
+    }
+    renderAllToolsSkeleton();
+    allToolsSkeletonTimer = setTimeout(() => {
+      renderAllToolsGrid(currentAllToolsCat);
+    }, 110);
+  }
+  function syncAllToolsScrollSpy() {
+    if (activeToolId !== "allToolsHub") return;
+    if (Date.now() < allToolsScrollLockUntil) return;
+    const searchInput = document.getElementById("allToolsSearchInput");
+    if (searchInput && searchInput.value.trim()) return;
+    const sections = Array.from(document.querySelectorAll("#allToolsHubGrid .oneora-alltools-section"));
+    if (!sections.length) return;
+    const threshold = window.innerWidth >= 1024 ? 120 : 168;
+    let activeKey = "all";
+    for (let i = 0; i < sections.length; i++) {
+      const rect = sections[i].getBoundingClientRect();
+      if (rect.top <= threshold) {
+        activeKey = sections[i].getAttribute("data-alltools-section") || activeKey;
+      } else {
+        break;
+      }
+    }
+    syncAllToolsActiveChip(activeKey, true);
   }
   function renderAllToolsGrid(filterCat = currentAllToolsCat) {
     var _a;
+    clearTimeout(allToolsSkeletonTimer);
     currentAllToolsCat = normalizePastelCat(filterCat);
     syncCatViewToggleUi();
+    const countBadge = document.getElementById("allToolsCountBadge");
+    if (countBadge) countBadge.textContent = `${TOOL_CATALOG.filter((t) => !t.hubChild).length} tools`;
     const grid = document.getElementById("allToolsHubGrid");
-    const searchVal = (((_a = document.getElementById("allToolsSearchInput")) == null ? void 0 : _a.value) || "").trim().toLowerCase();
-    renderAllToolsFavourites();
+    const searchInput = document.getElementById("allToolsSearchInput");
+    const searchVal = (((_a = searchInput) == null ? void 0 : _a.value) || "").trim().toLowerCase();
+    const clearBtn = document.getElementById("allToolsSearchClearBtn");
+    if (clearBtn) {
+      clearBtn.classList.toggle("hidden", !searchVal);
+      clearBtn.classList.toggle("inline-flex", Boolean(searchVal));
+    }
+    renderAllToolsFavourites(Boolean(searchVal));
+    renderAllToolsRecent(Boolean(searchVal));
     if (!grid) return;
-    document.querySelectorAll(".alltools-cat-btn").forEach((btn) => {
-      const act = btn.getAttribute("data-cat") === currentAllToolsCat;
-      btn.setAttribute("aria-pressed", act ? "true" : "false");
-      btn.className = act
-        ? "alltools-cat-btn px-4 py-2 rounded-full text-xs font-extrabold bg-[#5B3FD0] text-white whitespace-nowrap min-h-[44px] shadow-sm transition"
-        : "alltools-cat-btn px-4 py-2 rounded-full text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA] bg-white/90 dark:bg-[#221C2E]/90 border border-[var(--oneora-border)] hover:border-[#5B3FD0] whitespace-nowrap min-h-[44px] transition";
-    });
+    syncAllToolsActiveChip(currentAllToolsCat, false);
     const catCfg = PASTEL_CATEGORIES[currentAllToolsCat];
     const filtered = TOOL_CATALOG.filter((t) => {
+      if (!searchVal && t.hubChild) return false;
       const catOk = currentAllToolsCat === "all" || (catCfg ? catCfg.match(t) : t.cat === currentAllToolsCat);
       const qOk = !searchVal || `${t.name} ${t.desc} ${t.keywords}`.toLowerCase().includes(searchVal);
       return catOk && qOk;
     });
     if (!filtered.length) {
       grid.innerHTML = `
-        <div class="oneora-empty-state py-10 flex flex-col items-center gap-1.5">
-          <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No tools match your search</p>
-          <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Try another keyword like PDF, Passport, EMI, or Vault.</p>
+        <div class="oneora-empty-state py-10 px-4 flex flex-col items-center gap-2.5 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-[#EFEAFF] dark:bg-[#2A2044] text-[#5B3FD0] dark:text-[#CBBBFF] flex items-center justify-center mb-0.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </div>
+          <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">No tool found - try 'merge' or 'emi'</p>
+          <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Tap a quick suggestion below or clear your search filter.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+            <button type="button" data-alltools-suggest="merge" class="px-3.5 py-2 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[38px] hover:border-[#5B3FD0] transition">merge</button>
+            <button type="button" data-alltools-suggest="emi" class="px-3.5 py-2 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[38px] hover:border-[#5B3FD0] transition">emi</button>
+            <button type="button" data-alltools-suggest="compress" class="px-3.5 py-2 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[38px] hover:border-[#5B3FD0] transition">compress</button>
+            <button type="button" data-alltools-reset="1" class="px-4 py-2 rounded-full bg-[#5B3FD0] text-white text-xs font-extrabold min-h-[38px] transition">Clear search</button>
+          </div>
         </div>`;
+      grid.querySelectorAll("[data-alltools-suggest]").forEach((b) => {
+        b.addEventListener("click", () => {
+          oneoraHaptic("select");
+          if (searchInput) searchInput.value = b.getAttribute("data-alltools-suggest") || "";
+          renderAllToolsGrid("all");
+        });
+      });
+      const resetAllBtn = grid.querySelector("[data-alltools-reset]");
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener("click", () => {
+          oneoraHaptic("select");
+          if (searchInput) searchInput.value = "";
+          renderAllToolsGrid("all");
+        });
+      }
       return;
     }
     const viewMode = getCatViewMode();
     if (currentAllToolsCat === "all" && !searchVal) {
       grid.innerHTML = ALL_TOOLS_PASTEL_GROUPS.map((grp) => {
         const cfg = PASTEL_CATEGORIES[grp.key];
-        const items = TOOL_CATALOG.filter((t) => cfg && cfg.match(t));
+        const items = TOOL_CATALOG.filter((t) => cfg && !t.hubChild && cfg.match(t));
         if (!items.length) return "";
         return `
-          <div class="space-y-3" data-pastel-cat="${grp.key}">
+          <div id="allToolsSec_${grp.key}" class="oneora-alltools-section space-y-3" data-pastel-cat="${grp.key}" data-alltools-section="${grp.key}">
             <div class="flex items-center justify-between gap-2 px-1">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:var(--cat-bg);border:1.5px solid var(--cat-accent);"></span>
+                <span class="oneora-cat-accent-bar" aria-hidden="true"></span>
                 <h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${escHtml(grp.label)}</h3>
-                <span class="text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-lg bg-white/80 dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA] border border-[var(--oneora-border)]">${items.length}</span>
+                <span class="text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-lg bg-white/85 dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA] border border-[var(--oneora-border)]">${items.length}</span>
               </div>
               <button type="button" data-open-pastel-cat-inline="${grp.key}" class="text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[44px] px-2 flex items-center whitespace-nowrap hover:underline">See all →</button>
             </div>
@@ -2117,8 +2716,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       bindRecentSwipeRows(docsWrap);
     }
   }
-  const VAULT_DB_NAME = "oneora_vault_db_v2";
-  const LEGACY_VAULT_DB_NAME = "PDFBondhuVaultDB_v2";
+  const VAULT_DB_NAME = "OneoraVaultDB_v2";
   const VAULT_STORE = "documents";
   const VAULT_FOLDERS_KEY = "oneora_vault_folders_v2";
   const VAULT_PIN_HASH_KEY = "oneora_vault_pin_hash_v2";
@@ -2210,10 +2808,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       });
     });
   }
-  let vaultLegacyMigrated = false;
-  function openNamedVaultDb(name) {
+  async function openVaultDb() {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(name, 1);
+      const req = indexedDB.open(VAULT_DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(VAULT_STORE)) {
@@ -2223,56 +2820,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-  }
-  async function migrateLegacyVaultDbOnce(newDb) {
-    if (vaultLegacyMigrated) return;
-    vaultLegacyMigrated = true;
-    try {
-      if (localStorage.getItem("oneora_vault_idb_migrated_v1") === "1") return;
-      if (typeof indexedDB.databases === "function") {
-        const dbs = await indexedDB.databases();
-        const hasLegacy = dbs.some((d) => d && d.name === LEGACY_VAULT_DB_NAME);
-        if (!hasLegacy) {
-          localStorage.setItem("oneora_vault_idb_migrated_v1", "1");
-          return;
-        }
-      }
-      const oldDb = await openNamedVaultDb(LEGACY_VAULT_DB_NAME);
-      const oldItems = await new Promise((resolve) => {
-        try {
-          if (!oldDb.objectStoreNames.contains(VAULT_STORE)) return resolve([]);
-          const tx = oldDb.transaction(VAULT_STORE, "readonly");
-          const req = tx.objectStore(VAULT_STORE).getAll();
-          req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => resolve([]);
-        } catch (e) {
-          resolve([]);
-        }
-      });
-      oldDb.close();
-      if (oldItems.length) {
-        await new Promise((resolve) => {
-          try {
-            const tx = newDb.transaction(VAULT_STORE, "readwrite");
-            const store = tx.objectStore(VAULT_STORE);
-            oldItems.forEach((rec) => {
-              if (rec && rec.id) store.put(rec);
-            });
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-          } catch (e) {
-            resolve(false);
-          }
-        });
-      }
-      localStorage.setItem("oneora_vault_idb_migrated_v1", "1");
-    } catch (e) {
-    }
-  }
-  async function openVaultDb() {
-    const db = await openNamedVaultDb(VAULT_DB_NAME);
-    await migrateLegacyVaultDbOnce(db);
-    return db;
   }
   async function vaultGetAll() {
     const db = await openVaultDb();
@@ -2308,7 +2855,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   async function deriveAesKey(pin) {
     const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
     return crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: new TextEncoder().encode("pdf-bondhu-vault-salt-v2"), iterations: 6e4, hash: "SHA-256" },
+      { name: "PBKDF2", salt: new TextEncoder().encode("oneora-vault-salt-v2"), iterations: 6e4, hash: "SHA-256" },
       baseKey,
       { name: "AES-GCM", length: 256 },
       false,
@@ -2392,6 +2939,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      if (global.OneoraNav) {
+        global.OneoraNav.push("modal:vaultPdfMetaModal", () => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          activeMetaVaultRec = null;
+        }, { kind: "modal", elementId: "vaultPdfMetaModal" });
+      }
       if (global.oneoraHaptic) global.oneoraHaptic(8);
     } catch (err) {
       console.error("Vault PDF metadata inspect failed:", err);
@@ -2711,6 +3265,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           }
           modal.classList.remove("hidden");
           modal.classList.add("flex");
+          if (global.OneoraNav) {
+            global.OneoraNav.push("modal:vaultPreviewModal", () => {
+              modal.classList.add("hidden");
+              modal.classList.remove("flex");
+            }, { kind: "modal", elementId: "vaultPreviewModal" });
+          }
         } catch (e) {
           global.utils.showToast("Preview Failed", "Could not decrypt or render this file.", "error");
         }
@@ -2792,6 +3352,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const expiryForm = document.getElementById("vaultExpiryForm");
     if (closePrev) {
       closePrev.addEventListener("click", () => {
+        if (global.OneoraNav) global.OneoraNav.remove("modal:vaultPreviewModal");
         const m = document.getElementById("vaultPreviewModal");
         if (m) {
           m.classList.add("hidden");
@@ -2834,6 +3395,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const metaSaveDlBtn = document.getElementById("vaultMetaSaveDownloadBtn");
     function closeVaultMetaModal() {
       if (!metaModal) return;
+      if (global.OneoraNav) global.OneoraNav.remove("modal:vaultPdfMetaModal");
       metaModal.classList.add("hidden");
       metaModal.classList.remove("flex");
       activeMetaVaultRec = null;
@@ -2854,6 +3416,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     function openExpirySheet() {
       if (!expirySheet) return;
       expirySheet.classList.remove("hidden");
+      if (global.OneoraNav) {
+        global.OneoraNav.push("sheet:vaultExpirySheet", closeExpirySheet, { kind: "sheet", elementId: "vaultExpirySheet" });
+      }
       if (global.oneoraHaptic) global.oneoraHaptic(8);
       setTimeout(() => {
         var _a;
@@ -2862,17 +3427,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     function closeExpirySheet() {
       if (!expirySheet) return;
+      if (global.OneoraNav) global.OneoraNav.remove("sheet:vaultExpirySheet");
       expirySheet.classList.add("hidden");
     }
     if (openExpirySheetBtn) openExpirySheetBtn.addEventListener("click", openExpirySheet);
     if (closeExpirySheetBtn) closeExpirySheetBtn.addEventListener("click", closeExpirySheet);
     if (expirySheetBackdrop) expirySheetBackdrop.addEventListener("click", closeExpirySheet);
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        if (expirySheet && !expirySheet.classList.contains("hidden")) closeExpirySheet();
-        if (metaModal && !metaModal.classList.contains("hidden")) closeVaultMetaModal();
-      }
-    });
     if (expiryForm) {
       expiryForm.addEventListener("submit", (e) => {
         var _a, _b, _c, _d;
@@ -2947,7 +3507,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
       });
     }
-    global.saveBlobToPdfBondhuVault = async function(blobOrBuffer, filename, mimeType = "application/pdf", folder = "Personal") {
+    global.saveBlobToOneoraVault = async function(blobOrBuffer, filename, mimeType = "application/pdf", folder = "Personal") {
       var _a, _b, _c, _d;
       try {
         const ab = blobOrBuffer instanceof ArrayBuffer ? blobOrBuffer : blobOrBuffer && typeof blobOrBuffer.arrayBuffer === "function" ? await blobOrBuffer.arrayBuffer() : null;
@@ -3124,12 +3684,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const saveProfileBtn = document.getElementById("profileSaveBtn");
     const avatarInitials = document.querySelectorAll(".pb-user-initials");
     function syncProfileUi() {
-      const prof = loadJson(PROFILE_KEY, { name: "", author: localStorage.getItem("oneora_default_author") || "Suman Nayak" });
+      const prof = loadJson(PROFILE_KEY, { name: "", author: localStorage.getItem("oneora_default_author") || "ONEORA" });
       if (nameInput) nameInput.value = prof.name || "";
       if (authorInput) authorInput.value = prof.author || "";
       const init = (prof.name || "ON").trim().slice(0, 2).toUpperCase();
       avatarInitials.forEach((el) => el.textContent = init);
-      const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+      const i18n = global.OneoraI18n;
       if (i18n) i18n.applyTranslations();
     }
     if (saveProfileBtn) {
@@ -3192,20 +3752,20 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       terms: {
         title: "Terms & Conditions — ONEORA",
         html: `<p><strong>Personal &amp; Everyday Productivity:</strong> ONEORA provides free offline-first document, planner, finance, and utility tools.</p>
-               <p><strong>Independent Application:</strong> ONEORA is created by Suman Nayak and is <strong>not affiliated with or endorsed by any Government of India agency</strong>. Official links in India Essentials open official .gov.in / .nic.in portals.</p>
+               <p><strong>Independent Application:</strong> ONEORA is an independent app and is <strong>not affiliated with or endorsed by any Government of India agency</strong>. Official links in Bharat Desk open official .gov.in / .nic.in portals.</p>
                <p><strong>Authorized Use Only:</strong> PDF Password Removal must only be used on documents you own or are legally authorized to unlock.</p>`
       },
       help: {
         title: "Help & Support — ONEORA",
         html: `<p><strong>Where are my saved files stored?</strong> On Android APK, saved files go to <code>Downloads/ONEORA/</code>. On Web/Desktop, they save to your browser Downloads folder.</p>
                <p><strong>Does ONEORA work offline?</strong> Yes! Core PDF, Image, Office, Planner, Money Manager, Calculators, and Document Vault tools run completely offline in Airplane Mode.</p>
-               <p><strong>Need assistance?</strong> Tap Send Feedback in Profile to reach developer Suman Nayak.</p>`
+               <p><strong>Need assistance?</strong> Tap Send Feedback in Profile to reach ONEORA.</p>`
       },
       about: {
-        title: "About ONEORA v3.1.0",
+        title: "About ONEORA v4.7.0",
         html: `<p><strong>ONEORA — One App, More Possibilities.</strong></p>
-               <p>Your all-in-one offline-first super app combining PDF Studio, Image Studio, Office Suite, My Daily Life Planner, Personal Finance Money Manager, Encrypted Document Vault, India Essentials, and Multilingual ONEORA AI in English, বাংলা, and हिन्दी.</p>
-               <p><strong>App Developer:</strong> Suman Nayak<br/><strong>Version:</strong> 3.1.0 (ONEORA Super App Edition)</p>`
+               <p>Your all-in-one offline-first super app combining PDF Studio, Photo Lab, Work Desk, Everyday Hub, Bharat Desk, Private Vault, Smart Lab, and Play Zone in English, বাংলা, and हिन्दी.</p>
+               <p><strong>Made with care by ONEORA</strong><br/><strong>Version:</strong> 4.7.0 (ONEORA Super App Edition)</p>`
       }
     };
     document.querySelectorAll("[data-info-doc]").forEach((btn) => {
@@ -3216,10 +3776,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         infoBody.innerHTML = doc.html;
         infoModal.classList.remove("hidden");
         infoModal.classList.add("flex");
+        if (global.OneoraNav) {
+          global.OneoraNav.push("modal:settingsInfoModal", () => {
+            infoModal.classList.add("hidden");
+            infoModal.classList.remove("flex");
+          }, { kind: "modal", elementId: "settingsInfoModal" });
+        }
       });
     });
     if (infoClose && infoModal) {
       infoClose.addEventListener("click", () => {
+        if (global.OneoraNav) global.OneoraNav.remove("modal:settingsInfoModal");
         infoModal.classList.add("hidden");
         infoModal.classList.remove("flex");
       });
@@ -3323,7 +3890,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           const names = await caches.keys();
           await Promise.all(
             names
-              .filter((n) => n.startsWith("oneora-shell") || n.startsWith("pdf-bondhu-shell"))
+              .filter((n) => n.startsWith("oneora-shell"))
               .map((n) => caches.delete(n))
           );
         }
@@ -3395,9 +3962,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     };
     global.onOneoraUpdateReady = onUpdateReady;
     global.onOneoraUpdateStatus = onUpdateStatus;
-    // Backward-compatible aliases for native callbacks
-    global.onPdfBondhuUpdateReady = onUpdateReady;
-    global.onPdfBondhuUpdateStatus = onUpdateStatus;
     if (applyBtn) applyBtn.addEventListener("click", applyFreshReload);
     if (dismissBtn) dismissBtn.addEventListener("click", hideUpdateBanner);
     if (headerRefreshBtn) headerRefreshBtn.addEventListener("click", () => checkLiveUpdate(true));
@@ -3456,8 +4020,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (nameInput && !nameInput.value && prof.name) nameInput.value = prof.name;
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      if (global.OneoraNav) {
+        global.OneoraNav.push("modal:feedbackModal", closeModal, { kind: "modal", elementId: "feedbackModal" });
+      }
     }
     function closeModal() {
+      if (global.OneoraNav) global.OneoraNav.remove("modal:feedbackModal");
       if (!modal) return;
       modal.classList.add("hidden");
       modal.classList.remove("flex");
@@ -3497,7 +4065,7 @@ ${msg}`;
         if (!text) return;
         const subject = encodeURIComponent(`[ONEORA Feedback] ${fbType} (${rating}/5)`);
         const body = encodeURIComponent(text);
-        window.location.href = `mailto:suman.pba@gmail.com?subject=${subject}&body=${body}`;
+        window.location.href = `mailto:support@oneora.app?subject=${subject}&body=${body}`;
         closeModal();
       });
     }
@@ -3507,7 +4075,7 @@ ${msg}`;
         const text = buildFeedbackPayload();
         if (!text) return;
         (_a = navigator.clipboard) == null ? void 0 : _a.writeText(text).then(() => {
-          global.utils.showToast("Feedback Copied!", "Paste it in WhatsApp or chat to send to Suman.");
+          global.utils.showToast("Feedback Copied!", "Paste it in WhatsApp or chat to send to ONEORA.");
           closeModal();
         });
       });
@@ -3526,14 +4094,62 @@ ${msg}`;
     document.querySelectorAll(".alltools-cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         oneoraHaptic("select");
-        renderAllToolsGrid(btn.getAttribute("data-cat"));
+        const targetCat = normalizePastelCat(btn.getAttribute("data-cat") || "all");
+        const searchEl = document.getElementById("allToolsSearchInput");
+        if (searchEl && searchEl.value) searchEl.value = "";
+        if (targetCat === "all") {
+          renderAllToolsGrid("all");
+          const gridTop = document.getElementById("allToolsHubGrid");
+          if (gridTop && typeof gridTop.scrollIntoView === "function") {
+            allToolsScrollLockUntil = Date.now() + 650;
+            gridTop.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+          return;
+        }
+        if (currentAllToolsCat !== "all" || !document.getElementById(`allToolsSec_${targetCat}`)) {
+          renderAllToolsGrid("all");
+        }
+        syncAllToolsActiveChip(targetCat, true);
+        const secEl = document.getElementById(`allToolsSec_${targetCat}`);
+        if (secEl && typeof secEl.scrollIntoView === "function") {
+          allToolsScrollLockUntil = Date.now() + 750;
+          requestAnimationFrame(() => {
+            secEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        }
       });
     });
+    window.addEventListener("scroll", () => {
+      if (allToolsScrollTicking || activeToolId !== "allToolsHub") return;
+      allToolsScrollTicking = true;
+      requestAnimationFrame(() => {
+        allToolsScrollTicking = false;
+        syncAllToolsScrollSpy();
+      });
+    }, { passive: true });
     const allSearch = document.getElementById("allToolsSearchInput");
     if (allSearch) allSearch.addEventListener("input", () => renderAllToolsGrid(currentAllToolsCat));
+    const allSearchClear = document.getElementById("allToolsSearchClearBtn");
+    if (allSearchClear) {
+      allSearchClear.addEventListener("click", () => {
+        oneoraHaptic("select");
+        if (allSearch) {
+          allSearch.value = "";
+          allSearch.focus();
+        }
+        renderAllToolsGrid("all");
+      });
+    }
     document.querySelectorAll("[data-open-tool]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        openSection(btn.getAttribute("data-open-tool"), { sub: btn.getAttribute("data-open-sub") || "" });
+        const isHeroTile = btn.id === "homeQuickScanTile" || btn.id === "homeQuickGpsCamTile";
+        if (isHeroTile) oneoraHaptic("medium");
+        openSection(btn.getAttribute("data-open-tool"), {
+          sub: btn.getAttribute("data-open-sub") || btn.getAttribute("data-tool-sub") || "",
+          originSection: btn.getAttribute("data-origin-section") || "",
+          fromCat: btn.getAttribute("data-origin-cat") || "",
+          forceSystemCamera: btn.id === "homeQuickGpsCamTile"
+        });
       });
     });
     document.querySelectorAll("[data-open-cat]").forEach((btn) => {
@@ -3660,14 +4276,24 @@ ${msg}`;
           return;
         }
         let shortcutTool = "";
+        let shortcutNoteId = "";
         if (global.AndroidBridge && typeof global.AndroidBridge.getPendingShortcutTool === "function") {
           shortcutTool = global.AndroidBridge.getPendingShortcutTool() || "";
+        }
+        if (global.AndroidBridge && typeof global.AndroidBridge.getPendingShortcutNoteId === "function") {
+          shortcutNoteId = global.AndroidBridge.getPendingShortcutNoteId() || "";
         }
         if (!shortcutTool) {
           shortcutTool = params.get("shortcut") || "";
         }
-        if (shortcutTool && document.getElementById(shortcutTool)) {
-          openSection(shortcutTool);
+        if ((shortcutTool === "oneoraNote" || shortcutTool === "oneoraDigest") && typeof global.openOneoraNotificationTarget === "function") {
+          global.openOneoraNotificationTarget(shortcutTool, shortcutNoteId);
+          try {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          } catch (_) {
+          }
+        } else if (shortcutTool && document.getElementById(shortcutTool)) {
+          openSection(shortcutTool, shortcutTool === "oneoraMoneyTab" && actionParam === "add_expense" ? { sub: "add" } : {});
           if (shortcutTool === "oneoraMoneyTab" && actionParam === "add_expense") {
             setTimeout(() => {
               var _a, _b;
@@ -3683,24 +4309,63 @@ ${msg}`;
             window.history.replaceState({}, document.title, window.location.pathname);
           } catch (_) {
           }
+          return;
+        }
+        // Restore previous screen if Android recreated the Activity after camera, gallery, or Open With
+        if (activeToolId === "homeDashboard") {
+          const urOverlay = document.getElementById("oneoraUniversalReaderOverlay");
+          const urOpen = Boolean(urOverlay && !urOverlay.classList.contains("hidden"));
+          if (!urOpen) {
+            let savedRaw = "";
+            try {
+              savedRaw = (global.sessionStorage && global.sessionStorage.getItem(NAV_RESTORE_KEY)) || localStorage.getItem(NAV_RESTORE_KEY) || "";
+            } catch (_) {
+            }
+            if (savedRaw) {
+              try {
+                const saved = JSON.parse(savedRaw);
+                if (saved && saved.sectionId && saved.sectionId !== "homeDashboard" && saved.ts && (Date.now() - Number(saved.ts) < 2 * 60 * 60 * 1000)) {
+                  restoringNavState = true;
+                  if (saved.sectionId === "pastelCategoryScreen" && saved.pastelCat) {
+                    openPastelCategory(saved.pastelCat, { instant: true, transition: "none", silent: true });
+                  } else if (document.getElementById(saved.sectionId)) {
+                    openSection(saved.sectionId, {
+                      sub: saved.sub || "",
+                      fromCat: saved.fromCat || "",
+                      originSection: saved.originSection || "",
+                      transition: "none",
+                      silent: true,
+                      noAutoCam: true
+                    });
+                  }
+                  restoringNavState = false;
+                }
+              } catch (_) {
+                restoringNavState = false;
+              }
+            }
+          }
         }
       } catch (e) {
         console.warn("Shortcut route check failed:", e);
       }
     }, 220);
-    // Live sync exact tool counts onto Home category cards so counts never drift
-    try {
-      const catCards = document.querySelectorAll("#pastelHomeCategoriesGrid [data-open-pastel-cat]");
-      catCards.forEach((card) => {
-        const key = card.getAttribute("data-open-pastel-cat");
-        const cfg = key && PASTEL_CATEGORIES[key];
-        const subEl = card.querySelector(".pastel-cat-sub");
-        if (!cfg || !subEl) return;
-        const count = TOOL_CATALOG.filter(cfg.match).length;
-        const rawText = (subEl.textContent || "").trim();
-        const suffix = rawText.indexOf("·") !== -1 ? rawText.slice(rawText.indexOf("·")).trim() : ("· " + cfg.label);
-        subEl.textContent = `${count} tools ${suffix}`;
-      });
-    } catch (e) {}
+    const persistActiveNavOnLeave = () => {
+      if (activeToolId && activeToolId !== "homeDashboard") {
+        saveNavRestoreState({
+          sectionId: activeToolId,
+          sub: activeToolSub,
+          pastelCat: activePastelCat || "",
+          fromCat: toolOriginCat || "",
+          originSection: toolOriginSection || ""
+        });
+      }
+    };
+    window.addEventListener("pagehide", persistActiveNavOnLeave);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) persistActiveNavOnLeave();
+    });
+    // Live sync exact localized tool counts onto Home category cards
+    syncHomeCategoryCardCounts();
   });
 })(window);

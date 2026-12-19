@@ -283,8 +283,12 @@
     }
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    if (global.OneoraNav) {
+      global.OneoraNav.push("modal:oneoraSmartHubModal", closeWorkflowModal, { kind: "modal", elementId: "oneoraSmartHubModal" });
+    }
   }
   function closeWorkflowModal() {
+    if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraSmartHubModal");
     const modal = document.getElementById("oneoraSmartHubModal");
     if (!modal) return;
     modal.classList.add("hidden");

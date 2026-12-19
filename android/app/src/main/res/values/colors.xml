@@ -13,4 +13,10 @@
     <color name="text_primary">#171B2C</color>
     <color name="text_muted">#777F91</color>
     <color name="white">#FFFFFF</color>
+    <color name="oneora_cream_bg">#FFF7EE</color>
+    <color name="oneora_dark_bg">#110D1B</color>
+    <color name="oneora_splash_bg">#FFF7EE</color>
+    <color name="oneora_splash_text">#2B2236</color>
+    <color name="oneora_splash_sub">#5C506B</color>
+    <color name="oneora_violet">#5B3FD0</color>
 </resources>

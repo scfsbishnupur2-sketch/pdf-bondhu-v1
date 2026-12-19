@@ -427,6 +427,349 @@ function buildFeatureMaps(data, w, h, fastMode) {
  * 4. Near-90-degree interior angles
  * 5. Inside vs outside colour & luminance contrast across the 4 sides
  */
+/* Estimate interior clean paper statistics (brightness, saturation, RGB, opponent chroma, perimeter paper fraction) */
+function estimateQuadPaperStats(q, maps, w, h) {
+  var lum = maps.lum;
+  var sat = maps.sat;
+  var chR = maps.chR;
+  var chG = maps.chG;
+  var chB = maps.chB;
+  var chO = maps.chO;
+
+  var tl = q[0], tr = q[1], br = q[2], bl = q[3];
+  function bilerp(u, v) {
+    var topX = tl.x + (tr.x - tl.x) * u;
+    var topY = tl.y + (tr.y - tl.y) * u;
+    var botX = bl.x + (br.x - bl.x) * u;
+    var botY = bl.y + (br.y - bl.y) * u;
+    return {
+      x: topX + (botX - topX) * v,
+      y: topY + (botY - topY) * v
+    };
+  }
+
+  var samples = [];
+  var totalSamples = 0;
+  var steps = 12;
+  for (var iy = 0; iy < steps; iy++) {
+    var v = 0.08 + (0.84 * iy) / (steps - 1);
+    for (var ix = 0; ix < steps; ix++) {
+      var u = 0.08 + (0.84 * ix) / (steps - 1);
+      var pt = bilerp(u, v);
+      var px = clamp(Math.round(pt.x * (w - 1)), 0, w - 1);
+      var py = clamp(Math.round(pt.y * (h - 1)), 0, h - 1);
+      var idx = py * w + px;
+      totalSamples++;
+      if (sat[idx] <= 86 && lum[idx] >= 85) {
+        samples.push({ idx: idx, lum: lum[idx] });
+      }
+    }
+  }
+
+  if (samples.length < 6) {
+    return {
+      paperLum: 200,
+      paperSat: 15,
+      paperR: 200,
+      paperG: 200,
+      paperB: 200,
+      paperO: 0,
+      paperFrac: 0,
+      perimPaperFrac: 0,
+      cleanCount: samples.length
+    };
+  }
+
+  // Sort by brightness and average upper 55% of low-saturation interior samples
+  // so dark header bands, text, and ink lines never skew paper background stats
+  samples.sort(function (a, b) { return a.lum - b.lum; });
+  var startK = Math.floor(samples.length * 0.45);
+  var sumL = 0, sumS = 0, sumR = 0, sumG = 0, sumB = 0, sumO = 0, cnt = 0;
+  for (var k = startK; k < samples.length; k++) {
+    var sIdx = samples[k].idx;
+    sumL += lum[sIdx];
+    sumS += sat[sIdx];
+    sumR += chR[sIdx];
+    sumG += chG[sIdx];
+    sumB += chB[sIdx];
+    sumO += chO[sIdx];
+    cnt++;
+  }
+  var pLum = sumL / Math.max(1, cnt);
+  var pSat = sumS / Math.max(1, cnt);
+  var pR = sumR / Math.max(1, cnt);
+  var pG = sumG / Math.max(1, cnt);
+  var pB = sumB / Math.max(1, cnt);
+  var pO = sumO / Math.max(1, cnt);
+
+  // Count what fraction of interior pixels match paper OR neutral ink inside paper
+  var matchCount = 0;
+  for (var j = 0; j < samples.length; j++) {
+    var mj = samples[j].idx;
+    var dRgb = (Math.abs(chR[mj] - pR) + Math.abs(chG[mj] - pG) + Math.abs(chB[mj] - pB)) / 3;
+    if (dRgb <= 45 && sat[mj] <= Math.max(76, pSat + 34)) {
+      matchCount++;
+    }
+  }
+
+  // Perimeter ring (2%..5.5% inside EACH side) must look paper-like so boxes bleeding onto tables fail
+  var sidePerimFracs = [];
+  var ringSteps = 10;
+  var minPerimSideFrac = 1.0;
+  var tIdx, tv, prPt, px2, py2, pidx, prDiff, sideHits;
+  // Side 0: top (v=0.032), Side 1: right (u=0.968), Side 2: bottom (v=0.968), Side 3: left (u=0.032)
+  for (var si = 0; si < 4; si++) {
+    sideHits = 0;
+    for (tIdx = 0; tIdx < ringSteps; tIdx++) {
+      tv = 0.10 + (0.80 * tIdx) / (ringSteps - 1);
+      if (si === 0) prPt = bilerp(tv, 0.032);
+      else if (si === 1) prPt = bilerp(0.968, tv);
+      else if (si === 2) prPt = bilerp(tv, 0.968);
+      else prPt = bilerp(0.032, tv);
+
+      px2 = clamp(Math.round(prPt.x * (w - 1)), 0, w - 1);
+      py2 = clamp(Math.round(prPt.y * (h - 1)), 0, h - 1);
+      pidx = py2 * w + px2;
+      prDiff = (Math.abs(chR[pidx] - pR) + Math.abs(chG[pidx] - pG) + Math.abs(chB[pidx] - pB)) / 3;
+      if (prDiff <= 48 && sat[pidx] <= Math.max(74, pSat + 32) && lum[pidx] >= Math.max(85, pLum - 65)) sideHits++;
+    }
+    var sFrac = sideHits / ringSteps;
+    sidePerimFracs.push(sFrac);
+    if (sFrac < minPerimSideFrac) minPerimSideFrac = sFrac;
+  }
+  var perimPaperFrac = (sidePerimFracs[0] + sidePerimFracs[1] + sidePerimFracs[2] + sidePerimFracs[3]) * 0.25;
+
+  return {
+    paperLum: pLum,
+    paperSat: pSat,
+    paperR: pR,
+    paperG: pG,
+    paperB: pB,
+    paperO: pO,
+    paperFrac: matchCount / Math.max(1, totalSamples),
+    perimPaperFrac: perimPaperFrac,
+    minPerimSideFrac: minPerimSideFrac,
+    cleanCount: cnt
+  };
+}
+
+function isPixelPaperMatch(idx, maps, ref) {
+  var s = maps.sat[idx];
+  var maxSat = Math.min(70, Math.max(40, ref.sat + 28));
+  if (s > maxSat) return false;
+  var l = maps.lum[idx];
+  if (l < 85 || Math.abs(l - ref.lum) > 27) return false;
+  var dRgb = (
+    Math.abs(maps.chR[idx] - ref.r) +
+    Math.abs(maps.chG[idx] - ref.g) +
+    Math.abs(maps.chB[idx] - ref.b)
+  ) / 3;
+  if (dRgb > 24) return false;
+  if (Math.abs(maps.chO[idx] - ref.o) > 8.5) return false;
+  return true;
+}
+
+/* Sample 8-24 px (scaled from 720px frame) outside an edge + check for outer paper past inner bands */
+function analyzeEdgeOutwardBand(p0, p1, cx, cy, maps, w, h, stats, offsetPx) {
+  var lum = maps.lum;
+  var sat = maps.sat;
+  var chR = maps.chR;
+  var chG = maps.chG;
+  var chB = maps.chB;
+  var chO = maps.chO;
+  var grad = maps.colorGrad;
+
+  var dx = p1.x - p0.x;
+  var dy = p1.y - p0.y;
+  var len = hypot2(dx, dy);
+  var nx = -dy / Math.max(1e-5, len);
+  var ny = dx / Math.max(1e-5, len);
+  var midX = (p0.x + p1.x) * 0.5;
+  var midY = (p0.y + p1.y) * 0.5;
+  if ((midX + nx * 0.02 - cx) * (midX - cx) + (midY + ny * 0.02 - cy) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+
+  // Pixel step vector along outward normal in ds grid coordinates
+  var nxPx = nx * (w - 1);
+  var nyPx = ny * (h - 1);
+  var pxNormLen = Math.max(1, hypot2(nxPx, nyPx));
+  var stepX = nxPx / pxNormLen;
+  var stepY = nyPx / pxNormLen;
+
+  var scale720 = clamp(Math.max(w, h) / 720, 0.42, 1.0);
+  var bandStart = Math.max(3, Math.round(8 * scale720));
+  var bandEnd = Math.max(10, Math.round(24 * scale720));
+  var maxLookahead = Math.max(bandEnd + 8, Math.round(Math.max(w, h) * 0.14));
+  var baseOff = offsetPx || 0;
+
+  var sampleCount = 13;
+  var locSamples = [];
+  var k, t, bxPx, byPx;
+
+  // 1. Estimate local clean paper reference 4..20px inside this edge (handles shadows/lighting gradients)
+  for (k = 0; k < sampleCount; k++) {
+    t = 0.16 + (0.68 * k) / (sampleCount - 1);
+    bxPx = (p0.x + dx * t) * (w - 1) + stepX * baseOff;
+    byPx = (p0.y + dy * t) * (h - 1) + stepY * baseOff;
+    for (var id = 4; id <= 20; id += 4) {
+      var ix = Math.round(bxPx - stepX * id);
+      var iy = Math.round(byPx - stepY * id);
+      if (ix < 0 || ix >= w || iy < 0 || iy >= h) continue;
+      var iIdx = iy * w + ix;
+      if (sat[iIdx] <= Math.max(76, stats.paperSat + 32) && lum[iIdx] >= Math.max(85, stats.paperLum - 60)) {
+        var gDiff = (Math.abs(chR[iIdx] - stats.paperR) + Math.abs(chG[iIdx] - stats.paperG) + Math.abs(chB[iIdx] - stats.paperB)) / 3;
+        if (gDiff <= 50) {
+          locSamples.push({ idx: iIdx, lum: lum[iIdx] });
+        }
+      }
+    }
+  }
+
+  var locRef = {
+    lum: stats.paperLum,
+    sat: stats.paperSat,
+    r: stats.paperR,
+    g: stats.paperG,
+    b: stats.paperB,
+    o: stats.paperO
+  };
+  if (locSamples.length >= 4) {
+    locSamples.sort(function (a, b) { return a.lum - b.lum; });
+    var lStart = Math.floor(locSamples.length * 0.45);
+    var lR = 0, lG = 0, lB = 0, lLum = 0, lO = 0, lSat = 0, lCnt = 0;
+    for (var ls = lStart; ls < locSamples.length; ls++) {
+      var li = locSamples[ls].idx;
+      lR += chR[li]; lG += chG[li]; lB += chB[li];
+      lLum += lum[li]; lO += chO[li]; lSat += sat[li];
+      lCnt++;
+    }
+    if (lCnt > 0) {
+      locRef = {
+        lum: lLum / lCnt,
+        sat: lSat / lCnt,
+        r: lR / lCnt,
+        g: lG / lCnt,
+        b: lB / lCnt,
+        o: lO / lCnt
+      };
+    }
+  }
+
+  // 2. Sample 8-24 px outside edge (plus check if edge already lies near image border)
+  var paperHits = 0;
+  var totalBand = 0;
+  var outOfFrame = 0;
+  var boundaryGradHits = 0;
+  var gradSpanSamples = 0;
+
+  for (k = 0; k < sampleCount; k++) {
+    t = 0.16 + (0.68 * k) / (sampleCount - 1);
+    bxPx = (p0.x + dx * t) * (w - 1) + stepX * baseOff;
+    byPx = (p0.y + dy * t) * (h - 1) + stepY * baseOff;
+
+    var peakG = 0;
+    for (var gd = -2; gd <= 3; gd++) {
+      var gx = Math.round(bxPx + stepX * gd);
+      var gy = Math.round(byPx + stepY * gd);
+      if (gx >= 0 && gx < w && gy >= 0 && gy < h) {
+        var gv = grad[gy * w + gx];
+        if (gv > peakG) peakG = gv;
+      }
+    }
+    gradSpanSamples++;
+    if (peakG >= 18) boundaryGradHits++;
+
+    for (var d = bandStart; d <= bandEnd; d += 2) {
+      var ox = Math.round(bxPx + stepX * d);
+      var oy = Math.round(byPx + stepY * d);
+      if (ox < 0 || ox >= w || oy < 0 || oy >= h) {
+        outOfFrame++;
+        continue;
+      }
+      totalBand++;
+      if (isPixelPaperMatch(oy * w + ox, maps, locRef)) {
+        paperHits++;
+      }
+    }
+  }
+
+  var outPaperFrac = totalBand > 0 ? (paperHits / totalBand) : 0;
+  var nearFrameBorder = outOfFrame > (paperHits + totalBand) * 0.55;
+  var strongBoundary = gradSpanSamples > 0 && (boundaryGradHits / gradSpanSamples) >= 0.48;
+
+  // 3. Lookahead test across inner dark header band / table border / stamp:
+  // If 8-24px immediately outside hits a dark structure, check if matching clean paper resumes further out
+  var jumpDistPx = 0;
+  var jumpPaperFrac = 0;
+  if (!nearFrameBorder && outPaperFrac < 0.45) {
+    var consecPaperRows = 0;
+    var bestConsecStart = 0;
+    var minConsecNeeded = Math.max(3, Math.round(scale720 * 7));
+    var sawNonPaper = false;
+    var globalRef = {
+      lum: stats.paperLum, sat: stats.paperSat,
+      r: stats.paperR, g: stats.paperG, b: stats.paperB, o: stats.paperO
+    };
+    for (var ld = 2; ld <= maxLookahead; ld += 2) {
+      var rowHits = 0;
+      var rowTot = 0;
+      for (k = 0; k < sampleCount; k++) {
+        t = 0.16 + (0.68 * k) / (sampleCount - 1);
+        bxPx = (p0.x + dx * t) * (w - 1) + stepX * baseOff;
+        byPx = (p0.y + dy * t) * (h - 1) + stepY * baseOff;
+        var lx = Math.round(bxPx + stepX * ld);
+        var ly = Math.round(byPx + stepY * ld);
+        if (lx < 0 || lx >= w || ly < 0 || ly >= h) continue;
+        rowTot++;
+        var lIdx = ly * w + lx;
+        if (isPixelPaperMatch(lIdx, maps, locRef) || isPixelPaperMatch(lIdx, maps, globalRef)) {
+          rowHits++;
+        }
+      }
+      var fracD = rowTot >= 6 ? (rowHits / rowTot) : 0;
+      if (fracD < 0.30) {
+        sawNonPaper = true;
+        consecPaperRows = 0;
+      } else if (sawNonPaper && fracD >= 0.56) {
+        if (consecPaperRows === 0) bestConsecStart = ld;
+        consecPaperRows += 2;
+        if (fracD > jumpPaperFrac) jumpPaperFrac = fracD;
+        if (consecPaperRows >= minConsecNeeded) {
+          jumpDistPx = bestConsecStart + Math.round(consecPaperRows * 0.5);
+          break;
+        }
+      } else {
+        consecPaperRows = 0;
+      }
+    }
+  }
+
+  return {
+    nx: nx,
+    ny: ny,
+    stepX: stepX,
+    stepY: stepY,
+    pxNormLen: pxNormLen,
+    bandStart: bandStart,
+    bandEnd: bandEnd,
+    locRef: locRef,
+    outPaperFrac: outPaperFrac,
+    nearFrameBorder: nearFrameBorder,
+    strongBoundary: strongBoundary,
+    jumpDistPx: jumpDistPx,
+    jumpPaperFrac: jumpPaperFrac
+  };
+}
+
+/* Unified 5-factor candidate scorer:
+ * 1. Edge support along all 4 sides (colour-gradient)
+ * 2. Area ratio (prefer 0.20..0.92)
+ * 3. Convexity
+ * 4. Near-90-degree interior angles
+ * 5. Inside vs outside colour & luminance contrast across the 4 sides + inner-structure rejection
+ */
 function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
   if (!rawPts || rawPts.length !== 4) return null;
   var q = orderPoints(rawPts.map(function (p) {
@@ -446,6 +789,8 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
   var lum = maps.lum;
   var sat = maps.sat;
 
+  var paperStats = estimateQuadPaperStats(q, maps, w, h);
+
   // Centroid of quad
   var cx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
   var cy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
@@ -453,6 +798,8 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
   var edgeSupports = [];
   var contrastSides = [];
   var borderSides = 0;
+  var innerEdgeFlags = 0;
+  var topPaperOutside = false;
 
   for (var s = 0; s < 4; s++) {
     var p0 = q[s];
@@ -472,6 +819,10 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
       nx = -nx;
       ny = -ny;
     }
+
+    var bandInfo = (!onBorder && paperStats.cleanCount >= 8)
+      ? analyzeEdgeOutwardBand(p0, p1, cx, cy, maps, w, h, paperStats, 0)
+      : null;
 
     var samples = 24;
     var strongCount = 0;
@@ -524,9 +875,24 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
     var denom = samples - 4;
     var meanGrad = gradSum / denom;
     var support = onBorder ? 0.52 : clamp((strongCount / denom) * 0.65 + clamp(meanGrad / 44, 0, 1) * 0.35, 0, 1);
-    edgeSupports.push(support);
-
     var meanContrast = contrastCount > 0 ? clamp((contrastSum / contrastCount) / 46, 0, 1) : 0.45;
+
+    // Inner-structure rejection: if outside 8-24px is still paper OR paper resumes past a dark header band,
+    // this edge lies inside the page (not the true paper boundary)
+    if (bandInfo && !bandInfo.nearFrameBorder) {
+      if (bandInfo.outPaperFrac >= 0.48 && !bandInfo.strongBoundary) {
+        innerEdgeFlags++;
+        meanContrast *= 0.22;
+        support *= 0.68;
+        if (s === 0) topPaperOutside = true;
+      } else if (bandInfo.jumpDistPx > 0) {
+        innerEdgeFlags++;
+        meanContrast *= 0.28;
+        if (s === 0) topPaperOutside = true;
+      }
+    }
+
+    edgeSupports.push(support);
     contrastSides.push(meanContrast);
   }
 
@@ -546,12 +912,19 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
     areaScore *= 0.42;
   }
 
+  var innerPenalty = 1.0;
+  if (topPaperOutside) {
+    innerPenalty *= 0.40;
+  } else if (innerEdgeFlags > 0) {
+    innerPenalty *= Math.max(0.35, 1 - innerEdgeFlags * 0.26);
+  }
+
   var total = (
     edgeScore * 0.36 +
     contrastScore * 0.24 +
     ang.score * 0.22 +
     areaScore * 0.18
-  ) * minEdgePenalty * (strategyWeight || 1.0);
+  ) * minEdgePenalty * innerPenalty * (strategyWeight || 1.0);
 
   return {
     corners: q,
@@ -560,8 +933,221 @@ function scoreCandidateQuad(rawPts, maps, w, h, strategyWeight) {
     contrastScore: contrastScore,
     angleScore: ang.score,
     areaRatio: area,
-    borderSides: borderSides
+    borderSides: borderSides,
+    paperStats: paperStats,
+    topPaperOutside: topPaperOutside,
+    innerEdgeFlags: innerEdgeFlags
   };
+}
+
+/* Outward expansion test (Stage 5):
+ * For each edge, sample 8-24 px outside. While the outside still looks like paper
+ * (or resumes as clean paper past an inner dark header band/table), move the edge outward
+ * until a clear paper/background boundary or image border, then snap to exact boundary. */
+function expandQuadOutward(rawPts, maps, w, h) {
+  if (!rawPts || rawPts.length !== 4) return null;
+  var q = orderPoints(rawPts.map(function (p) {
+    return { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) };
+  }));
+  if (!isQuadConvex(q)) return null;
+  var origArea = quadAreaNorm(q);
+  if (origArea < 0.10 || origArea > 0.985) return null;
+
+  var stats = estimateQuadPaperStats(q, maps, w, h);
+  if (stats.cleanCount < 8 || stats.paperFrac < 0.25) return null;
+
+  var cx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+  var cy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+  var scale720 = clamp(Math.max(w, h) / 720, 0.42, 1.0);
+  var edgeLines = [];
+  var movedAny = false;
+
+  for (var s = 0; s < 4; s++) {
+    var p0 = q[s];
+    var p1 = q[(s + 1) % 4];
+    var midX = (p0.x + p1.x) * 0.5;
+    var midY = (p0.y + p1.y) * 0.5;
+    var onBorder = (midX < 0.015 || midX > 0.985 || midY < 0.015 || midY > 0.985);
+    var baseLine = lineFromPoints(p0, p1);
+    if (!baseLine) return null;
+    if (onBorder) {
+      edgeLines.push(baseLine);
+      continue;
+    }
+
+    var probe0 = analyzeEdgeOutwardBand(p0, p1, cx, cy, maps, w, h, stats, 0);
+    var totalShiftPx = 0;
+    var maxShiftPx = Math.round(Math.max(w, h) * 0.58);
+    var stepSize = Math.max(3, Math.round(6 * scale720));
+    var needSnap = false;
+    var safety = 0;
+
+    while (safety < 42 && totalShiftPx < maxShiftPx) {
+      safety++;
+      var info = (safety === 1)
+        ? probe0
+        : analyzeEdgeOutwardBand(p0, p1, cx, cy, maps, w, h, stats, totalShiftPx);
+
+      if (info.nearFrameBorder) {
+        break;
+      }
+      if (info.outPaperFrac >= 0.50 && !info.strongBoundary) {
+        totalShiftPx += stepSize;
+        needSnap = true;
+        continue;
+      }
+      if (info.jumpDistPx > 0 && info.jumpPaperFrac >= 0.54) {
+        totalShiftPx += info.jumpDistPx;
+        needSnap = true;
+        continue;
+      }
+      break;
+    }
+
+    // Refine exact boundary between last paper position and outer background
+    if (needSnap && totalShiftPx > 0) {
+      var refineSpan = Math.max(12, Math.round(22 * scale720));
+      var dMin = Math.max(0, totalShiftPx - 4);
+      var dMax = totalShiftPx + refineSpan;
+      var dxE = p1.x - p0.x;
+      var dyE = p1.y - p0.y;
+      var snapPts = [];
+      var snapSteps = 13;
+      var refLoc = probe0.locRef;
+
+      for (var sk = 0; sk < snapSteps; sk++) {
+        var st = 0.16 + (0.68 * sk) / (snapSteps - 1);
+        var bpx = (p0.x + dxE * st) * (w - 1);
+        var bpy = (p0.y + dyE * st) * (h - 1);
+        var lastPaperD = -1;
+        for (var dRun = dMin; dRun <= dMax; dRun++) {
+          var sx = Math.round(bpx + probe0.stepX * dRun);
+          var sy = Math.round(bpy + probe0.stepY * dRun);
+          if (sx < 0 || sx >= w || sy < 0 || sy >= h) {
+            lastPaperD = dRun;
+            break;
+          }
+          var sIdx = sy * w + sx;
+          if (isPixelPaperMatch(sIdx, maps, refLoc) || isPixelPaperMatch(sIdx, maps, {
+            lum: stats.paperLum, sat: stats.paperSat,
+            r: stats.paperR, g: stats.paperG, b: stats.paperB, o: stats.paperO
+          })) {
+            lastPaperD = dRun;
+          } else if (lastPaperD >= 0) {
+            // Confirm it really left paper (check 2px further out)
+            var sx2 = Math.round(bpx + probe0.stepX * (dRun + 2));
+            var sy2 = Math.round(bpy + probe0.stepY * (dRun + 2));
+            if (sx2 >= 0 && sx2 < w && sy2 >= 0 && sy2 < h) {
+              var sIdx2 = sy2 * w + sx2;
+              if (!isPixelPaperMatch(sIdx2, maps, refLoc)) {
+                break;
+              }
+            } else {
+              break;
+            }
+          }
+        }
+        if (lastPaperD >= 0) {
+          snapPts.push({
+            x: clamp((bpx + probe0.stepX * lastPaperD) / (w - 1), 0, 1),
+            y: clamp((bpy + probe0.stepY * lastPaperD) / (h - 1), 0, 1),
+            d: lastPaperD
+          });
+        }
+      }
+
+      if (snapPts.length >= 5) {
+        var dsOnly = snapPts.map(function (pt) { return pt.d; }).sort(function (a, b) { return a - b; });
+        var medD = dsOnly[Math.floor(dsOnly.length * 0.5)];
+        var inlierPts = snapPts.filter(function (pt) { return Math.abs(pt.d - medD) <= Math.max(4, refineSpan * 0.35); });
+        if (inlierPts.length >= 4) {
+          var fitted = fitLineLeastSquares(inlierPts);
+          // Guard against wild rotation (>20 deg from original side)
+          if (fitted) {
+            var dotN = Math.abs(fitted.a * baseLine.a + fitted.b * baseLine.b);
+            if (dotN >= 0.935) {
+              edgeLines.push(fitted);
+              movedAny = true;
+              continue;
+            }
+          }
+        }
+        totalShiftPx = medD;
+      }
+    }
+
+    if (totalShiftPx >= 3) {
+      movedAny = true;
+      var normShiftX = (probe0.stepX * totalShiftPx) / Math.max(1, w - 1);
+      var normShiftY = (probe0.stepY * totalShiftPx) / Math.max(1, h - 1);
+      var sp0 = { x: p0.x + normShiftX, y: p0.y + normShiftY };
+      var sp1 = { x: p1.x + normShiftX, y: p1.y + normShiftY };
+      var sLine = lineFromPoints(sp0, sp1);
+      edgeLines.push(sLine || baseLine);
+    } else {
+      edgeLines.push(baseLine);
+    }
+  }
+
+  if (!movedAny || edgeLines.length !== 4) return null;
+
+  var tl = intersectLines(edgeLines[0].a, edgeLines[0].b, edgeLines[0].c, edgeLines[3].a, edgeLines[3].b, edgeLines[3].c);
+  var tr = intersectLines(edgeLines[0].a, edgeLines[0].b, edgeLines[0].c, edgeLines[1].a, edgeLines[1].b, edgeLines[1].c);
+  var br = intersectLines(edgeLines[2].a, edgeLines[2].b, edgeLines[2].c, edgeLines[1].a, edgeLines[1].b, edgeLines[1].c);
+  var bl = intersectLines(edgeLines[2].a, edgeLines[2].b, edgeLines[2].c, edgeLines[3].a, edgeLines[3].b, edgeLines[3].c);
+  if (!tl || !tr || !br || !bl) return null;
+
+  var outPts = [tl, tr, br, bl].map(function (pt) {
+    return { x: clamp(pt.x, 0, 1), y: clamp(pt.y, 0, 1) };
+  });
+  var outOrdered = orderPoints(outPts);
+  if (!isQuadConvex(outOrdered)) return null;
+  if (quadAreaNorm(outOrdered) <= origArea * 1.015) return null;
+  return outOrdered;
+}
+
+/* Signed perpendicular point-in-quad check (with small tolerance in normalized units) */
+function isPointInsideQuad(pt, q, tol) {
+  var sign = 0;
+  for (var i = 0; i < 4; i++) {
+    var a = q[i];
+    var b = q[(i + 1) % 4];
+    var ex = b.x - a.x;
+    var ey = b.y - a.y;
+    var elen = hypot2(ex, ey);
+    if (elen < 1e-5) return false;
+    var cross = ex * (pt.y - a.y) - ey * (pt.x - a.x);
+    var dist = cross / elen;
+    if (sign === 0) {
+      // Orientation of quad corners (clockwise in screen coords -> cross >= 0)
+      var cx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+      var cy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+      var cCross = ex * (cy - a.y) - ey * (cx - a.x);
+      sign = cCross >= 0 ? 1 : -1;
+    }
+    if (dist * sign < -tol) return false;
+  }
+  return true;
+}
+
+function isQuadContainedIn(innerQ, outerQ, tol) {
+  for (var i = 0; i < 4; i++) {
+    if (!isPointInsideQuad(innerQ[i], outerQ, tol)) return false;
+  }
+  return true;
+}
+
+function arePaperStatsSimilar(innerStats, outerStats) {
+  if (!innerStats || !outerStats) return false;
+  if (outerStats.paperFrac < 0.34 || outerStats.perimPaperFrac < 0.48 || outerStats.minPerimSideFrac < 0.40) return false;
+  if (Math.abs(innerStats.paperLum - outerStats.paperLum) > 42) return false;
+  if (Math.abs(innerStats.paperSat - outerStats.paperSat) > 28) return false;
+  var dRgb = (
+    Math.abs(innerStats.paperR - outerStats.paperR) +
+    Math.abs(innerStats.paperG - outerStats.paperG) +
+    Math.abs(innerStats.paperB - outerStats.paperB)
+  ) / 3;
+  return dRgb <= 42;
 }
 
 /* ============================================================================
@@ -1296,6 +1882,127 @@ function runPureJSStrategies(data, w, h, maps) {
     }
   }
 
+  /* ---------- Pure-JS Strategy D: Outermost Sustained Paper-Boundary Ray-Cast ----------
+   * Enters from outer border toward center ignoring busy table patterns & crossing thin dark header bands */
+  var pLumSum = 0, pSatSum = 0, pOSum = 0, pGoodCnt = 0;
+  for (y = Math.floor(h * 0.24); y < Math.floor(h * 0.76); y += 2) {
+    for (x = Math.floor(w * 0.24); x < Math.floor(w * 0.76); x += 2) {
+      idx = y * w + x;
+      if (val[idx] > 125 && sat[idx] < 66) {
+        pLumSum += lum[idx];
+        pSatSum += sat[idx];
+        pOSum += (chB[idx] - (chR[idx] + chG[idx]) * 0.5);
+        pGoodCnt++;
+      }
+    }
+  }
+  if (pGoodCnt >= 16) {
+    var dPaperLum = pLumSum / pGoodCnt;
+    var dPaperSat = pSatSum / pGoodCnt;
+    var dPaperO = pOSum / pGoodCnt;
+    var maxSatD = Math.min(72, Math.max(44, dPaperSat + 32));
+    var maxRgbD = clamp((bgCenterDist / 3) * 0.50, 18, 52);
+    var maxChromaD = chromaCenterDist > 6 ? Math.max(5.5, chromaCenterDist * 0.48) : 16;
+
+    function isPaperPxD(pIdx) {
+      if (sat[pIdx] > maxSatD) return false;
+      if (lum[pIdx] < Math.max(85, dPaperLum - 55)) return false;
+      var dRgb = (Math.abs(chR[pIdx] - pR) + Math.abs(chG[pIdx] - pG) + Math.abs(chB[pIdx] - pB)) / 3;
+      if (dRgb > maxRgbD) return false;
+      var pOp = chB[pIdx] - (chR[pIdx] + chG[pIdx]) * 0.5;
+      if (Math.abs(pOp - dPaperO) > maxChromaD) return false;
+      return true;
+    }
+
+    var minRunY = Math.max(4, Math.round(h * 0.015));
+    var minRunX = Math.max(4, Math.round(w * 0.015));
+    var dTop = [], dBot = [], dLeft = [], dRight = [];
+
+    for (x = marginX; x < w - marginX; x += rStepX) {
+      if (!clipTop) {
+        var rRun = 0, rStart = -1;
+        for (y = 2; y < Math.floor(h * 0.48); y++) {
+          if (isPaperPxD(y * w + x)) {
+            if (rRun === 0) rStart = y;
+            rRun++;
+            if (rRun >= minRunY) {
+              dTop.push({ x: x / (w - 1), y: rStart / (h - 1) });
+              break;
+            }
+          } else {
+            rRun = 0;
+          }
+        }
+      }
+      if (!clipBot) {
+        var bRun = 0, bStart = -1;
+        for (y = h - 3; y > Math.floor(h * 0.52); y--) {
+          if (isPaperPxD(y * w + x)) {
+            if (bRun === 0) bStart = y;
+            bRun++;
+            if (bRun >= minRunY) {
+              dBot.push({ x: x / (w - 1), y: bStart / (h - 1) });
+              break;
+            }
+          } else {
+            bRun = 0;
+          }
+        }
+      }
+    }
+    for (y = marginY; y < h - marginY; y += rStepY) {
+      if (!clipLeft) {
+        var lRun = 0, lStart = -1;
+        for (x = 2; x < Math.floor(w * 0.48); x++) {
+          if (isPaperPxD(y * w + x)) {
+            if (lRun === 0) lStart = x;
+            lRun++;
+            if (lRun >= minRunX) {
+              dLeft.push({ x: lStart / (w - 1), y: y / (h - 1) });
+              break;
+            }
+          } else {
+            lRun = 0;
+          }
+        }
+      }
+      if (!clipRight) {
+        var rgRun = 0, rgStart = -1;
+        for (x = w - 3; x > Math.floor(w * 0.52); x--) {
+          if (isPaperPxD(y * w + x)) {
+            if (rgRun === 0) rgStart = x;
+            rgRun++;
+            if (rgRun >= minRunX) {
+              dRight.push({ x: rgStart / (w - 1), y: y / (h - 1) });
+              break;
+            }
+          } else {
+            rgRun = 0;
+          }
+        }
+      }
+    }
+
+    var dtL = clipTop ? { a: 0, b: 1, c: 0 } : fitLineLeastSquares(filterInliers(dTop, 'y'));
+    var dbL = clipBot ? { a: 0, b: 1, c: -1 } : fitLineLeastSquares(filterInliers(dBot, 'y'));
+    var dlL = clipLeft ? { a: 1, b: 0, c: 0 } : fitLineLeastSquares(filterInliers(dLeft, 'x'));
+    var drL = clipRight ? { a: 1, b: 0, c: -1 } : fitLineLeastSquares(filterInliers(dRight, 'x'));
+    if (dtL && dbL && dlL && drL) {
+      var dtl = intersectLines(dtL.a, dtL.b, dtL.c, dlL.a, dlL.b, dlL.c);
+      var dtr = intersectLines(dtL.a, dtL.b, dtL.c, drL.a, drL.b, drL.c);
+      var dbr = intersectLines(dbL.a, dbL.b, dbL.c, drL.a, drL.b, drL.c);
+      var dbl = intersectLines(dbL.a, dbL.b, dbL.c, dlL.a, dlL.b, dlL.c);
+      if (dtl && dtr && dbr && dbl) {
+        candidates.push({
+          pts: [dtl, dtr, dbr, dbl],
+          strategy: 'D-purejs-paper-boundary',
+          weight: 1.03,
+          partialHint: clippedCount > 0 && clippedCount <= 2
+        });
+      }
+    }
+  }
+
   return candidates;
 }
 
@@ -1353,26 +2060,46 @@ function downsampleRgbaForDetect(src, w, h, maxDim) {
 
 function detectDocumentEdges(rgbaBuf, w, h, fastMode) {
   var data = new Uint8ClampedArray(rgbaBuf);
-  // Live viewfinder uses compact ~180px pure-JS path; stills use ~320px + full strategies
-  var ds = downsampleRgbaForDetect(data, w, h, fastMode ? 180 : 320);
+  // Live viewfinder uses compact ~200px pure-JS path; stills use ~420px from ~720px worker input + full strategies
+  var ds = downsampleRgbaForDetect(data, w, h, fastMode ? 200 : 420);
   var maps = buildFeatureMaps(ds.data, ds.w, ds.h, fastMode);
 
   var rawCandidates = runPureJSStrategies(ds.data, ds.w, ds.h, maps);
 
+  var scoredPool = [];
   var best = null;
   var bestRaw = null;
   var bestStrategy = 'fallback';
   var bestPartialHint = false;
 
+  function pushScoredEntry(scored, rawPts, strategy, partialHint) {
+    if (!scored) return;
+    scoredPool.push({
+      scored: scored,
+      raw: rawPts,
+      strategy: strategy,
+      partialHint: Boolean(partialHint)
+    });
+    if (!best || scored.score > best.score) {
+      best = scored;
+      bestRaw = rawPts;
+      bestStrategy = strategy;
+      bestPartialHint = Boolean(partialHint);
+    }
+  }
+
   function evalCandidates(list) {
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
       var scored = scoreCandidateQuad(c.pts, maps, ds.w, ds.h, c.weight);
-      if (scored && (!best || scored.score > best.score)) {
-        best = scored;
-        bestRaw = c.pts;
-        bestStrategy = c.strategy;
-        bestPartialHint = Boolean(c.partialHint);
+      pushScoredEntry(scored, c.pts, c.strategy, c.partialHint);
+
+      // Run outward expansion test (8-24px band check + inner structure jump)
+      var expanded = expandQuadOutward(c.pts, maps, ds.w, ds.h);
+      if (expanded) {
+        var expWeight = Math.max(c.weight || 1.0, 1.02);
+        var expScored = scoreCandidateQuad(expanded, maps, ds.w, ds.h, expWeight);
+        pushScoredEntry(expScored, expanded, c.strategy + '+outer', c.partialHint);
       }
     }
   }
@@ -1382,9 +2109,54 @@ function detectDocumentEdges(rgbaBuf, w, h, fastMode) {
   // Only invoke heavier OpenCV strategies for still captures (never block live viewfinder),
   // and skip slow GrabCut whenever fast strategies already found a confident page (>= 0.60)
   if (!fastMode && cvInstance) {
-    var alreadyConfident = Boolean(best && best.score >= 0.60);
+    var alreadyConfident = Boolean(best && best.score >= 0.60 && !best.topPaperOutside && best.innerEdgeFlags === 0);
     var cvCands = runOpenCVStrategies(data, w, h, maps, alreadyConfident);
     evalCandidates(cvCands);
+  }
+
+  // Prefer the OUTERMOST valid quad and discard any candidate lying fully inside
+  // a larger valid one with similar paper statistics
+  if (scoredPool.length > 1) {
+    var kept = [];
+    for (var a = 0; a < scoredPool.length; a++) {
+      var candA = scoredPool[a];
+      var discarded = false;
+      for (var b = 0; b < scoredPool.length; b++) {
+        if (a === b) continue;
+        var candB = scoredPool[b];
+        if (candB.scored.areaRatio <= candA.scored.areaRatio * 1.06) continue;
+        // Larger quad must be a genuinely valid document boundary (not a box bleeding onto table/desk)
+        if (candB.scored.score < 0.50 || candB.scored.edgeScore < 0.30 || candB.scored.contrastScore < 0.25) continue;
+        if (candB.scored.score < candA.scored.score * 0.72) continue;
+        if (candB.scored.borderSides >= 4 && candB.scored.areaRatio > 0.94) continue;
+        if (!arePaperStatsSimilar(candA.scored.paperStats, candB.scored.paperStats)) continue;
+        if (isQuadContainedIn(candA.scored.corners, candB.scored.corners, 0.018)) {
+          discarded = true;
+          break;
+        }
+      }
+      if (!discarded) kept.push(candA);
+    }
+    if (kept.length > 0) {
+      kept.sort(function (x, y) { return y.scored.score - x.scored.score; });
+      var chosen = kept[0];
+      // Tie-break: if another valid remaining quad is meaningfully larger and within 0.08 score, prefer outermost
+      for (var ki = 1; ki < kept.length; ki++) {
+        var alt = kept[ki];
+        if (alt.scored.score >= chosen.scored.score - 0.08 &&
+            alt.scored.areaRatio > chosen.scored.areaRatio * 1.12 &&
+            alt.scored.topPaperOutside === false &&
+            alt.scored.innerEdgeFlags === 0 &&
+            !(alt.scored.borderSides >= 4 && alt.scored.areaRatio > 0.94) &&
+            arePaperStatsSimilar(chosen.scored.paperStats, alt.scored.paperStats)) {
+          chosen = alt;
+        }
+      }
+      best = chosen.scored;
+      bestRaw = chosen.raw;
+      bestStrategy = chosen.strategy;
+      bestPartialHint = chosen.partialHint;
+    }
   }
 
   var engine = (!fastMode && cvInstance) ? 'opencv' : 'purejs';
@@ -1417,8 +2189,8 @@ function detectDocumentEdges(rgbaBuf, w, h, fastMode) {
 
   var isPartial = bestPartialHint || evaluatePartialPage(bestRaw, best);
   var confidence = Math.round(best.score * 1000) / 1000;
-  // Threshold: below 0.46 opens crop editor automatically with best-guess corners
-  var lowConfidence = confidence < 0.46;
+  // Threshold: below 0.50 opens crop editor automatically with best-guess corners (never silently fall back to full photo)
+  var lowConfidence = confidence < 0.50;
   var isFullPage = (
     corners[0].x <= 0.015 && corners[0].y <= 0.015 &&
     corners[1].x >= 0.985 && corners[1].y <= 0.015 &&
@@ -2092,10 +2864,12 @@ function buildLevelsLUT(blackPt, whitePt, gamma) {
   return lut;
 }
 
-function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, keepColor) {
+function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, keepColor, colorPreserveSoft) {
   var lut = buildLevelsLUT(blackPt, whitePt, gamma);
   var len = (w * h) << 2;
   var i, r, g, b, maxC, minC, chroma, lum, lr, lg, lb;
+  var neutralChromaMax = colorPreserveSoft ? 14 : 20;
+  var satBoost = colorPreserveSoft ? 1.15 : 1.18;
 
   if (!keepColor) {
     for (i = 0; i < len; i += 4) {
@@ -2125,7 +2899,7 @@ function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, k
     }
 
     // Crisp neutral black/gray ink (text strokes): map cleanly to neutral dark tone with zero colour fringe
-    if (chroma < 20 && lum < whiteSnapCutoff) {
+    if (chroma < neutralChromaMax && lum < whiteSnapCutoff) {
       var nl = lut[lum];
       if (nl >= whiteSnapCutoff) nl = 255;
       data[i] = nl;
@@ -2138,23 +2912,25 @@ function applyLevelsRGBA(data, w, h, blackPt, whitePt, gamma, whiteSnapCutoff, k
     lg = lut[g];
     lb = lut[b];
 
-    // Hue-preserving saturation boost for coloured signatures, pens & stamps (blue, green, red, purple)
-    if (lum > 8 && chroma >= 20 && chroma * 100 > maxC * 16) {
+    // Hue-preserving saturation boost for coloured signatures, pens, stamps & graphics
+    if (lum > 8 && chroma >= neutralChromaMax && chroma * 100 > maxC * (colorPreserveSoft ? 11 : 16)) {
       var targetLum = lut[lum];
       var ratio = targetLum / lum;
       var pr = r * ratio; if (pr > 255) pr = 255;
       var pg = g * ratio; if (pg > 255) pg = 255;
       var pb = b * ratio; if (pb > 255) pb = 255;
-      // Lift chroma slightly so blue/green/red signatures pop vividly on white paper
-      pr = targetLum + (pr - targetLum) * 1.18;
-      pg = targetLum + (pg - targetLum) * 1.18;
-      pb = targetLum + (pb - targetLum) * 1.18;
+      // Lift chroma slightly so blue/green/red ink & photos stay vibrant on pure white paper
+      pr = targetLum + (pr - targetLum) * satBoost;
+      pg = targetLum + (pg - targetLum) * satBoost;
+      pb = targetLum + (pb - targetLum) * satBoost;
       if (pr < 0) pr = 0; else if (pr > 255) pr = 255;
       if (pg < 0) pg = 0; else if (pg > 255) pg = 255;
       if (pb < 0) pb = 0; else if (pb > 255) pb = 255;
-      lr = (pr * 0.74 + lr * 0.26 + 0.5) | 0;
-      lg = (pg * 0.74 + lg * 0.26 + 0.5) | 0;
-      lb = (pb * 0.74 + lb * 0.26 + 0.5) | 0;
+      var blendP = colorPreserveSoft ? 0.82 : 0.74;
+      var blendL = 1 - blendP;
+      lr = (pr * blendP + lr * blendL + 0.5) | 0;
+      lg = (pg * blendP + lg * blendL + 0.5) | 0;
+      lb = (pb * blendP + lb * blendL + 0.5) | 0;
     }
 
     var outLum = (lr * 77 + lg * 150 + lb * 29) >> 8;
@@ -2297,18 +3073,22 @@ function applyLuminanceCLAHE(data, w, h, clipLimit) {
     }
   }
 
-  // Apply CLAHE luminance back to RGB without shifting hues or dirtying bright white paper
+  // Apply CLAHE luminance back to RGB without shifting hues or darkening bright white paper
   for (i = 0; i < n; i++) {
     var oldL = lum[i];
-    if (oldL >= 238) continue; // Keep pure white paper spotless
+    if (oldL >= 232) continue; // Keep bright white paper spotless
     var newL = claheLum[i];
-    var paperFade = oldL > 205 ? (238 - oldL) * 0.0303 : 1.0;
-    var targetL = oldL + (newL - oldL) * (0.48 * paperFade);
+    // Never let CLAHE darken bright paper or light pastel background pixels into grey
+    if (oldL >= 188 && newL < oldL) {
+      newL = oldL;
+    }
+    var paperFade = oldL > 195 ? (232 - oldL) / 37 : 1.0;
+    var targetL = oldL + (newL - oldL) * (0.44 * paperFade);
     idx = i << 2;
     if (oldL > 4) {
       var ratio = targetL / oldL;
-      if (ratio < 0.55) ratio = 0.55;
-      else if (ratio > 1.45) ratio = 1.45;
+      if (ratio < 0.62) ratio = 0.62;
+      else if (ratio > 1.42) ratio = 1.42;
       var nr = (data[idx] * ratio + 0.5) | 0;
       var ng = (data[idx + 1] * ratio + 0.5) | 0;
       var nb = (data[idx + 2] * ratio + 0.5) | 0;
@@ -2485,7 +3265,7 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness, fastPr
   if (mode === 'magic' || mode === 'autoclean' || mode === 'vivid' || mode === 'autopro' || mode === 'whiteboard') {
     // Auto Clean (default): Flat-field background normalisation -> pure white paper + crisp black text + vivid coloured ink -> unsharp
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 72, 224, 1.24, 232, true);
+    applyLevelsRGBA(data, w, h, 72, 224, 1.24, 232, true, false);
     if (!fastPreview) {
       applyLuminanceCLAHE(data, w, h, 1.75);
     }
@@ -2495,23 +3275,24 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness, fastPr
   }
 
   if (mode === 'color') {
-    // Colour mode: even lighting with gentler white point so vivid photos, stamps & pastel fills stay rich & natural
+    // Colour mode: same flat-field background normalisation as Auto Clean (bright pure white paper, even light)
+    // with lower black point & gentle gamma so photos, coloured ink, stamps & highlights stay vivid and natural
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 28, 240, 1.08, 242, true);
+    applyLevelsRGBA(data, w, h, 30, 224, 1.03, 232, true, true);
     if (!fastPreview) {
-      applyLuminanceCLAHE(data, w, h, 1.5);
+      applyLuminanceCLAHE(data, w, h, 1.45);
     }
-    applyUnsharpLuminanceRadius(data, w, h, 0.55 + (sAdj / 100) * 0.42);
+    applyUnsharpLuminanceRadius(data, w, h, fastPreview ? 0.52 : (0.58 + (sAdj / 100) * 0.42));
     applyBrightnessContrastRGBA(data, bAdj, cAdj);
     return;
   }
 
   if (mode === 'gray') {
-    // Grayscale mode: pure white paper, crisp dark text, zero colour noise
+    // Grayscale mode: same flat-field background normalisation -> pure bright white paper, crisp dark text, zero colour noise
     flatFieldCorrectRGBA(data, w, h);
-    applyLevelsRGBA(data, w, h, 68, 226, 1.2, 233, false);
+    applyLevelsRGBA(data, w, h, 64, 224, 1.18, 232, false, false);
     if (!fastPreview) {
-      applyLuminanceCLAHE(data, w, h, 1.85);
+      applyLuminanceCLAHE(data, w, h, 1.80);
     }
     applyUnsharpLuminanceRadius(data, w, h, fastPreview ? 0.58 : boostAmt);
     applyBrightnessContrastRGBA(data, bAdj, cAdj);
@@ -2519,7 +3300,7 @@ function enhanceRGBA(data, w, h, filter, brightness, contrast, sharpness, fastPr
   }
 
   if (mode === 'bw') {
-    // B&W mode: clean adaptive threshold on flattened page + despeckle (no noisy dots)
+    // B&W mode: flat-field background normalisation -> clean adaptive threshold + 3x3 despeckle (spotless white paper)
     enhanceBWAdaptiveDespeckle(data, w, h, bAdj, cAdj, sAdj);
     return;
   }

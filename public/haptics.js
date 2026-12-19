@@ -84,6 +84,9 @@
       }
 
       if (global.navigator && typeof global.navigator.vibrate === "function") {
+        if (global.navigator.userActivation && !global.navigator.userActivation.hasBeenActive) {
+          return false;
+        }
         global.navigator.vibrate(pattern);
         return true;
       }

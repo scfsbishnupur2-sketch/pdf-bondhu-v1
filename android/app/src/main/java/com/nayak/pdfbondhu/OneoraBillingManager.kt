@@ -12,7 +12,8 @@ import org.json.JSONObject
  * - All future purchases must send purchaseToken to /api/billing/verify-android for
  *   server-side verification via Google Play Developer API before unlocking PLUS/PRO.
  */
-class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
+class OneoraBillingManager(context: Context) {
+    private val appContext = context.applicationContext
 
     fun getStatusJson(): String {
         return runCatching {
@@ -22,10 +23,27 @@ class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 put("subscriptionEnabled", OneoraMonetizationConfig.subscriptionEnabled)
                 put("playBillingSdkLinked", false)
                 put("productsAvailable", false)
+                put("verifiedByServer", false)
                 put("activePlan", "free")
+                put("manageUrl", "https://play.google.com/store/account/subscriptions?package=${appContext.packageName}")
                 put("environment", if (BuildConfig.DEBUG) "development" else "production")
             }.toString()
-        }.getOrDefault("""{"activePlan":"free","subscriptionEnabled":false,"productsAvailable":false}""")
+        }.getOrDefault("""{"activePlan":"free","subscriptionEnabled":false,"productsAvailable":false,"verifiedByServer":false}""")
+    }
+
+    /**
+     * Returns Play Billing product details schema when Play Billing products exist,
+     * allowing the web UI to show Play-localized prices and fall back cleanly to PLANS config.
+     */
+    fun getProductDetailsJson(): String {
+        return runCatching {
+            JSONObject().apply {
+                put("subscriptionEnabled", OneoraMonetizationConfig.subscriptionEnabled)
+                put("playBillingSdkLinked", false)
+                put("productsAvailable", false)
+                put("products", JSONObject())
+            }.toString()
+        }.getOrDefault("""{"subscriptionEnabled":false,"playBillingSdkLinked":false,"productsAvailable":false,"products":{}}""")
     }
 
     fun requestPurchase(productId: String?): String {
@@ -36,6 +54,8 @@ class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 OneoraMonetizationConfig.PRODUCT_PLUS_YEARLY,
                 OneoraMonetizationConfig.PRODUCT_PRO_MONTHLY,
                 OneoraMonetizationConfig.PRODUCT_PRO_YEARLY,
+                OneoraMonetizationConfig.PRODUCT_MAX_MONTHLY,
+                OneoraMonetizationConfig.PRODUCT_MAX_YEARLY,
                 OneoraMonetizationConfig.PRODUCT_AI_PACK_100,
                 OneoraMonetizationConfig.PRODUCT_AI_PACK_500
             )
@@ -52,7 +72,7 @@ class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 return@runCatching JSONObject().apply {
                     put("ok", false)
                     put("code", "FREE_LAUNCH_MODE")
-                    put("message", "ONEORA subscriptions are not active yet. All core tools are currently free.")
+                    put("message", "ONEORA subscriptions are not active yet. All core tools remain free.")
                 }.toString()
             }
 
@@ -70,6 +90,7 @@ class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 return@runCatching JSONObject().apply {
                     put("ok", true)
                     put("restored", false)
+                    put("verifiedByServer", false)
                     put("plan", "free")
                     put("message", "Live subscriptions are not activated yet — all core ONEORA tools are already free.")
                 }.toString()
@@ -78,9 +99,10 @@ class OneoraBillingManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             JSONObject().apply {
                 put("ok", true)
                 put("restored", false)
+                put("verifiedByServer", false)
                 put("plan", "free")
                 put("message", "No active Google Play subscriptions found.")
             }.toString()
-        }.getOrDefault("""{"ok":false,"restored":false,"plan":"free"}""")
+        }.getOrDefault("""{"ok":false,"restored":false,"verifiedByServer":false,"plan":"free"}""")
     }
 }

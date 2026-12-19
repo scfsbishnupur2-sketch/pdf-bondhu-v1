@@ -1048,8 +1048,15 @@
       document.documentElement.style.overflow = "hidden";
       document.body.style.overflow = "hidden";
       setBarsVisible(true);
+      if (global.OneoraNav) {
+        global.OneoraNav.push("viewer:pdfReader", closeFullscreenOverlay, {
+          kind: "viewer",
+          checkVisible: () => !overlay.classList.contains("hidden")
+        });
+      }
     }
     function closeFullscreenOverlay() {
+      if (global.OneoraNav) global.OneoraNav.remove("viewer:pdfReader");
       clearAllSlots();
       overlay.classList.add("hidden");
       overlay.classList.remove("flex");
@@ -1553,8 +1560,8 @@
       btn.addEventListener("click", () => {
         const targetTool = btn.getAttribute("data-reader-jump");
         closeFullscreenOverlay();
-        if (targetTool && typeof global.openPdfBondhuTool === "function") {
-          global.openPdfBondhuTool(targetTool);
+        if (targetTool && typeof global.openOneoraTool === "function") {
+          global.openOneoraTool(targetTool);
         }
       });
     });
@@ -1814,8 +1821,8 @@
         var _a, _b;
         if (moreMenu) moreMenu.classList.add("hidden");
         if (!rawBytes) return;
-        if (typeof global.saveBlobToPdfBondhuVault === "function") {
-          await global.saveBlobToPdfBondhuVault(rawBytes.slice().buffer, currentFileName, "application/pdf", "Personal");
+        if (typeof global.saveBlobToOneoraVault === "function") {
+          await global.saveBlobToOneoraVault(rawBytes.slice().buffer, currentFileName, "application/pdf", "Personal");
         } else {
           (_b = (_a = global.utils) == null ? void 0 : _a.downloadBlob) == null ? void 0 : _b.call(_a, new Blob([rawBytes], { type: "application/pdf" }), currentFileName);
         }
@@ -1891,9 +1898,16 @@
     global.openExternalPdfFromAndroid = function(localUrl, displayName) {
       return global.openExternalDocFromAndroid(localUrl, displayName, "");
     };
+    let _lastMultiJson = "";
+    let _lastMultiAt = 0;
     global.openExternalMultiDocsFromAndroid = async function(jsonStr) {
       var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
       try {
+        const keyStr = typeof jsonStr === "string" ? jsonStr : JSON.stringify(jsonStr);
+        const now = Date.now();
+        if (keyStr && keyStr === _lastMultiJson && (now - _lastMultiAt < 1500)) return;
+        _lastMultiJson = keyStr;
+        _lastMultiAt = now;
         const items = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
         if (!Array.isArray(items) || !items.length) return;
         if (items.length === 1) {
@@ -2110,8 +2124,15 @@
       overlay.classList.add("flex");
       document.documentElement.style.overflow = "hidden";
       document.body.style.overflow = "hidden";
+      if (global.OneoraNav) {
+        global.OneoraNav.push("viewer:officeDoc", closeOfficeOverlay, {
+          kind: "viewer",
+          checkVisible: () => !overlay.classList.contains("hidden")
+        });
+      }
     }
     function closeOfficeOverlay() {
+      if (global.OneoraNav) global.OneoraNav.remove("viewer:officeDoc");
       overlay.classList.add("hidden");
       overlay.classList.remove("flex");
       document.documentElement.style.overflow = "";
@@ -3622,8 +3643,8 @@ ${s.blocks.map((b) => b.type === "bullet" ? "• " + b.text : b.rows.map((r) => 
         var _a, _b;
         if (moreMenu) moreMenu.classList.add("hidden");
         if (!activeBytes) return;
-        if (typeof global.saveBlobToPdfBondhuVault === "function") {
-          await global.saveBlobToPdfBondhuVault(activeBytes.slice().buffer, activeFileName, activeMime, "Study & Office");
+        if (typeof global.saveBlobToOneoraVault === "function") {
+          await global.saveBlobToOneoraVault(activeBytes.slice().buffer, activeFileName, activeMime, "Study & Office");
         } else {
           (_b = (_a = global.utils) == null ? void 0 : _a.downloadBlob) == null ? void 0 : _b.call(_a, new Blob([activeBytes], { type: activeMime }), activeFileName);
         }

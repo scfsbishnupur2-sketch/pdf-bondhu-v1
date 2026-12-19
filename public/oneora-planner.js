@@ -43,7 +43,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     "2027-10-02": "Gandhi Jayanti",
     "2027-12-25": "Christmas Day"
   };
-  let activeSubTab = "calendar";
+  let activeSubTab = "hub";
   let calViewMode = "month";
   let selectedDateKey = todayKey();
   let viewYear = (/* @__PURE__ */ new Date()).getFullYear();
@@ -161,14 +161,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           String(item.title || "ONEORA Reminder"),
           String(item.body || "Scheduled reminder from ONEORA"),
           Number(triggerMs),
-          String(item.repeat || "none")
+          String(item.repeat || "none"),
+          ""
         );
       } catch (e) {
         console.warn("Android scheduleReminder failed:", e);
       }
-    } else if ("Notification" in global && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {
-      });
     }
   }
   function cancelNativeReminder(id) {
@@ -238,7 +236,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!record.title) return null;
     items.unshift(record);
     saveItems(items);
-    if (record.kind === "reminder") scheduleNativeOrWebReminder(record);
+    if (record.kind === "reminder") {
+      scheduleNativeOrWebReminder(record);
+      if (global.OneoraNotes && typeof global.OneoraNotes.maybeAskNotificationPermissionOnFirstReminder === "function") {
+        global.OneoraNotes.maybeAskNotificationPermissionOnFirstReminder();
+      }
+    }
+    if (global.OneoraNotes) {
+      if (typeof global.OneoraNotes.renderHomeTodayChips === "function") global.OneoraNotes.renderHomeTodayChips();
+      if (typeof global.OneoraNotes.syncDailyDigestAlarm === "function") global.OneoraNotes.syncDailyDigestAlarm();
+    }
     return record;
   }
   function updateItem(id, updater) {
@@ -251,97 +258,136 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (items[idx].status === "active") scheduleNativeOrWebReminder(items[idx]);
       else cancelNativeReminder(id);
     }
+    if (global.OneoraNotes) {
+      if (typeof global.OneoraNotes.renderHomeTodayChips === "function") global.OneoraNotes.renderHomeTodayChips();
+      if (typeof global.OneoraNotes.syncDailyDigestAlarm === "function") global.OneoraNotes.syncDailyDigestAlarm();
+    }
   }
   function deleteItem(id) {
     const items = loadItems().filter((x) => x.id !== id);
     cancelNativeReminder(id);
     saveItems(items);
+    if (global.OneoraNotes) {
+      if (typeof global.OneoraNotes.renderHomeTodayChips === "function") global.OneoraNotes.renderHomeTodayChips();
+      if (typeof global.OneoraNotes.syncDailyDigestAlarm === "function") global.OneoraNotes.syncDailyDigestAlarm();
+    }
   }
-  function render() {
+  const PLANNER_TILES = [
+    { id: "calendar", title: "Calendar", desc: "Month, week & holiday view", bg: "linear-gradient(135deg,#D97706,#F59E0B)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+    { id: "notes", title: "Date Notes", desc: "Pin notes & voice memos by date", bg: "linear-gradient(135deg,#7C3AED,#A855F7)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/></svg>' },
+    { id: "reminders", title: "Reminders", desc: "Offline AlarmClock & repeat alerts", bg: "linear-gradient(135deg,#E11D48,#F43F5E)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' },
+    { id: "tasks", title: "Tasks & Lists", desc: "Daily to-dos & checklists", bg: "linear-gradient(135deg,#0284C7,#06B6D4)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>' },
+    { id: "habits", title: "Habits & Streaks", desc: "Track daily streaks & hydration", bg: "linear-gradient(135deg,#059669,#10B981)", icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>' }
+  ];
+
+  function render(sub) {
     const root = document.getElementById("oneoraPlannerRoot");
     if (!root) return;
+    if (sub && ["hub", "calendar", "notes", "reminders", "tasks", "habits"].includes(sub)) {
+      activeSubTab = sub;
+    } else if (sub === "" || sub === null) {
+      activeSubTab = "hub";
+    }
     const items = loadItems();
-    const tKey = todayKey();
-    const todayEvents = items.filter((i) => (i.kind === "event" || i.kind === "reminder") && i.dateKey === tKey && i.status === "active");
-    const activeTasks = items.filter((i) => i.kind === "task" && i.status === "active");
-    const habits = items.filter((i) => i.kind === "habit" && i.status !== "archived");
-    const doneHabitsToday = habits.filter((h) => Array.isArray(h.completedDates) && h.completedDates.includes(tKey)).length;
-    const bestStreak = habits.reduce((mx, h) => Math.max(mx, Number(h.streak || 0)), 0);
-    const activeStreakCount = habits.filter((h) => Number(h.streak || 0) > 0).length;
-    const habitPct = habits.length > 0 ? Math.round(doneHabitsToday / habits.length * 100) : 0;
-    const tabs = [
-      { id: "calendar", label: "Calendar" },
-      { id: "notes", label: "Date Notes" },
-      { id: "reminders", label: "Reminders" },
-      { id: "tasks", label: "Tasks & Lists" },
-      { id: "habits", label: "Habits & Streaks" }
-    ];
-    root.innerHTML = `
-      <div class="space-y-5" data-pastel-cat="lifemoney">
-        <!-- Pastel Planner Header & Streaks Banner -->
-        <div class="pastel-cat-header p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="flex items-start gap-3.5">
-              <div class="pastel-icon-tile !w-12 !h-12 !rounded-2xl shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              </div>
-              <div>
-                <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">My Daily Life · Offline-First</p>
-                <h2 class="text-2xl sm:text-[28px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight leading-tight">ONEORA Planner</h2>
-              </div>
-            </div>
-            <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 border border-[#2B2236]/10 dark:border-[#F5EEFF]/12 text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums min-h-[44px]">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-              <span>Best Streak: ${bestStreak}d</span>
-            </div>
-          </div>
 
-          <!-- Planner Streaks & Daily Pulse Tiles -->
-          <div class="grid grid-cols-3 gap-2.5">
-            <div class="pastel-kpi-tile p-3">
-              <p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">Active Streaks</p>
-              <p class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums mt-0.5">${activeStreakCount} habit${activeStreakCount === 1 ? "" : "s"}</p>
-            </div>
-            <div class="pastel-kpi-tile p-3">
-              <p class="text-[11px] font-bold text-[#146347] dark:text-[#86EFAC]">Habits Today</p>
-              <p class="text-base sm:text-lg font-extrabold text-[#115E42] dark:text-[#6EE7B7] tabular-nums mt-0.5">${doneHabitsToday}/${habits.length} (${habitPct}%)</p>
-            </div>
-            <div class="pastel-kpi-tile p-3">
-              <p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">Today's Agenda</p>
-              <p class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums mt-0.5">${todayEvents.length} · ${activeTasks.length} tasks</p>
-            </div>
-          </div>
-
-          <!-- Sub-Navigation Tabs -->
-          <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">
-            ${tabs.map((t) => `
-              <button type="button" data-planner-tab="${t.id}" class="pastel-pill-tab ${activeSubTab === t.id ? "is-active" : ""}">${t.label}</button>
+    if (activeSubTab === "hub") {
+      root.innerHTML = `
+        <div class="space-y-4 pb-6" data-pastel-cat="lifemoney">
+          <header>
+            <h2 class="text-[28px] sm:text-[32px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight leading-tight">Life Planner</h2>
+            <p class="text-[13px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-1">Calendar, date notes, reminders, tasks &amp; daily habits.</p>
+          </header>
+          <div class="oneora-tile-hub-grid is-wide-desktop">
+            ${PLANNER_TILES.map((t) => `
+              <button type="button" data-planner-tile="${t.id}" class="oneora-tile-hub-card">
+                <div class="oneora-tile-hub-icon" style="background:${t.bg}">${t.icon}</div>
+                <div class="oneora-tile-hub-title">${esc(t.title)}</div>
+                <div class="oneora-tile-hub-desc">${esc(t.desc)}</div>
+              </button>
             `).join("")}
           </div>
         </div>
+      `;
+      bindPlannerBar(root);
+      return;
+    }
 
+    const meta = PLANNER_TILES.find((t) => t.id === activeSubTab) || PLANNER_TILES[0];
+    root.innerHTML = `
+      <div class="space-y-4 pb-6" data-pastel-cat="lifemoney">
+        <div class="oneora-subscreen-bar">
+          <button type="button" id="plannerBackHubBtn" class="oneora-subscreen-back">← Life Planner</button>
+          <span class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">${esc(meta.title)}</span>
+        </div>
         <div id="oneoraPlannerBody">
-          ${activeSubTab === "calendar" ? renderCalendarView(items) : ""}
-          ${activeSubTab === "notes" ? renderNotesView(items) : ""}
-          ${activeSubTab === "reminders" ? renderRemindersView(items) : ""}
-          ${activeSubTab === "tasks" ? renderTasksView(items) : ""}
-          ${activeSubTab === "habits" ? renderHabitsView(items) : ""}
+          ${renderPlannerBodyHtml(items)}
         </div>
       </div>
     `;
+    bindPlannerBar(root);
     bindEvents(root);
   }
-  function renderCalendarView(items) {
-    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const tKey = todayKey();
+  function renderPlannerBodyHtml(items) {
+    if (activeSubTab === "calendar") return renderCalendarView(items);
+    if (activeSubTab === "notes") return renderNotesView(items);
+    if (activeSubTab === "reminders") return renderRemindersView(items);
+    if (activeSubTab === "tasks") return renderTasksView(items);
+    if (activeSubTab === "habits") return renderHabitsView(items);
+    return "";
+  }
+  function bindPlannerBar(root) {
+    root.querySelectorAll("[data-planner-tile]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeSubTab = btn.getAttribute("data-planner-tile") || "calendar";
+        render();
+      });
+    });
+    const backBtn = root.querySelector("#plannerBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        activeSubTab = "hub";
+        render();
+      });
+    }
+  }
+  function getCalendarCombinedByDate(items) {
     const byDate = {};
     items.forEach((it) => {
       if (!it.dateKey || it.status === "archived") return;
       if (!byDate[it.dateKey]) byDate[it.dateKey] = [];
       byDate[it.dateKey].push(it);
     });
+    const quickNotes = (global.OneoraNotes && typeof global.OneoraNotes.getNotes === "function")
+      ? global.OneoraNotes.getNotes()
+      : [];
+    return { byDate, quickNotes };
+  }
+  function getDayItemsWithNotes(byDate, quickNotes, key) {
+    const list = (byDate[key] || []).slice();
+    if (quickNotes.length && global.OneoraNotes && typeof global.OneoraNotes.doesNoteMatchDate === "function") {
+      quickNotes.forEach((n) => {
+        if (global.OneoraNotes.doesNoteMatchDate(n, key)) {
+          list.push({
+            id: n.id,
+            _isQuickNote: true,
+            kind: n.remindMe ? "reminder" : "note",
+            title: n.title || "Note",
+            body: global.OneoraNotes.getFirstLineForNotification ? global.OneoraNotes.getFirstLineForNotification(n) : (n.body || ""),
+            timeStr: n.remindMe ? (n.remindTime || "") : "",
+            status: "active",
+            tags: n.tags || []
+          });
+        }
+      });
+    }
+    return list;
+  }
+  function renderCalendarView(items) {
+    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const tKey = todayKey();
+    const { byDate, quickNotes } = getCalendarCombinedByDate(items);
     const pad = (n) => String(n).padStart(2, "0");
     let calendarGridHtml = "";
     if (calViewMode === "month") {
@@ -349,7 +395,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       for (let i = 0; i < firstDay; i++) cells.push('<div class="h-12 sm:h-14"></div>');
       for (let d = 1; d <= daysInMonth; d++) {
         const key = `${viewYear}-${pad(viewMonth + 1)}-${pad(d)}`;
-        const dayItems = byDate[key] || [];
+        const dayItems = getDayItemsWithNotes(byDate, quickNotes, key);
         const holiday = INDIAN_HOLIDAYS[key];
         const isToday = key === tKey;
         const isSel = key === selectedDateKey;
@@ -359,7 +405,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             <div class="flex items-center gap-0.5 flex-wrap">
               ${holiday ? '<span class="w-1.5 h-1.5 rounded-full bg-orange-500" title="Holiday"></span>' : ""}
               ${dayItems.slice(0, 3).map((x) => {
-          const c = x.kind === "reminder" ? "bg-rose-500" : x.kind === "note" ? "bg-amber-400" : "bg-emerald-500";
+          const c = x._isQuickNote ? "bg-amber-400" : x.kind === "reminder" ? "bg-rose-500" : x.kind === "note" ? "bg-amber-400" : "bg-emerald-500";
           return `<span class="w-1.5 h-1.5 rounded-full ${c}"></span>`;
         }).join("")}
             </div>
@@ -381,7 +427,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         const cur = new Date(startOfWeek);
         cur.setDate(startOfWeek.getDate() + i);
         const key = todayKey(cur);
-        const dayItems = byDate[key] || [];
+        const dayItems = getDayItemsWithNotes(byDate, quickNotes, key);
         const holiday = INDIAN_HOLIDAYS[key];
         const isSel = key === selectedDateKey;
         weekCards.push(`
@@ -405,7 +451,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         </div>
       `;
     }
-    const selItems = byDate[selectedDateKey] || [];
+    const selItems = getDayItemsWithNotes(byDate, quickNotes, selectedDateKey);
     const selHoliday = INDIAN_HOLIDAYS[selectedDateKey];
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -429,7 +475,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-[#2B2236]/8 dark:border-[#F5EEFF]/10 text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">
             <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>Indian Holiday</span>
             <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Event / Birthday</span>
-            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Date Note</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Note</span>
             <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Reminder</span>
           </div>
         </div>
@@ -467,15 +513,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
               <div class="pastel-inset-tile p-3.5 flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#5B3FD0] dark:text-[#CBBBFF]">
-                    <span>${esc(it.kind)}</span>
+                    <span>${esc(it._isQuickNote ? "Note" : it.kind)}</span>
                     ${it.timeStr ? `<span>· ${esc(it.timeStr)}</span>` : ""}
                   </div>
                   <p class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] mt-0.5 ${it.status === "completed" ? "line-through opacity-60" : ""}">${esc(it.title)}</p>
-                  ${it.body ? `<p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 whitespace-pre-wrap">${esc(it.body)}</p>` : ""}
+                  ${it.body ? `<p class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA] mt-0.5 whitespace-pre-wrap line-clamp-2">${esc(it.body)}</p>` : ""}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" data-pl-toggle="${it.id}" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold min-h-[40px]">${it.status === "completed" ? "Undo" : "Done"}</button>
-                  <button type="button" data-pl-del="${it.id}" class="w-10 h-10 rounded-full bg-[#FFD6D6]/70 dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold">✕</button>
+                  ${it._isQuickNote
+                    ? `<button type="button" data-cal-open-note="${esc(it.id)}" class="px-3 py-1.5 rounded-full bg-[#E4D9FF] dark:bg-[#2F244D] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold min-h-[40px]">Open Note</button>`
+                    : `<button type="button" data-pl-toggle="${it.id}" class="px-3 py-1.5 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold min-h-[40px]">${it.status === "completed" ? "Undo" : "Done"}</button>
+                       <button type="button" data-pl-del="${it.id}" class="w-10 h-10 rounded-full bg-[#FFD6D6]/70 dark:bg-[#3D212B] text-[#8E1B3B] dark:text-[#FDA4AF] text-xs font-extrabold">✕</button>`}
                 </div>
               </div>
             `).join("") : '<div class="pastel-empty-state !py-6"><p class="text-xs font-bold text-[#5C506B] dark:text-[#C5B9DA]">No events or notes scheduled for this date yet.</p></div>'}
@@ -532,10 +580,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function renderRemindersView(items) {
     const reminders = items.filter((i) => i.kind === "reminder" && i.status !== "archived").sort((a, b) => computeTriggerMs(a.dateKey, a.timeStr) - computeTriggerMs(b.dateKey, b.timeStr));
     const hasNative = Boolean(global.AndroidBridge && typeof global.AndroidBridge.scheduleReminder === "function");
-    const nativeNotifBlocked = Boolean(hasNative && typeof global.AndroidBridge.areNotificationsEnabled === "function" && !global.AndroidBridge.areNotificationsEnabled());
-    const nativeExactBlocked = Boolean(hasNative && typeof global.AndroidBridge.canScheduleExactAlarms === "function" && !global.AndroidBridge.canScheduleExactAlarms());
-    const nativeBatteryRestricted = Boolean(hasNative && typeof global.AndroidBridge.isIgnoringBatteryOptimizations === "function" && !global.AndroidBridge.isIgnoringBatteryOptimizations());
     const notifSupported = "Notification" in global || hasNative;
+    const statusBanner = (global.OneoraNotes && typeof global.OneoraNotes.renderStatusBannerHtml === "function")
+      ? global.OneoraNotes.renderStatusBannerHtml()
+      : "";
     return `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <form id="oneoraReminderForm" class="lg:col-span-5 pastel-stage3-card p-5 space-y-3">
@@ -549,24 +597,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
               ${hasNative && typeof global.AndroidBridge.sendDelayedTestAlarm === "function" ? `<button type="button" id="remTest10sBtn" class="px-3 py-1.5 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-[11px] font-extrabold min-h-[36px] hover:opacity-90 transition">10s Test</button>` : ""}
             </div>
           </div>
-          ${nativeNotifBlocked ? `
-            <div class="rounded-2xl bg-[#FFF1A8] dark:bg-[#3A3219] border border-[#EAB308]/40 p-3 flex items-center justify-between gap-2">
-              <p class="text-[11px] font-bold text-[#6B5000] dark:text-[#FDE68A]">Notifications are off for ONEORA. Turn them on so reminders can ring.</p>
-              <button type="button" id="remOpenNotifSettingsBtn" class="px-3 py-1.5 rounded-full bg-[#5B3FD0] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Enable</button>
-            </div>
-          ` : ""}
-          ${nativeExactBlocked ? `
-            <div class="rounded-2xl bg-[#FFE4E6] dark:bg-[#3B1D26] border border-[#F43F5E]/35 p-3 flex items-center justify-between gap-2">
-              <p class="text-[11px] font-bold text-[#881337] dark:text-[#FDA4AF]">Allow "Alarms &amp; Reminders" so alerts ring on the exact minute.</p>
-              <button type="button" id="remOpenExactAlarmBtn" class="px-3 py-1.5 rounded-full bg-[#BE123C] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Allow</button>
-            </div>
-          ` : ""}
-          ${nativeBatteryRestricted ? `
-            <div class="rounded-2xl bg-[#E0F2FE] dark:bg-[#162C3D] border border-[#38BDF8]/35 p-3 flex items-center justify-between gap-2">
-              <p class="text-[11px] font-bold text-[#0C4A6E] dark:text-[#BAE6FD]">Battery Saver may block background alerts on Oppo/Vivo/Xiaomi/Samsung. Allow unrestricted battery.</p>
-              <button type="button" id="remOpenBatteryBtn" class="px-3 py-1.5 rounded-full bg-[#0284C7] text-white text-[11px] font-extrabold shrink-0 min-h-[36px]">Fix</button>
-            </div>
-          ` : ""}
+          ${statusBanner}
           <div class="flex flex-wrap gap-1.5">
             ${["Medicine", "Bill Payment", "Birthday", "Document Renewal", "Meeting"].map((p) => `
               <button type="button" data-rem-preset="${p}" class="px-3 py-1.5 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold hover:bg-[#5B3FD0] hover:text-white min-h-[38px] transition">${p}</button>
@@ -706,12 +737,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     `;
   }
   function bindEvents(root) {
-    root.querySelectorAll("[data-planner-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeSubTab = btn.getAttribute("data-planner-tab") || "calendar";
-        render();
-      });
-    });
     root.querySelectorAll("[data-cal-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         calViewMode = btn.getAttribute("data-cal-mode") || "month";
@@ -797,7 +822,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           return;
         }
         const rec = new SpeechRec();
-        const i18n = global.OneoraI18n || global.PDFBondhuI18n;
+        const i18n = global.OneoraI18n;
         rec.lang = i18n && i18n.getLocale ? i18n.getLocale() : "en-IN";
         voiceBtn.textContent = "Listening...";
         rec.onresult = (ev) => {
@@ -930,6 +955,22 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
               });
             } catch (e) {}
             notifyToast("Test Alert Sent", "Check your notification tray.", "success");
+          } else if (global.OneoraPermissions && typeof global.OneoraPermissions.request === "function") {
+            global.OneoraPermissions.request("notifications").then((res) => {
+              if (res && res.granted) {
+                try {
+                  new Notification("ONEORA Reminder Working!", {
+                    body: "Notifications are now active.",
+                    icon: "./pwa-192x192.png"
+                  });
+                } catch (e) {}
+                notifyToast("Notifications Enabled", "Your reminders will alert you.", "success");
+              } else if (res && res.action === "dismiss") {
+                notifyToast("In-App Alerts Active", "You can enable notifications anytime in settings.", "info");
+              } else {
+                notifyToast("Notifications Blocked", "Enable notification permission in browser/phone settings.", "warning");
+              }
+            }).catch(() => {});
           } else {
             Notification.requestPermission().then((perm) => {
               if (perm === "granted") {
@@ -990,6 +1031,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         }
       });
     }
+    root.querySelectorAll("[data-cal-open-note]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nid = btn.getAttribute("data-cal-open-note");
+        if (nid && global.OneoraNotes && typeof global.OneoraNotes.openNote === "function") {
+          global.OneoraNotes.openNote(nid);
+        }
+      });
+    });
+    if (global.OneoraNotes && typeof global.OneoraNotes.bindStatusBannerEvents === "function") {
+      global.OneoraNotes.bindStatusBannerEvents(root);
+    }
     root.querySelectorAll("[data-pl-del]").forEach((btn) => {
       btn.addEventListener("click", () => {
         deleteItem(btn.getAttribute("data-pl-del"));
@@ -1004,9 +1056,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       render();
     },
     render,
+    isSubOpen() {
+      return activeSubTab !== "hub";
+    },
+    backToHub() {
+      activeSubTab = "hub";
+      render();
+    },
     openSubTab(tab) {
-      activeSubTab = tab || "calendar";
-      if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraPlannerTab");
+      activeSubTab = (tab && ["calendar", "notes", "reminders", "tasks", "habits"].includes(tab)) ? tab : "hub";
+      if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraPlannerTab", { sub: activeSubTab === "hub" ? "" : activeSubTab });
       render();
     },
     getSummary() {
@@ -1038,7 +1097,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         action: () => {
           activeSubTab = i.kind === "reminder" ? "reminders" : i.kind === "note" ? "notes" : i.kind === "habit" ? "habits" : i.kind === "task" ? "tasks" : "calendar";
           if (i.dateKey) selectedDateKey = i.dateKey;
-          if (typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool("oneoraPlannerTab");
+          if (typeof global.openOneoraTool === "function") global.openOneoraTool("oneoraPlannerTab");
           render();
         }
       }));

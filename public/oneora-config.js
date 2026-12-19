@@ -1,34 +1,116 @@
 /* ==========================================================================
    ONEORA — Central Configuration, API Client (apiUrl / apiFetch),
-   Legacy Key Migration & Native Bridge
+   Subscription Plans & Native Bridge
    Strict ES2017 · Offline-First · Zero External CDNs · Zero AI Provider Keys
    ========================================================================== */
 
+// Single domain configuration (synced with /site.config.json at build time).
+// Update SITE_URL in /site.config.json when connecting your production custom domain.
+var SITE_URL = "https://oneora.app";
+
 // Backend API Base URL for installed Android/WebView app builds.
-// - On your deployed backend (e.g. Vercel / Render / Cloud Run), set this to its absolute HTTPS URL:
-//     var ONEORA_API_BASE = "https://YOUR-BACKEND.vercel.app";
-// - Leave empty ("") to use same-origin on the website.
+// - Defaults to SITE_URL; on the website same-origin is used automatically when local/preview.
 // - Never put any AI provider key (Gemini/OpenAI) in this file — provider keys stay on the server only.
-var ONEORA_API_BASE = "https://pdf-bondhu-v1.vercel.app";
+var ONEORA_API_BASE = SITE_URL;
 var ONEORA_APP_KEY = "";  // Optional app header sent as X-Oneora-Key
 
 // Optional explicit overrides (left empty to derive automatically from ONEORA_API_BASE)
 var AI_PROXY_URL = "";
 var FEEDBACK_ENDPOINT = "";
+var GEOCODER_URL = "";
 
-// Feature flags — flip ai: true to re-enable ONEORA AI everywhere without changing tool code.
+// Feature flags — flip ai / cloudSync to true to re-enable without changing tool code.
 var FEATURES = {
-  ai: false
+  ai: false,
+  cloudSync: false
 };
 
 // Single top-level Ads feature flag & placeholder IDs (keep ADS_ENABLED = false for Free-First Launch).
-// Ads only ever appear on Home, Category lists, and Result screens AFTER explicit CMP consent.
+// Web AdSense slots ONLY ever render on landing, SEO tool pages, and result pages AFTER CMP consent.
+// Native Android AdMob slots ONLY ever render on Home, Category lists, and Result screens AFTER UMP/CMP consent.
 var ADS_ENABLED = false;
+var SUBSCRIPTION_ENABLED = false;
+
+// Single source of truth for ONEORA Premium plans (Ready, switched OFF via SUBSCRIPTION_ENABLED = false).
+// Play Billing product details always override fallback prices when Play Console products are configured.
+var PLANS = {
+  currency: "INR",
+  symbol: "₹",
+  manageUrl: "https://play.google.com/store/account/subscriptions?package=com.oneora.app",
+  free: {
+    id: "free",
+    name: "ONEORA Free",
+    badge: "Active Forever",
+    tagline: "Every core offline tool, zero account required",
+    monthlyInr: 0,
+    yearlyInr: 0,
+    productId: "",
+    yearlyProductId: "",
+    features: [
+      { key: "core_tools", label: "All core PDF, Image, Office, Planner & Vault tools", status: "Available" },
+      { key: "gps_camera_core", label: "GPS Map Camera with offline coordinates", status: "Available" },
+      { key: "calculators_notes", label: "Money Manager, Calculators & Notes with reminders", status: "Available" }
+    ]
+  },
+  plus: {
+    id: "plus",
+    name: "ONEORA Plus",
+    badge: "Popular",
+    tagline: "Ad-free & enhanced exports",
+    monthlyInr: 49,
+    yearlyInr: 399,
+    productId: "oneora_plus_monthly",
+    yearlyProductId: "oneora_plus_yearly",
+    features: [
+      { key: "no_ads", label: "No ads across Home, categories & results", status: "Available" },
+      { key: "no_watermark", label: "No watermark on exports", status: "Available" },
+      { key: "extra_gps_templates", label: "More GPS-camera stamp templates", status: "Available" },
+      { key: "premium_themes", label: "Premium themes", status: "Available" },
+      { key: "larger_batch", label: "Larger batch limits", status: "Available" }
+    ]
+  },
+  pro: {
+    id: "pro",
+    name: "ONEORA Pro",
+    badge: "Power Toolkit",
+    tagline: "Everything in Plus + HD OCR & unlimited batch",
+    monthlyInr: 99,
+    yearlyInr: 799,
+    productId: "oneora_pro_monthly",
+    yearlyProductId: "oneora_pro_yearly",
+    includes: "Everything in Plus, plus:",
+    features: [
+      { key: "bengali_ocr_hd", label: "Bengali OCR HD and searchable PDFs", status: "Available" },
+      { key: "unlimited_batch", label: "Unlimited batch processing", status: "Available" },
+      { key: "signature_library", label: "Signature and stamp library", status: "Available" },
+      { key: "advanced_scan_modes", label: "Advanced scan modes", status: "Available" }
+    ]
+  },
+  max: {
+    id: "max",
+    name: "ONEORA Max",
+    badge: "Upcoming · Complete",
+    tagline: "Everything in Pro + AI & Cloud Sync when launched",
+    monthlyInr: 149,
+    yearlyInr: 1199,
+    productId: "oneora_max_monthly",
+    yearlyProductId: "oneora_max_yearly",
+    includes: "Everything in Pro, plus:",
+    features: [
+      { key: "oneora_ai_quota", label: "ONEORA AI with a monthly quota", status: "Upcoming" },
+      { key: "cloud_backup_sync", label: "Cloud backup and sync", status: "Upcoming" },
+      { key: "early_access", label: "Early access to new tools", status: "Available" }
+    ]
+  }
+};
+
 var ADSENSE_CLIENT_ID = ""; // e.g. "ca-pub-0000000000000000"
 var ADSENSE_SLOTS = {
+  landing: "",
+  tool: "",
+  result: "",
   home: "",
-  category: "",
-  result: ""
+  category: ""
 };
 var ADMOB_SLOTS = {
   home: "",
@@ -42,57 +124,6 @@ var ADMOB_SLOTS = {
   var APP_NAME = "ONEORA";
   var APP_VERSION = "4.7.0";
   var DEFAULT_TIMEOUT_MS = 25000;
-
-  // Legacy -> ONEORA localStorage key map (one-time non-destructive migration)
-  var LEGACY_KEY_MAP = [
-    ["pdfBondhuConsentConfig_v2", "oneora_consent_config_v2"],
-    ["pdfBondhuFavs_v2", "oneora_favs_v2"],
-    ["pdfBondhuRecentTools_v2", "oneora_recent_tools_v2"],
-    ["pdfBondhuRecentDocs_v2", "oneora_recent_docs_v2"],
-    ["pdfBondhuRecentSearch_v2", "oneora_recent_search_v2"],
-    ["pdfBondhuProfile_v2", "oneora_profile_v2"],
-    ["pdfBondhuThemeMode_v2", "oneora_theme_mode_v2"],
-    ["pdfBondhuTheme", "oneora_theme"],
-    ["pdfBondhuLang_v2", "oneora_lang_v2"],
-    ["pdfBondhuLang_v1", "oneora_lang_v2"],
-    ["pdfBondhuDefaultAuthor", "oneora_default_author"],
-    ["pdfBondhuCount", "oneora_processed_count"],
-    ["pdfBondhuVaultFolders_v2", "oneora_vault_folders_v2"],
-    ["pdfBondhuVaultPinHash_v2", "oneora_vault_pin_hash_v2"],
-    ["pdfBondhuVault", "oneora_vault_meta_v2"],
-    ["pdfBondhuIndiaChecklist_v2", "oneora_india_checklist_v2"],
-    ["pdfBondhuNotes_v2", "oneora_notes_v2"],
-    ["pdfBondhuTodo_v2", "oneora_todo_v2"],
-    ["pdfBondhuShop_v2", "oneora_shop_v2"],
-    ["pdfBondhuExpenses_v2", "oneora_expenses_v2"],
-    ["pdfBondhuReminders_v2", "oneora_reminders_v2"]
-  ];
-
-  function migrateLegacyStorageOnce() {
-    try {
-      if (!global.localStorage) return;
-      var flagKey = "oneora_legacy_migrated_v1";
-      var alreadyDone = global.localStorage.getItem(flagKey) === "1";
-      for (var i = 0; i < LEGACY_KEY_MAP.length; i++) {
-        var oldKey = LEGACY_KEY_MAP[i][0];
-        var newKey = LEGACY_KEY_MAP[i][1];
-        var existingNew = global.localStorage.getItem(newKey);
-        if (existingNew === null || existingNew === "") {
-          var legacyVal = global.localStorage.getItem(oldKey);
-          if (legacyVal !== null && legacyVal !== "") {
-            global.localStorage.setItem(newKey, legacyVal);
-          }
-        }
-      }
-      if (!alreadyDone) {
-        global.localStorage.setItem(flagKey, "1");
-      }
-    } catch (e) {
-      // Storage unavailable (private mode / quota) — continue gracefully
-    }
-  }
-
-  migrateLegacyStorageOnce();
 
   /* ------------------------------------------------------------------------
      API Base Resolution, apiUrl(path) & apiFetch(path, options)
@@ -168,6 +199,11 @@ var ADMOB_SLOTS = {
   function isAiEnabled() {
     var flags = global.FEATURES || FEATURES;
     return Boolean(flags && flags.ai === true);
+  }
+
+  function isCloudSyncEnabled() {
+    var flags = global.FEATURES || FEATURES;
+    return Boolean(flags && flags.cloudSync === true);
   }
 
   function apiUrl(path) {
@@ -449,6 +485,24 @@ var ADMOB_SLOTS = {
     return apiUrl("/api/feedback");
   }
 
+  function cleanRouteOrUrl(raw) {
+    var val = String(raw || "").trim();
+    if (!val || isPlaceholderBase(val)) return "";
+    if (val.charAt(0) === "/" && val.charAt(1) !== "/") return val.replace(/\/+$/, "");
+    return cleanEndpointUrl(val);
+  }
+
+  function getGeocoderUrl() {
+    var explicit = cleanRouteOrUrl(GEOCODER_URL);
+    if (explicit) return apiUrl(explicit);
+    try {
+      var custom = cleanRouteOrUrl(global.localStorage && global.localStorage.getItem("oneora_geocoder_url"));
+      if (custom) return apiUrl(custom);
+    } catch (e) {}
+    if (!isApiConfigured()) return "";
+    return apiUrl("/api/geocode/reverse");
+  }
+
   function resolveVendorAssetUrl(relPath) {
     try {
       return new URL(relPath, global.location.href).href;
@@ -503,9 +557,11 @@ var ADMOB_SLOTS = {
     isAdsEnabled: isAdsEnabled,
     adSenseClientId: String(ADSENSE_CLIENT_ID || "").trim(),
     adSenseSlots: {
+      landing: String((ADSENSE_SLOTS && ADSENSE_SLOTS.landing) || "").trim(),
+      tool: String((ADSENSE_SLOTS && ADSENSE_SLOTS.tool) || "").trim(),
+      result: String((ADSENSE_SLOTS && ADSENSE_SLOTS.result) || "").trim(),
       home: String((ADSENSE_SLOTS && ADSENSE_SLOTS.home) || "").trim(),
-      category: String((ADSENSE_SLOTS && ADSENSE_SLOTS.category) || "").trim(),
-      result: String((ADSENSE_SLOTS && ADSENSE_SLOTS.result) || "").trim()
+      category: String((ADSENSE_SLOTS && ADSENSE_SLOTS.category) || "").trim()
     },
     adMobSlots: {
       home: String((ADMOB_SLOTS && ADMOB_SLOTS.home) || "").trim(),
@@ -517,15 +573,20 @@ var ADMOB_SLOTS = {
   global.OneoraConfig = {
     APP_NAME: APP_NAME,
     APP_VERSION: APP_VERSION,
+    SITE_URL: SITE_URL,
     FEATURES: FEATURES,
+    PLANS: PLANS,
+    SUBSCRIPTION_ENABLED: Boolean(SUBSCRIPTION_ENABLED),
     ONEORA_API_BASE: getApiBase(),
     ONEORA_APP_KEY: getAppKey(),
     AI_PROXY_URL: getAiProxyUrl(),
     FEEDBACK_ENDPOINT: getFeedbackEndpoint(),
+    GEOCODER_URL: getGeocoderUrl(),
     ADS_ENABLED: Boolean(ADS_ENABLED),
     ADS: ADS_CONFIG,
     isInstalledAppContext: isInstalledAppContext,
     isAiEnabled: isAiEnabled,
+    isCloudSyncEnabled: isCloudSyncEnabled,
     getApiBase: getApiBase,
     getAppKey: getAppKey,
     isApiConfigured: isApiConfigured,
@@ -540,16 +601,19 @@ var ADMOB_SLOTS = {
     isFeedbackConfigured: function () {
       return Boolean(getFeedbackEndpoint());
     },
-    OCR: OCR_CONFIG,
-    LEGACY_KEY_MAP: LEGACY_KEY_MAP,
-    migrateLegacyStorageOnce: migrateLegacyStorageOnce
+    getGeocoderUrl: getGeocoderUrl,
+    OCR: OCR_CONFIG
   };
 
   // Expose top-level helpers & backward-compatible aliases
+  global.SITE_URL = SITE_URL;
   global.FEATURES = FEATURES;
+  global.PLANS = PLANS;
+  global.SUBSCRIPTION_ENABLED = Boolean(SUBSCRIPTION_ENABLED);
   global.apiUrl = apiUrl;
   global.apiFetch = apiFetch;
   global.AI_PROXY_URL = getAiProxyUrl();
+  global.GEOCODER_URL = getGeocoderUrl();
 
   /* ------------------------------------------------------------------------
      Unified Native Bridge Facade (window.OneoraNative)

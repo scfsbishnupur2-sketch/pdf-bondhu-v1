@@ -97,6 +97,9 @@ const utils = {
       if (el) {
         el.textContent = `${next} file${next === 1 ? "" : "s"} processed locally`;
       }
+      if (window.OneoraMotion && typeof window.OneoraMotion.refreshHomeCountUpStats === "function") {
+        window.OneoraMotion.refreshHomeCountUpStats(false);
+      }
     } catch (e) {
     }
   },
@@ -133,6 +136,7 @@ const utils = {
             if (!ok) throw new Error("Chunk write failed");
           }
           window.AndroidBridge.finishChunkedFileSave(token, filename, mimeType);
+          try { document.dispatchEvent(new CustomEvent("oneora:taskcompleted", { detail: { source: "download_chunked", filename } })); } catch (e) {}
         } catch (err) {
           console.error("AndroidBridge chunked download failed:", err);
           utils.showToast("Download Error", "Could not save large file to Downloads.", "error");
@@ -146,6 +150,7 @@ const utils = {
         try {
           const dataUrl = typeof reader.result === "string" ? reader.result : "";
           window.AndroidBridge.saveBase64File(dataUrl, filename, mimeType);
+          try { document.dispatchEvent(new CustomEvent("oneora:taskcompleted", { detail: { source: "download_native", filename } })); } catch (e) {}
         } catch (err) {
           console.error("AndroidBridge download failed:", err);
           utils.showToast("Download Error", "Could not save file to Downloads.", "error");
@@ -162,6 +167,7 @@ const utils = {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 100);
+    try { document.dispatchEvent(new CustomEvent("oneora:taskcompleted", { detail: { source: "download_web", filename } })); } catch (e) {}
   },
   formatBytes(bytes, decimals = 2) {
     if (!+bytes) return "0 Bytes";
@@ -204,7 +210,7 @@ function initLiveClock() {
   if (!desktopEl && !mobileEl) return;
   const updateClock = () => {
     const now = /* @__PURE__ */ new Date();
-    const i18n = window.OneoraI18n || window.PDFBondhuI18n;
+    const i18n = window.OneoraI18n;
     const loc = i18n && i18n.getLocale ? i18n.getLocale() : "en-IN";
     const dateShort = now.toLocaleDateString(loc, {
       day: "2-digit",
@@ -247,6 +253,7 @@ function initPdfMetadataModal() {
   if (!modal || !form) return;
   let activeRequest = null;
   function closeModal(result) {
+    if (window.OneoraNav) window.OneoraNav.remove("modal:pdfMetadataModal");
     modal.classList.add("hidden");
     modal.classList.remove("flex");
     if (activeRequest) {
@@ -278,6 +285,7 @@ function initPdfMetadataModal() {
       } catch (e2) {
       }
     }
+    if (window.OneoraNav) window.OneoraNav.remove("modal:pdfMetadataModal");
     modal.classList.add("hidden");
     modal.classList.remove("flex");
     utils.showLoader("Applying PDF Metadata...", "text-indigo-600 dark:text-indigo-400");
@@ -297,7 +305,7 @@ function initPdfMetadataModal() {
       if (title) pdfDoc.setTitle(title);
       if (author) pdfDoc.setAuthor(author);
       if (subject) pdfDoc.setSubject(subject);
-      pdfDoc.setCreator("ONEORA by Suman Nayak");
+      pdfDoc.setCreator("ONEORA");
       pdfDoc.setProducer("ONEORA Offline Suite");
       pdfDoc.setCreationDate(finalDate);
       pdfDoc.setModificationDate(finalDate);
@@ -325,9 +333,9 @@ function initPdfMetadataModal() {
       }
       activeRequest = { pdfDocOrData, defaultFilename, saveOptions, resolve };
       const cleanBase = (defaultFilename || "Document.pdf").replace(/\.pdf$/i, "");
-      let savedAuthor = "Suman Nayak";
+      let savedAuthor = "ONEORA";
       try {
-        savedAuthor = localStorage.getItem("oneora_default_author") || "Suman Nayak";
+        savedAuthor = localStorage.getItem("oneora_default_author") || "ONEORA";
       } catch (e) {
       }
       let existingTitle = defaultTitle || cleanBase.replace(/[_-]+/g, " ");
@@ -351,6 +359,9 @@ function initPdfMetadataModal() {
       subjectInput.value = existingSubject;
       modal.classList.remove("hidden");
       modal.classList.add("flex");
+      if (window.OneoraNav) {
+        window.OneoraNav.push("modal:pdfMetadataModal", () => closeModal({ saved: false }), { kind: "modal", elementId: "pdfMetadataModal" });
+      }
       setTimeout(() => titleInput.focus(), 60);
     });
   };
@@ -362,37 +373,8 @@ window.onAndroidDownloadSuccess = (savedName) => {
 window.onAndroidDownloadError = (msg) => {
   utils.showToast("Save Failed", msg || "Could not write file on device.", "error");
 };
-window.handleAndroidBackPress = () => {
-  const modals = [
-    { id: "pdfMetadataModal", closeBtn: "pdfMetaCancelTopBtn" },
-    { id: "appShareModal", closeBtn: "closeAppHubModal" },
-    { id: "pdfCompressZoomModal", closeBtn: "pdfCompressZoomClose" },
-    { id: "cropModal", closeBtn: "closeCropModal" }
-  ];
-  for (const m of modals) {
-    const el = document.getElementById(m.id);
-    if (el && !el.classList.contains("hidden")) {
-      const btn = document.getElementById(m.closeBtn);
-      if (btn) btn.click();
-      else {
-        el.classList.add("hidden");
-        el.classList.remove("flex");
-      }
-      return true;
-    }
-  }
-  const homeSection = document.getElementById("homeDashboard");
-  if (homeSection && homeSection.classList.contains("hidden")) {
-    const homeTabBtn = document.querySelector('[data-tab="homeDashboard"]');
-    if (homeTabBtn) {
-      homeTabBtn.click();
-      return true;
-    }
-  }
-  return false;
-};
 function initPWA() {
-  const isAndroidApk = Boolean(window.AndroidBridge) || /ONEORAAndroid|PDFBondhuAndroid/i.test(navigator.userAgent);
+  const isAndroidApk = Boolean(window.AndroidBridge) || /ONEORAAndroid/i.test(navigator.userAgent);
   const isStandalone = isAndroidApk || window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const offlineBanner = document.getElementById("offlineBanner");
@@ -480,8 +462,12 @@ function initPWA() {
     if (!appShareModal) return;
     appShareModal.classList.remove("hidden");
     appShareModal.classList.add("flex");
+    if (window.OneoraNav) {
+      window.OneoraNav.push("modal:appShareModal", closeAppHub, { kind: "modal", elementId: "appShareModal" });
+    }
   }
   function closeAppHub() {
+    if (window.OneoraNav) window.OneoraNav.remove("modal:appShareModal");
     if (!appShareModal) return;
     appShareModal.classList.add("hidden");
     appShareModal.classList.remove("flex");
@@ -533,16 +519,6 @@ function initPWA() {
         utils.showToast("Link Copied", "Paste and share ONEORA anywhere!");
       } catch (e) {
         utils.showToast("Share Link", PUBLISHED_APP_URL, "info");
-      }
-    });
-  }
-  const dancingHorseBtn = document.getElementById("dancingHorseBtn");
-  const dancingHorseStatus = document.getElementById("dancingHorseStatus");
-  if (dancingHorseBtn) {
-    dancingHorseBtn.addEventListener("click", () => {
-      const isDancing = dancingHorseBtn.classList.toggle("horse-dancing");
-      if (dancingHorseStatus) {
-        dancingHorseStatus.textContent = isDancing ? "Dancing · Tap to pause" : "Resting · Tap to dance";
       }
     });
   }
@@ -708,10 +684,10 @@ const cvUtils = {
     } catch (e) {}
     return { variance: 100, isBlurry: false };
   },
-  // Off-thread multi-strategy edge detection on compact copy (full-res stays untouched!)
+  // Off-thread multi-strategy edge detection on ~720px copy (full-res stays untouched!)
   detectDocumentCornersAsync: async (imageElement, opts) => {
     const options = opts || {};
-    const targetDim = options.maxDim || 560;
+    const targetDim = options.maxDim || 720;
     try {
       const natW = imageElement.naturalWidth || imageElement.videoWidth || imageElement.width;
       const natH = imageElement.naturalHeight || imageElement.videoHeight || imageElement.height;
@@ -2562,10 +2538,37 @@ function initPdfScanner() {
   const sharePdfBtn = document.getElementById("scanSharePdfBtn");
   const saveToVaultBtn = document.getElementById("scanSaveToVaultBtn");
   const savePdfBtn = document.getElementById("pdfScannerActionBtn");
+  const emptyModesBtn = document.getElementById("scanEmptyModesBtn");
+  const moreOpenModesBtn = document.getElementById("scanMoreOpenModesBtn");
+  const modesLiveBetaBtn = document.getElementById("scanModesLiveBetaBtn");
+  const metaTitleInput = document.getElementById("scanMetaTitleInput");
+  const metaAuthorInput = document.getElementById("scanMetaAuthorInput");
+  const metaSubjectInput = document.getElementById("scanMetaSubjectInput");
   if (!cameraInput || !studioWorkspace) return;
+
+  function formatAutoScanBaseName(dateObj) {
+    const d = dateObj instanceof Date && !isNaN(dateObj.getTime()) ? dateObj : /* @__PURE__ */ new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `ONEORA_Scan_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+  let userEditedDocTitle = false;
+  function resetAutoDocTitle() {
+    userEditedDocTitle = false;
+    if (docTitleInput) {
+      docTitleInput.value = formatAutoScanBaseName();
+    }
+  }
+  resetAutoDocTitle();
   if (docTitleInput) {
-    const todayStr = (/* @__PURE__ */ new Date()).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-    docTitleInput.value = "ONEORA Scan " + todayStr;
+    docTitleInput.addEventListener("input", () => {
+      userEditedDocTitle = Boolean(docTitleInput.value && docTitleInput.value.trim().length > 0);
+    });
+  }
+  if (metaAuthorInput) {
+    try {
+      const savedAuthor = localStorage.getItem("oneora_default_author") || "";
+      if (savedAuthor) metaAuthorInput.value = savedAuthor;
+    } catch (e) {}
   }
   if (renameFocusBtn && docTitleInput) {
     renameFocusBtn.addEventListener("click", () => {
@@ -2573,6 +2576,289 @@ function initPdfScanner() {
       docTitleInput.focus();
       try { docTitleInput.select(); } catch (e) {}
     });
+  }
+
+  // IndexedDB persistence for active scan session (survives Android Activity recreation after system camera)
+  const SCAN_SESSION_DB_NAME = "oneora_scan_session_v1";
+  const SCAN_SESSION_STORE_META = "meta";
+  const SCAN_SESSION_STORE_PAGES = "pages";
+  let scanSessionDbPromise = null;
+  let persistSessionTimer = null;
+  let persistSessionInFlight = Promise.resolve();
+  let sessionRestoredOnce = false;
+
+  function openScanSessionDb() {
+    if (scanSessionDbPromise) return scanSessionDbPromise;
+    if (typeof indexedDB === "undefined") return Promise.resolve(null);
+    scanSessionDbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(SCAN_SESSION_DB_NAME, 1);
+        req.onupgradeneeded = (ev) => {
+          const db = ev.target.result;
+          if (!db.objectStoreNames.contains(SCAN_SESSION_STORE_META)) {
+            db.createObjectStore(SCAN_SESSION_STORE_META);
+          }
+          if (!db.objectStoreNames.contains(SCAN_SESSION_STORE_PAGES)) {
+            db.createObjectStore(SCAN_SESSION_STORE_PAGES, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return scanSessionDbPromise;
+  }
+
+  function clearPersistedScanSession() {
+    clearTimeout(persistSessionTimer);
+    persistSessionTimer = null;
+    persistSessionInFlight = persistSessionInFlight.then(async () => {
+      const db = await openScanSessionDb();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([SCAN_SESSION_STORE_META, SCAN_SESSION_STORE_PAGES], "readwrite");
+          tx.objectStore(SCAN_SESSION_STORE_META).clear();
+          tx.objectStore(SCAN_SESSION_STORE_PAGES).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    });
+    return persistSessionInFlight;
+  }
+
+  async function ensurePageOriginalBlob(page) {
+    if (!page) return null;
+    if (page.originalBlob instanceof Blob && page.originalBlob.size > 0) return page.originalBlob;
+    if (page.originalBytes && page.originalBytes.length > 0) {
+      page.originalBlob = new Blob([page.originalBytes], { type: page.originalMime || "image/jpeg" });
+      return page.originalBlob;
+    }
+    if (page.originalImg) {
+      try {
+        const iw = page.originalImg.naturalWidth || page.originalImg.width || 0;
+        const ih = page.originalImg.naturalHeight || page.originalImg.height || 0;
+        if (iw > 0 && ih > 0) {
+          const c = document.createElement("canvas");
+          c.width = iw;
+          c.height = ih;
+          c.getContext("2d").drawImage(page.originalImg, 0, 0, iw, ih);
+          const bytes = await canvasToBytesAsync(c, "image/jpeg", 0.92);
+          releaseCanvasMemory(c);
+          page.originalBlob = new Blob([bytes], { type: "image/jpeg" });
+          return page.originalBlob;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function flushPersistScanSession() {
+    clearTimeout(persistSessionTimer);
+    persistSessionTimer = null;
+    const snapshotPages = pages.slice();
+    const snapshotActive = activeIndex;
+    const snapshotTitle = docTitleInput ? docTitleInput.value : "";
+    const snapshotEdited = userEditedDocTitle;
+    const snapshotMeta = {
+      title: metaTitleInput ? metaTitleInput.value : "",
+      author: metaAuthorInput ? metaAuthorInput.value : "",
+      subject: metaSubjectInput ? metaSubjectInput.value : ""
+    };
+    persistSessionInFlight = persistSessionInFlight.then(async () => {
+      const db = await openScanSessionDb();
+      if (!db) return;
+      if (snapshotPages.length === 0) {
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction([SCAN_SESSION_STORE_META, SCAN_SESSION_STORE_PAGES], "readwrite");
+            tx.objectStore(SCAN_SESSION_STORE_META).clear();
+            tx.objectStore(SCAN_SESSION_STORE_PAGES).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (e) {
+            resolve();
+          }
+        });
+      }
+      const records = [];
+      for (let i = 0; i < snapshotPages.length; i++) {
+        const p = snapshotPages[i];
+        if (!p) continue;
+        const origBlob = await ensurePageOriginalBlob(p);
+        records.push({
+          id: p.id,
+          originalBlob: origBlob,
+          originalMime: p.originalMime || "image/jpeg",
+          corners: p.corners,
+          autoCorners: p.autoCorners,
+          confidence: p.confidence,
+          lowConfidence: Boolean(p.lowConfidence),
+          partialPage: Boolean(p.partialPage),
+          scanMode: p.scanMode || "document",
+          isFullPage: Boolean(p.isFullPage),
+          manualCropped: Boolean(p.manualCropped),
+          filter: p.filter || "magic",
+          brightness: Number(p.brightness) || 0,
+          contrast: Number(p.contrast) || 0,
+          sharpness: Number(p.sharpness) || 0,
+          rotationSteps: Number(p.rotationSteps) || 0,
+          cleanupStrokes: Array.isArray(p.cleanupStrokes) ? p.cleanupStrokes : [],
+          previewDataUrl: p.previewDataUrl || "",
+          thumbDataUrl: p.thumbDataUrl || "",
+          croppedOriginalDataUrl: p.croppedOriginalDataUrl || "",
+          hdJpegBlob: (p.hdJpegBytes && p.hdJpegBytes.length > 0) ? new Blob([p.hdJpegBytes], { type: "image/jpeg" }) : null,
+          hdExportKey: p.hdExportKey || ""
+        });
+      }
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([SCAN_SESSION_STORE_META, SCAN_SESSION_STORE_PAGES], "readwrite");
+          const pageStore = tx.objectStore(SCAN_SESSION_STORE_PAGES);
+          const metaStore = tx.objectStore(SCAN_SESSION_STORE_META);
+          pageStore.clear();
+          for (let i = 0; i < records.length; i++) {
+            pageStore.put(records[i]);
+          }
+          metaStore.put({
+            pageIds: records.map((r) => r.id),
+            activeIndex: snapshotActive,
+            docTitle: snapshotTitle,
+            userEditedDocTitle: snapshotEdited,
+            pdfMeta: snapshotMeta,
+            updatedAt: Date.now()
+          }, "active");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    });
+    return persistSessionInFlight;
+  }
+
+  function schedulePersistScanSession() {
+    clearTimeout(persistSessionTimer);
+    persistSessionTimer = setTimeout(() => {
+      flushPersistScanSession();
+    }, 180);
+  }
+
+  async function restorePersistedScanSession() {
+    if (pages.length > 0) return true;
+    const db = await openScanSessionDb();
+    if (!db) return false;
+    try {
+      const data = await new Promise((resolve) => {
+        try {
+          const tx = db.transaction([SCAN_SESSION_STORE_META, SCAN_SESSION_STORE_PAGES], "readonly");
+          const metaReq = tx.objectStore(SCAN_SESSION_STORE_META).get("active");
+          const pagesReq = tx.objectStore(SCAN_SESSION_STORE_PAGES).getAll();
+          let metaVal = null;
+          let allPages = [];
+          metaReq.onsuccess = () => { metaVal = metaReq.result || null; };
+          pagesReq.onsuccess = () => { allPages = Array.isArray(pagesReq.result) ? pagesReq.result : []; };
+          tx.oncomplete = () => resolve({ meta: metaVal, pages: allPages });
+          tx.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+      if (!data || !data.meta || !Array.isArray(data.meta.pageIds) || data.meta.pageIds.length === 0) {
+        return false;
+      }
+      // Expire stale orphaned sessions older than 24 hours
+      if (data.meta.updatedAt && (Date.now() - data.meta.updatedAt) > 24 * 60 * 60 * 1000) {
+        await clearPersistedScanSession();
+        return false;
+      }
+      const byId = {};
+      for (let i = 0; i < data.pages.length; i++) {
+        if (data.pages[i] && data.pages[i].id) byId[data.pages[i].id] = data.pages[i];
+      }
+      const restored = [];
+      for (let i = 0; i < data.meta.pageIds.length; i++) {
+        const rec = byId[data.meta.pageIds[i]];
+        if (!rec || !rec.originalBlob) continue;
+        let decoded = null;
+        try {
+          decoded = await decodeScanBlobSafely(rec.originalBlob);
+        } catch (decErr) {
+          decoded = null;
+        }
+        if (!decoded || !decoded.img) continue;
+        let hdBytes = null;
+        if (rec.hdJpegBlob instanceof Blob && rec.hdJpegBlob.size > 0) {
+          try {
+            hdBytes = new Uint8Array(await rec.hdJpegBlob.arrayBuffer());
+          } catch (e) {
+            hdBytes = null;
+          }
+        }
+        restored.push({
+          id: rec.id,
+          originalImg: decoded.img,
+          originalBlob: rec.originalBlob,
+          originalBytes: new Uint8Array(0),
+          originalMime: rec.originalMime || "image/jpeg",
+          corners: Array.isArray(rec.corners) && rec.corners.length === 4 ? rec.corners : cvUtils.defaultCorners(),
+          autoCorners: Array.isArray(rec.autoCorners) && rec.autoCorners.length === 4 ? rec.autoCorners : cvUtils.defaultCorners(),
+          confidence: typeof rec.confidence === "number" ? rec.confidence : 0.75,
+          lowConfidence: Boolean(rec.lowConfidence),
+          partialPage: Boolean(rec.partialPage),
+          scanMode: rec.scanMode || "document",
+          isFullPage: Boolean(rec.isFullPage),
+          manualCropped: Boolean(rec.manualCropped),
+          pendingAutoRotate: false,
+          warpedCanvas: null,
+          cleanupStrokes: Array.isArray(rec.cleanupStrokes) ? rec.cleanupStrokes : [],
+          filter: rec.filter || "magic",
+          brightness: Number(rec.brightness) || 0,
+          contrast: Number(rec.contrast) || 0,
+          sharpness: Number(rec.sharpness) || 0,
+          rotationSteps: Number(rec.rotationSteps) || 0,
+          previewDataUrl: rec.previewDataUrl || "",
+          thumbDataUrl: rec.thumbDataUrl || "",
+          croppedOriginalDataUrl: rec.croppedOriginalDataUrl || "",
+          hdJpegBytes: hdBytes,
+          hdExportKey: rec.hdExportKey || "",
+          hdUpgrading: false,
+          _hdVersion: 0,
+          _hdPromise: null
+        });
+      }
+      if (restored.length === 0) return false;
+      pages = restored;
+      activeIndex = Math.max(0, Math.min(pages.length - 1, typeof data.meta.activeIndex === "number" ? data.meta.activeIndex : pages.length - 1));
+      if (docTitleInput && data.meta.userEditedDocTitle && data.meta.docTitle) {
+        docTitleInput.value = data.meta.docTitle;
+        userEditedDocTitle = true;
+      }
+      if (data.meta.pdfMeta) {
+        if (metaTitleInput && data.meta.pdfMeta.title) metaTitleInput.value = data.meta.pdfMeta.title;
+        if (metaAuthorInput && data.meta.pdfMeta.author) metaAuthorInput.value = data.meta.pdfMeta.author;
+        if (metaSubjectInput && data.meta.pdfMeta.subject) metaSubjectInput.value = data.meta.pdfMeta.subject;
+      }
+      // Rebuild preview if any restored page lacked cached previewDataUrl
+      for (let i = 0; i < pages.length; i++) {
+        if (!pages[i].previewDataUrl || !pages[i].thumbDataUrl) {
+          await refreshPagePreview(pages[i], { scheduleHd: false });
+        }
+      }
+      sessionRestoredOnce = true;
+      renderStudioUI();
+      renderLiveMultiPageStrip();
+      return true;
+    } catch (e) {
+      console.warn("Scan session restore skipped:", e);
+      return false;
+    }
   }
   function saveScanPrefs() {
     try {
@@ -2617,6 +2903,20 @@ function initPdfScanner() {
     }
   }
   if (liveModesBtn) liveModesBtn.addEventListener("click", openModesSheet);
+  if (emptyModesBtn) emptyModesBtn.addEventListener("click", openModesSheet);
+  if (moreOpenModesBtn) {
+    moreOpenModesBtn.addEventListener("click", () => {
+      closeDrawers();
+      openModesSheet();
+    });
+  }
+  if (modesLiveBetaBtn) {
+    modesLiveBetaBtn.addEventListener("click", () => {
+      closeModesSheet();
+      retakeTargetIndex = null;
+      openLiveCamera();
+    });
+  }
   if (modesBackdrop) modesBackdrop.addEventListener("click", closeModesSheet);
   if (modesCloseBtn) modesCloseBtn.addEventListener("click", closeModesSheet);
   function openScanOptionsSheet() {
@@ -2838,6 +3138,92 @@ function initPdfScanner() {
     const eps = 0.015;
     return corners[0].x <= eps && corners[0].y <= eps && corners[1].x >= 1 - eps && corners[1].y <= eps && corners[2].x >= 1 - eps && corners[2].y >= 1 - eps && corners[3].x <= eps && corners[3].y >= 1 - eps;
   }
+  // Fast header-only image dimension & EXIF orientation parser (0 KB bitmap RAM for 48-200MP safety)
+  async function readImageHeaderInfo(blob) {
+    try {
+      const slice = blob.slice(0, Math.min(blob.size || 0, 131072));
+      const ab = await slice.arrayBuffer();
+      const v = new DataView(ab);
+      const len = v.byteLength;
+      if (len < 24) return null;
+
+      // PNG: 89 50 4E 47
+      if (v.getUint32(0) === 0x89504E47) {
+        return { width: v.getUint32(16), height: v.getUint32(20), orientation: 1 };
+      }
+
+      // WebP: RIFF....WEBP
+      if (v.getUint32(0) === 0x52494646 && v.getUint32(8) === 0x57454250) {
+        const chunk = v.getUint32(12);
+        if (chunk === 0x56503858 && len >= 30) { // VP8X
+          const w = 1 + (v.getUint8(24) | (v.getUint8(25) << 8) | (v.getUint8(26) << 16));
+          const h = 1 + (v.getUint8(27) | (v.getUint8(28) << 8) | (v.getUint8(29) << 16));
+          return { width: w, height: h, orientation: 1 };
+        }
+        if (chunk === 0x56503820 && len >= 30) { // VP8
+          return { width: v.getUint16(26, true) & 0x3FFF, height: v.getUint16(28, true) & 0x3FFF, orientation: 1 };
+        }
+        if (chunk === 0x5650384C && len >= 25) { // VP8L
+          const b0 = v.getUint8(21), b1 = v.getUint8(22), b2 = v.getUint8(23), b3 = v.getUint8(24);
+          const w = 1 + (((b1 & 0x3F) << 8) | b0);
+          const h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6));
+          return { width: w, height: h, orientation: 1 };
+        }
+      }
+
+      // JPEG: FF D8
+      if (v.getUint16(0) === 0xFFD8) {
+        let offset = 2;
+        let width = 0;
+        let height = 0;
+        let orientation = 1;
+        while (offset + 4 <= len) {
+          if (v.getUint8(offset) !== 0xFF) break;
+          while (offset < len && v.getUint8(offset) === 0xFF) offset++;
+          if (offset >= len) break;
+          const marker = v.getUint8(offset++);
+          if (marker === 0xD9 || marker === 0xDA) break;
+          if (offset + 2 > len) break;
+          const segLen = v.getUint16(offset);
+          if (segLen < 2 || offset + segLen > len) break;
+
+          // APP1 EXIF Orientation tag (0x0112)
+          if (marker === 0xE1 && segLen >= 16 && v.getUint32(offset + 2) === 0x45786966) {
+            const tiff = offset + 8;
+            const little = v.getUint16(tiff) === 0x4949;
+            const firstIfd = v.getUint32(tiff + 4, little);
+            const dirStart = tiff + firstIfd;
+            if (dirStart + 2 <= offset + segLen) {
+              const entries = v.getUint16(dirStart, little);
+              for (let e = 0; e < entries; e++) {
+                const ent = dirStart + 2 + e * 12;
+                if (ent + 12 > offset + segLen) break;
+                if (v.getUint16(ent, little) === 0x0112) {
+                  orientation = v.getUint16(ent + 8, little) || 1;
+                  break;
+                }
+              }
+            }
+          }
+
+          // SOF0 / SOF1 / SOF2 / SOF3
+          if (marker === 0xC0 || marker === 0xC1 || marker === 0xC2 || marker === 0xC3) {
+            if (offset + 7 <= len) {
+              height = v.getUint16(offset + 3);
+              width = v.getUint16(offset + 5);
+              break;
+            }
+          }
+          offset += segLen;
+        }
+        if (width > 0 && height > 0) {
+          return { width, height, orientation };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function loadImageFromFile(file) {
     function loadViaDataUrl(f) {
       return new Promise((resolve, reject) => {
@@ -2880,12 +3266,126 @@ function initPdfScanner() {
       img.src = url;
     });
   }
-  function normalizeScanImageMemory(img) {
+
+  function canvasToImageAndBlob(canvas, jpegQuality) {
+    return new Promise((resolve, reject) => {
+      const q = jpegQuality || 0.93;
+      const finishWithBlob = (blob) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          resolve({ img, storageBlob: blob, objectUrl: url });
+        };
+        img.onerror = (err) => {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          reject(err);
+        };
+        img.src = url;
+      };
+      if (typeof canvas.toBlob === "function") {
+        canvas.toBlob((blob) => {
+          if (blob) {
+            finishWithBlob(blob);
+          } else {
+            const dataUrl = canvas.toDataURL("image/jpeg", q);
+            const img = new Image();
+            img.onload = () => resolve({ img, storageBlob: null, objectUrl: "" });
+            img.onerror = reject;
+            img.src = dataUrl;
+          }
+        }, "image/jpeg", q);
+      } else {
+        const dataUrl = canvas.toDataURL("image/jpeg", q);
+        const img = new Image();
+        img.onload = () => resolve({ img, storageBlob: null, objectUrl: "" });
+        img.onerror = reject;
+        img.src = dataUrl;
+      }
+    });
+  }
+
+  // EXIF-aware createImageBitmap decoder with 48-200MP memory guard (caps long edge to 3200px / 2048px low-RAM)
+  async function decodeScanBlobSafely(blob, customMaxEdge) {
+    const caps = window.OneoraCapabilities;
+    const defaultCap = (caps && caps.isLowRam) ? 2048 : 3200;
+    const maxEdge = (typeof customMaxEdge === "number" && customMaxEdge >= 480)
+      ? Math.min(defaultCap, Math.round(customMaxEdge))
+      : defaultCap;
+
+    if (typeof createImageBitmap === "function") {
+      let bmp = null;
+      try {
+        const info = await readImageHeaderInfo(blob);
+        const bmpOpts = { imageOrientation: "from-image" };
+        if (info && info.width > 0 && info.height > 0) {
+          const swapped = info.orientation >= 5 && info.orientation <= 8;
+          const orientedW = swapped ? info.height : info.width;
+          const orientedH = swapped ? info.width : info.height;
+          const longEdge = Math.max(orientedW, orientedH);
+          if (longEdge > maxEdge) {
+            const ratio = maxEdge / longEdge;
+            bmpOpts.resizeWidth = Math.max(64, Math.round(orientedW * ratio));
+            bmpOpts.resizeQuality = "high";
+          }
+        }
+        try {
+          bmp = await createImageBitmap(blob, bmpOpts);
+        } catch (optErr) {
+          // Fallback if browser rejects resizeWidth or imageOrientation options
+          bmp = await createImageBitmap(blob, { imageOrientation: "from-image" }).catch(() => createImageBitmap(blob));
+        }
+        if (bmp && bmp.width > 0 && bmp.height > 0) {
+          let outW = bmp.width;
+          let outH = bmp.height;
+          const bmpLong = Math.max(outW, outH);
+          if (bmpLong > maxEdge) {
+            const r = maxEdge / bmpLong;
+            outW = Math.max(64, Math.round(outW * r));
+            outH = Math.max(64, Math.round(outH * r));
+          }
+          const c = document.createElement("canvas");
+          c.width = outW;
+          c.height = outH;
+          const ctx = c.getContext("2d");
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bmp, 0, 0, outW, outH);
+          try { bmp.close(); } catch (e) {}
+          bmp = null;
+          const res = await canvasToImageAndBlob(c, 0.93);
+          releaseCanvasMemory(c);
+          return {
+            img: res.img,
+            storageBlob: res.storageBlob || blob,
+            wasDownscaled: Boolean((info && Math.max(info.width, info.height) > maxEdge) || bmpLong > maxEdge)
+          };
+        }
+      } catch (bmpErr) {
+        if (bmp) {
+          try { bmp.close(); } catch (e) {}
+        }
+      }
+    }
+
+    const rawImg = await loadImageFromFile(blob);
+    const normImg = await normalizeScanImageMemory(rawImg, maxEdge);
+    return {
+      img: normImg,
+      storageBlob: blob,
+      wasDownscaled: normImg !== rawImg
+    };
+  }
+  window.OneoraDecodeImageSafely = decodeScanBlobSafely;
+
+  function normalizeScanImageMemory(img, customMaxEdge) {
     const natW = img.naturalWidth || img.width || 0;
     const natH = img.naturalHeight || img.height || 0;
     const caps = window.OneoraCapabilities;
-    // Preserve full-resolution still up to safe device memory cap (2048px on 3 GB RAM phones for 20-page stability)
-    const maxEdge = (caps && caps.isLowRam) ? 2048 : 3600;
+    // Cap long edge at 3200px (2048px on low-RAM phones) for crisp warp & stable memory
+    const defaultCap = (caps && caps.isLowRam) ? 2048 : 3200;
+    const maxEdge = (typeof customMaxEdge === "number" && customMaxEdge >= 480)
+      ? Math.min(defaultCap, Math.round(customMaxEdge))
+      : defaultCap;
     if (natW <= maxEdge && natH <= maxEdge) {
       return Promise.resolve(img);
     }
@@ -2899,7 +3399,7 @@ function initPdfScanner() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
-    const dataUrl = c.toDataURL("image/jpeg", 0.94);
+    const dataUrl = c.toDataURL("image/jpeg", 0.93);
     c.width = 0;
     c.height = 0;
     return new Promise((resolve) => {
@@ -3191,8 +3691,9 @@ function initPdfScanner() {
     const qMode = scanSettings.qualityMode || "high";
     const caps = window.OneoraCapabilities;
     const isLowRam = Boolean(caps && caps.isLowRam);
-    const maxDim = qMode === "original" ? (isLowRam ? 2200 : 2800) : qMode === "high" ? (isLowRam ? 1800 : 2200) : 1800;
-    const quality = qMode === "original" ? 0.95 : qMode === "high" ? 0.94 : 0.92;
+    // Tuned for ~250-600 KB per crisp A4 page and <= 3s save for 5 pages
+    const maxDim = qMode === "original" ? (isLowRam ? 2100 : 2600) : qMode === "high" ? (isLowRam ? 1750 : 1950) : 1650;
+    const quality = qMode === "original" ? 0.88 : qMode === "high" ? 0.80 : 0.76;
     return { maxDim, quality, qMode };
   }
   function getPageHdExportKey(page) {
@@ -3278,6 +3779,7 @@ function initPdfScanner() {
           if (pages[pages.length - 1] === page && liveThumbStackImg) {
             liveThumbStackImg.src = page.thumbDataUrl;
           }
+          schedulePersistScanSession();
         }
       } catch (err) {
         page.hdUpgrading = false;
@@ -3423,6 +3925,7 @@ function initPdfScanner() {
     if (typeof window.haptic === "function") window.haptic("select");
     renderStudioUI();
     renderLiveMultiPageStrip();
+    schedulePersistScanSession();
   }
   function renderStudioUI() {
     if (pages.length === 0) {
@@ -3850,6 +4353,8 @@ function initPdfScanner() {
         for (const p of pages) {
           p.corners = ordered.map((c) => ({ x: c.x, y: c.y }));
           p.isFullPage = isFull;
+          p.manualCropped = !isFull;
+          p.lowConfidence = false;
           p.warpedCanvas = null;
           p.cleanupStrokes = [];
           await refreshPagePreview(p);
@@ -3858,6 +4363,7 @@ function initPdfScanner() {
         setStageMode("preview");
         renderStudioUI();
         renderLiveMultiPageStrip();
+        schedulePersistScanSession();
         utils.showToast("Applied to All Pages", `Updated crop across all ${pages.length} pages.`);
       } finally {
         utils.hideLoader();
@@ -3877,6 +4383,7 @@ function initPdfScanner() {
       page.corners = cvUtils.orderPoints(cropDraftCorners);
       page.isFullPage = isCornersFullPage(page.corners);
       page.manualCropped = !page.isFullPage;
+      page.lowConfidence = false;
       page.warpedCanvas = null;
       page.cleanupStrokes = [];
       await refreshPagePreview(page);
@@ -3884,6 +4391,7 @@ function initPdfScanner() {
       setStageMode("preview");
       renderStudioUI();
       renderLiveMultiPageStrip();
+      schedulePersistScanSession();
       utils.showToast("Cropped", page.isFullPage ? "Using full page." : "Document edges cropped cleanly!");
     } finally {
       utils.hideLoader();
@@ -3912,6 +4420,7 @@ function initPdfScanner() {
         page.warpedCanvas = null;
         await refreshPagePreview(page);
         renderStudioUI();
+        schedulePersistScanSession();
       } finally {
         utils.hideLoader();
       }
@@ -3932,6 +4441,7 @@ function initPdfScanner() {
         page.warpedCanvas = null;
         await refreshPagePreview(page);
         renderStudioUI();
+        schedulePersistScanSession();
         const deg = Math.round(Math.abs(det.skewDeg || 0) * 10) / 10;
         utils.showToast("Auto-Cropped", deg > 0.5 ? `Deskewed by ${deg}° cleanly.` : "Document alignment verified!");
       } finally {
@@ -3991,6 +4501,7 @@ function initPdfScanner() {
     if (page) await refreshPagePreview(page);
     setStageMode("preview");
     renderStudioUI();
+    schedulePersistScanSession();
     utils.showToast("Cleaned Up", "Marks erased cleanly.");
   });
   toolFilters.addEventListener("click", () => {
@@ -4016,6 +4527,7 @@ function initPdfScanner() {
       try {
         await refreshPagePreview(page);
         renderStudioUI();
+        schedulePersistScanSession();
       } finally {
         syncActiveEnhancingGlow(page);
       }
@@ -4034,6 +4546,7 @@ function initPdfScanner() {
         await refreshPagePreview(p);
       }
       renderStudioUI();
+      schedulePersistScanSession();
       utils.showToast("Applied to All", `${filterLabels[targetFilter]} applied to all ${pages.length} pages.`);
     } finally {
       utils.hideLoader();
@@ -4082,6 +4595,7 @@ function initPdfScanner() {
     adjustDebounce = setTimeout(async () => {
       await refreshPagePreview(page);
       renderStudioUI();
+      schedulePersistScanSession();
     }, 110);
   }
   brightSlider.addEventListener("input", handleAdjustSliderChange);
@@ -4095,6 +4609,7 @@ function initPdfScanner() {
     page.sharpness = 0;
     await refreshPagePreview(page);
     renderStudioUI();
+    schedulePersistScanSession();
   });
   adjustApplyAllBtn.addEventListener("click", async () => {
     const src = pages[activeIndex];
@@ -4109,6 +4624,7 @@ function initPdfScanner() {
         await refreshPagePreview(p);
       }
       renderStudioUI();
+      schedulePersistScanSession();
       utils.showToast("Synced", "Light & sharpness applied to every page.");
     } finally {
       utils.hideLoader();
@@ -4134,6 +4650,7 @@ function initPdfScanner() {
         await refreshPagePreview(p);
       }
       renderStudioUI();
+      schedulePersistScanSession();
       utils.showToast("Auto Fix Ready", `Cropped & gently enhanced ${pages.length} page${pages.length > 1 ? "s" : ""} while keeping true ink colours.`);
     } finally {
       utils.hideLoader();
@@ -4146,6 +4663,7 @@ function initPdfScanner() {
     page.rotationSteps = (page.rotationSteps + 1) % 4;
     await refreshPagePreview(page);
     renderStudioUI();
+    schedulePersistScanSession();
   });
   toolMoveLeft.addEventListener("click", () => {
     if (activeIndex <= 0) return;
@@ -4154,6 +4672,7 @@ function initPdfScanner() {
     pages[activeIndex] = tmp;
     activeIndex -= 1;
     renderStudioUI();
+    schedulePersistScanSession();
   });
   toolMoveRight.addEventListener("click", () => {
     if (activeIndex < 0 || activeIndex >= pages.length - 1) return;
@@ -4162,6 +4681,7 @@ function initPdfScanner() {
     pages[activeIndex] = tmp;
     activeIndex += 1;
     renderStudioUI();
+    schedulePersistScanSession();
   });
   prevPageBtn.addEventListener("click", () => {
     if (activeIndex > 0) {
@@ -4179,7 +4699,7 @@ function initPdfScanner() {
     if (activeIndex < 0) return;
     closeDrawers();
     retakeTargetIndex = activeIndex;
-    openLiveCamera();
+    triggerSystemCamera();
   });
   function hideUndoDeleteBar() {
     clearTimeout(undoDeleteTimer);
@@ -4208,6 +4728,7 @@ function initPdfScanner() {
     if (typeof window.haptic === "function") window.haptic("light");
     renderStudioUI();
     renderLiveMultiPageStrip();
+    schedulePersistScanSession();
   });
   if (undoDeleteBtn) {
     undoDeleteBtn.addEventListener("click", () => {
@@ -4220,6 +4741,7 @@ function initPdfScanner() {
       if (typeof window.haptic === "function") window.haptic("success");
       renderStudioUI();
       renderLiveMultiPageStrip();
+      schedulePersistScanSession();
       utils.showToast("Restored", `Page ${restoreIdx + 1} restored cleanly.`);
     });
   }
@@ -4361,7 +4883,7 @@ function initPdfScanner() {
 
   function getScanLang() {
     try {
-      const i18n = window.OneoraI18n || window.PDFBondhuI18n;
+      const i18n = window.OneoraI18n;
       return i18n && typeof i18n.getLang === "function" ? i18n.getLang() : "en";
     } catch (e) {
       return "en";
@@ -4935,6 +5457,7 @@ function initPdfScanner() {
   }
 
   function stopLiveCamera(navigateBackIfEmpty) {
+    if (window.OneoraNav) window.OneoraNav.remove("modal:scanLiveCamModal");
     stopLiveEdgeLoop();
     if (liveTorchOn) {
       setLiveTorch(false);
@@ -4952,7 +5475,7 @@ function initPdfScanner() {
     }
     document.body.style.overflow = "";
     if (navigateBackIfEmpty && pages.length === 0) {
-      const openTool = window.openOneoraTool || window.openPdfBondhuTool;
+      const openTool = window.openOneoraTool;
       if (typeof openTool === "function" && liveOriginSection && liveOriginSection !== "pdfScanner") {
         openTool(liveOriginSection, { silent: true });
       }
@@ -4972,6 +5495,9 @@ function initPdfScanner() {
     liveCamModal.classList.remove("hidden");
     liveCamModal.classList.add("flex");
     document.body.style.overflow = "hidden";
+    if (window.OneoraNav) {
+      window.OneoraNav.push("modal:scanLiveCamModal", () => stopLiveCamera(true), { kind: "modal", elementId: "scanLiveCamModal" });
+    }
 
     if (liveStream) {
       startLiveEdgeLoop();
@@ -5040,21 +5566,26 @@ function initPdfScanner() {
     }
   }
 
-  function showFreezeEnhanceOverlayFromVideo() {
-    if (!freezeEnhanceOverlay || !freezeCanvas || !liveCamVideo || !liveCamVideo.videoWidth) return;
-    const vw = liveCamVideo.videoWidth;
-    const vh = liveCamVideo.videoHeight;
-    const scale = Math.min(1, 720 / Math.max(vw, vh));
-    freezeCanvas.width = Math.max(64, Math.round(vw * scale));
-    freezeCanvas.height = Math.max(64, Math.round(vh * scale));
+  function showFreezeEnhanceOverlayFromSource(srcEl, labelText) {
+    if (!freezeEnhanceOverlay || !freezeCanvas || !srcEl) return;
+    const sw = srcEl.videoWidth || srcEl.naturalWidth || srcEl.width || 0;
+    const sh = srcEl.videoHeight || srcEl.naturalHeight || srcEl.height || 0;
+    if (!sw || !sh) return;
+    const scale = Math.min(1, 720 / Math.max(sw, sh));
+    freezeCanvas.width = Math.max(64, Math.round(sw * scale));
+    freezeCanvas.height = Math.max(64, Math.round(sh * scale));
     const fctx = freezeCanvas.getContext("2d");
-    if (fctx) fctx.drawImage(liveCamVideo, 0, 0, freezeCanvas.width, freezeCanvas.height);
+    if (fctx) fctx.drawImage(srcEl, 0, 0, freezeCanvas.width, freezeCanvas.height);
     if (enhanceQuickImg) {
       enhanceQuickImg.classList.add("hidden");
       enhanceQuickImg.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     }
-    if (enhanceLabel) enhanceLabel.textContent = "Enhancing…";
+    if (enhanceLabel) enhanceLabel.textContent = labelText || "Enhancing…";
     freezeEnhanceOverlay.classList.remove("hidden");
+  }
+  function showFreezeEnhanceOverlayFromVideo() {
+    if (!liveCamVideo || !liveCamVideo.videoWidth) return;
+    showFreezeEnhanceOverlayFromSource(liveCamVideo, "Enhancing…");
   }
   function revealQuickPreviewInFreezeOverlay(dataUrl) {
     if (!enhanceQuickImg || !dataUrl) return;
@@ -5065,6 +5596,29 @@ function initPdfScanner() {
   function hideFreezeEnhanceOverlay() {
     if (freezeEnhanceOverlay) freezeEnhanceOverlay.classList.add("hidden");
     if (enhanceQuickImg) enhanceQuickImg.classList.add("hidden");
+  }
+
+  // System camera is the default capture path (<input type="file" accept="image/*" capture="environment">).
+  // Flush current scan session to IndexedDB first so Android Activity recreation never loses pages.
+  function triggerSystemCamera() {
+    ensureScannerOpenCV();
+    if (isLiveCamOpen()) stopLiveCamera(false);
+    closeModesSheet();
+    closeDrawers();
+    if (pages.length > 0) {
+      flushPersistScanSession();
+    }
+    if (cameraInput) {
+      try {
+        try {
+          localStorage.setItem("oneora_sys_cam_target_v1", JSON.stringify({ target: "pdfScanner", ts: Date.now() }));
+        } catch (e0) {}
+        cameraInput.value = "";
+        cameraInput.click();
+      } catch (e) {
+        console.warn("System camera trigger failed:", e);
+      }
+    }
   }
 
   function resetScannerSession() {
@@ -5091,6 +5645,7 @@ function initPdfScanner() {
           p.warpedCanvas = null;
         }
         p.originalBytes = null;
+        p.originalBlob = null;
         p.originalImg = null;
         p.cleanupStrokes = [];
       }
@@ -5128,11 +5683,11 @@ function initPdfScanner() {
     }
     if (cameraInput) cameraInput.value = "";
     if (galleryInput) galleryInput.value = "";
-    if (docTitleInput) {
-      const todayStr = (/* @__PURE__ */ new Date()).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-      docTitleInput.value = "ONEORA Scan " + todayStr;
-    }
+    resetAutoDocTitle();
+    if (metaTitleInput) metaTitleInput.value = "";
+    if (metaSubjectInput) metaSubjectInput.value = "";
     try { localStorage.removeItem("oneora_scan_draft_v1"); } catch (e) {}
+    try { clearPersistedScanSession(); } catch (e) {}
     try { closeDrawers(); } catch (e) {}
     try { closeModesSheet(); } catch (e) {}
     try { closeExtractTextSheet(); } catch (e) {}
@@ -5144,7 +5699,7 @@ function initPdfScanner() {
 
   window.openInstantScanner = function () {
     resetScannerSession();
-    openLiveCamera();
+    triggerSystemCamera();
   };
 
   document.addEventListener("oneora:resultclose", (ev) => {
@@ -5167,16 +5722,20 @@ function initPdfScanner() {
       } else if (liveOriginSection === "pdfScanner") {
         liveOriginSection = "homeDashboard";
       }
-      // Every fresh entry via "Scan Now", shortcut, or Tools starts with a completely clean 0-page session
-      if (!detail.keepSession) {
+      // Keep session when recovering from Android system camera; otherwise start fresh 0-page scan & open system camera
+      if (detail.keepSession) {
+        if (pages.length === 0) {
+          restorePersistedScanSession();
+        }
+      } else {
         resetScannerSession();
       }
-      if (detail.instantCamera !== false && pages.length === 0) {
+      if (detail.instantCamera !== false && !detail.keepSession && pages.length === 0) {
         retakeTargetIndex = null;
-        openLiveCamera();
-      } else if (detail.instantCamera === true && !isLiveCamOpen() && stageMode === "preview") {
+        triggerSystemCamera();
+      } else if (detail.instantCamera === true && !detail.keepSession && stageMode === "preview") {
         retakeTargetIndex = null;
-        openLiveCamera();
+        triggerSystemCamera();
       }
     } else {
       if (detail.sectionId) liveOriginSection = detail.sectionId;
@@ -5188,25 +5747,14 @@ function initPdfScanner() {
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && isLiveCamOpen()) {
-      stopLiveCamera(false);
+    if (document.hidden) {
+      if (pages.length > 0) flushPersistScanSession();
+      if (isLiveCamOpen()) stopLiveCamera(false);
     }
   });
   window.addEventListener("pagehide", () => {
+    if (pages.length > 0) flushPersistScanSession();
     if (isLiveCamOpen()) stopLiveCamera(false);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (extractTextSheet && !extractTextSheet.classList.contains("hidden")) {
-        closeExtractTextSheet();
-      } else if (optionsSheet && !optionsSheet.classList.contains("hidden")) {
-        closeScanOptionsSheet();
-      } else if (modesSheet && !modesSheet.classList.contains("hidden")) {
-        closeModesSheet();
-      } else if (isLiveCamOpen()) {
-        stopLiveCamera(true);
-      }
-    }
   });
 
   if (liveCamBtn) liveCamBtn.addEventListener("click", () => {
@@ -5231,8 +5779,7 @@ function initPdfScanner() {
     openLiveCamera();
   });
   if (liveSystemCamCardBtn) liveSystemCamCardBtn.addEventListener("click", () => {
-    stopLiveCamera(false);
-    cameraInput.click();
+    triggerSystemCamera();
   });
   if (liveGalleryCardBtn) liveGalleryCardBtn.addEventListener("click", () => {
     retakeTargetIndex = null;
@@ -5240,9 +5787,7 @@ function initPdfScanner() {
   });
   if (liveCamFallbackBtn) {
     liveCamFallbackBtn.addEventListener("click", () => {
-      closeModesSheet();
-      stopLiveCamera(false);
-      cameraInput.click();
+      triggerSystemCamera();
     });
   }
 
@@ -5308,15 +5853,11 @@ function initPdfScanner() {
         const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
         const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
 
-        let corners = [
-          { x: 0, y: 0 },
-          { x: 1, y: 0 },
-          { x: 1, y: 1 },
-          { x: 0, y: 1 }
-        ];
+        let corners = cvUtils.defaultCorners();
         let detConfidence = 1;
         let detLowConfidence = false;
         let detPartial = false;
+        let needsManualCrop = false;
         if (shouldAutoCrop) {
           let preQuad = null;
           if (lockedQuadSnapshot && vidW > 0 && vidH > 0) {
@@ -5330,19 +5871,27 @@ function initPdfScanner() {
             corners = preQuad;
             detConfidence = 0.88;
           } else {
-            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 420 });
+            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 720 });
             if (det && Array.isArray(det.corners) && det.corners.length === 4) {
               corners = det.corners;
-              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.72;
-              detLowConfidence = Boolean(det.lowConfidence);
+              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.35;
+              detLowConfidence = Boolean(det.lowConfidence) || !det.detected || detConfidence < 0.50 || det.strategy === "best-guess";
               detPartial = Boolean(det.partialPage);
+              needsManualCrop = detLowConfidence;
+            } else {
+              detConfidence = 0.15;
+              detLowConfidence = true;
+              needsManualCrop = true;
             }
           }
+        } else {
+          corners = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
         }
 
         const newPage = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           originalImg: img,
+          originalBlob: null,
           originalBytes: new Uint8Array(0),
           originalMime: "image/jpeg",
           corners,
@@ -5369,9 +5918,10 @@ function initPdfScanner() {
           _hdPromise: null
         };
 
-        // Fast preview pass (<= 0.5s): crop + Auto Clean low-res preview immediately
         await refreshPagePreview(newPage, { fastPass: true, scheduleHd: false });
-        revealQuickPreviewInFreezeOverlay(newPage.previewDataUrl);
+        if (!needsManualCrop) {
+          revealQuickPreviewInFreezeOverlay(newPage.previewDataUrl);
+        }
 
         if (wasRetake && pages[retakeTargetIndex]) {
           pages[retakeTargetIndex] = newPage;
@@ -5382,21 +5932,24 @@ function initPdfScanner() {
           activeIndex = pages.length - 1;
         }
 
-        // Kick off full-quality HD upgrade + JPEG pre-encode silently in background
-        upgradePageToHdInBackground(newPage);
-
-        // Let the user glimpse the crisp enhanced reveal (~140ms) before settling
-        await new Promise((r) => setTimeout(r, isReducedMotion() ? 20 : 150));
+        if (!needsManualCrop) {
+          upgradePageToHdInBackground(newPage);
+          await new Promise((r) => setTimeout(r, isReducedMotion() ? 20 : 140));
+        }
         hideFreezeEnhanceOverlay();
+        schedulePersistScanSession();
 
-        if (!hadPagesBefore || wasRetake) {
-          // Single-page instant feel: go straight to clean Result Screen (with glowing HD finish)
+        if (needsManualCrop) {
+          stopLiveCamera(false);
+          renderStudioUI();
+          renderLiveMultiPageStrip({ bump: true });
+          openCropEditorForPage(newPage, "Edges were uncertain — drag corners or edges, then tap Apply Crop");
+        } else if (!hadPagesBefore || wasRetake) {
           stopLiveCamera(false);
           setStageMode("preview");
           renderStudioUI();
           renderLiveMultiPageStrip({ bump: true });
         } else {
-          // User tapped "Keep scanning": keep camera open & bump the compact thumbnail badge
           renderStudioUI();
           renderLiveMultiPageStrip({ bump: true });
         }
@@ -5412,7 +5965,7 @@ function initPdfScanner() {
   }
   if (emptyCameraBtn) emptyCameraBtn.addEventListener("click", () => {
     retakeTargetIndex = null;
-    openLiveCamera();
+    triggerSystemCamera();
   });
   if (emptyGalleryBtn) emptyGalleryBtn.addEventListener("click", () => {
     retakeTargetIndex = null;
@@ -5420,7 +5973,7 @@ function initPdfScanner() {
   });
   if (addCameraBtn) addCameraBtn.addEventListener("click", () => {
     retakeTargetIndex = null;
-    openLiveCamera();
+    triggerSystemCamera();
   });
   if (addGalleryBtn) addGalleryBtn.addEventListener("click", () => {
     closeDrawers();
@@ -5449,47 +6002,58 @@ function initPdfScanner() {
       utils.showToast("Unsupported Photo", "Selected file was empty or not an image. Please try again.", "warning");
       return;
     }
-    if (!keepLiveOpen) {
-      utils.showLoader(`Enhancing (${filesArr.length} page${filesArr.length > 1 ? "s" : ""})…`, "text-cyan-400");
+    // If Android recreated the Activity while system camera was open, restore previous pages before appending
+    if (pages.length === 0 && !sessionRestoredOnce) {
+      await restorePersistedScanSession();
+    }
+    const useFreezeCard = !keepLiveOpen && (Boolean(fromCamera) || filesArr.length === 1);
+    if (!keepLiveOpen && !useFreezeCard) {
+      utils.showLoader(`Enhancing (${filesArr.length} pages)…`, "text-cyan-400");
       await new Promise((r) => setTimeout(r, 15));
     }
     let importedCount = 0;
+    let openCropForPageRef = null;
     try {
       const activeMode = scanSettings.scanMode || "document";
       const defaultMode = activeMode === "photo" ? "original" : (scanSettings.autoMagic || "magic");
       const shouldAutoCrop = scanSettings.autoCrop !== false && activeMode !== "photo";
       for (let fIdx = 0; fIdx < filesArr.length; fIdx++) {
         const file = filesArr[fIdx];
-        let originalBytes = new Uint8Array(0);
-        try {
-          if (typeof file.arrayBuffer === "function") {
-            originalBytes = new Uint8Array(await file.arrayBuffer());
-          }
-        } catch (bufErr) {
-          originalBytes = new Uint8Array(0);
+        const decoded = (fIdx === 0 && options.preloadedImg)
+          ? { img: await normalizeScanImageMemory(options.preloadedImg), storageBlob: file, wasDownscaled: false }
+          : await decodeScanBlobSafely(file);
+        const img = decoded.img;
+        const storageBlob = decoded.storageBlob || file;
+
+        // Instant frozen page with glowing border + "Enhancing..." while auto-crop & filter run
+        if (useFreezeCard && fIdx === 0) {
+          showFreezeEnhanceOverlayFromSource(img, "Enhancing…");
+          await new Promise((r) => setTimeout(r, 16));
         }
-        const rawImg = (fIdx === 0 && options.preloadedImg) ? options.preloadedImg : await loadImageFromFile(file);
-        const img = await normalizeScanImageMemory(rawImg);
-        let corners = [
-          { x: 0, y: 0 },
-          { x: 1, y: 0 },
-          { x: 1, y: 1 },
-          { x: 0, y: 1 }
-        ];
+
+        let corners = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
         let detConfidence = 1;
         let detLowConfidence = false;
         let detPartial = false;
+        let needsManualCrop = false;
         if (shouldAutoCrop) {
           if (fIdx === 0 && Array.isArray(options.preDetectedCorners) && options.preDetectedCorners.length === 4) {
             corners = options.preDetectedCorners;
             detConfidence = 0.85;
           } else {
-            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 480 });
+            // Run all detection strategies on ~720px copy in Web Worker; warp from full-res up to 3200px
+            const det = await cvUtils.detectDocumentCornersAsync(img, { maxDim: 720 });
             if (det && Array.isArray(det.corners) && det.corners.length === 4) {
               corners = det.corners;
-              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.7;
-              detLowConfidence = Boolean(det.lowConfidence);
+              detConfidence = typeof det.confidence === "number" ? det.confidence : 0.35;
+              detLowConfidence = Boolean(det.lowConfidence) || !det.detected || detConfidence < 0.50 || det.strategy === "best-guess";
               detPartial = Boolean(det.partialPage);
+              needsManualCrop = detLowConfidence;
+            } else {
+              corners = cvUtils.defaultCorners();
+              detConfidence = 0.15;
+              detLowConfidence = true;
+              needsManualCrop = true;
             }
           }
         }
@@ -5497,7 +6061,8 @@ function initPdfScanner() {
         const newPage = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           originalImg: img,
-          originalBytes: originalBytes.length > 0 && img === rawImg ? originalBytes : new Uint8Array(0),
+          originalBlob: storageBlob,
+          originalBytes: new Uint8Array(0),
           originalMime: guessedMime,
           corners,
           autoCorners: corners.map((c) => ({ x: c.x, y: c.y })),
@@ -5506,7 +6071,8 @@ function initPdfScanner() {
           partialPage: detPartial,
           scanMode: activeMode,
           isFullPage: isCornersFullPage(corners),
-          pendingAutoRotate: activeMode !== "photo",
+          manualCropped: false,
+          pendingAutoRotate: activeMode !== "photo" && !needsManualCrop,
           warpedCanvas: null,
           cleanupStrokes: [],
           filter: defaultMode,
@@ -5518,11 +6084,14 @@ function initPdfScanner() {
           thumbDataUrl: "",
           hdJpegBytes: null,
           hdExportKey: "",
-          hdUpgrading: true,
+          hdUpgrading: !needsManualCrop,
           _hdVersion: 0,
           _hdPromise: null
         };
         await refreshPagePreview(newPage, { fastPass: true, scheduleHd: false });
+        if (useFreezeCard && !needsManualCrop) {
+          revealQuickPreviewInFreezeOverlay(newPage.previewDataUrl);
+        }
         if (retakeTargetIndex !== null && pages[retakeTargetIndex]) {
           pages[retakeTargetIndex] = newPage;
           activeIndex = retakeTargetIndex;
@@ -5531,24 +6100,49 @@ function initPdfScanner() {
           pages.push(newPage);
           activeIndex = pages.length - 1;
         }
-        upgradePageToHdInBackground(newPage);
+        if (needsManualCrop) {
+          openCropForPageRef = newPage;
+        } else {
+          upgradePageToHdInBackground(newPage);
+        }
         importedCount += 1;
       }
       if (importedCount > 0) {
+        if (useFreezeCard && !openCropForPageRef) {
+          await new Promise((r) => setTimeout(r, isReducedMotion() ? 20 : 140));
+        }
+        hideFreezeEnhanceOverlay();
         if (isLiveCamOpen() && !keepLiveOpen) stopLiveCamera(false);
-        setStageMode("preview");
-        renderStudioUI();
-        renderLiveMultiPageStrip({ bump: true });
+        schedulePersistScanSession();
+        if (openCropForPageRef && !keepLiveOpen) {
+          activeIndex = pages.indexOf(openCropForPageRef);
+          if (activeIndex < 0) activeIndex = pages.length - 1;
+          renderStudioUI();
+          renderLiveMultiPageStrip({ bump: true });
+          openCropEditorForPage(
+            openCropForPageRef,
+            openCropForPageRef.partialPage
+              ? "Partial page detected — drag corners or edges, then tap Apply Crop"
+              : "Edges were uncertain — drag corners or edges, then tap Apply Crop"
+          );
+        } else {
+          setStageMode("preview");
+          renderStudioUI();
+          renderLiveMultiPageStrip({ bump: true });
+        }
       }
     } catch (err) {
       console.error("Scan ingest error:", err);
+      hideFreezeEnhanceOverlay();
       utils.showToast("Scan Error", "Could not read photo. Try another image.", "error");
     } finally {
       retakeTargetIndex = null;
-      if (!keepLiveOpen) utils.hideLoader();
+      hideFreezeEnhanceOverlay();
+      if (!keepLiveOpen && !useFreezeCard) utils.hideLoader();
     }
   }
   cameraInput.addEventListener("change", (e) => {
+    try { localStorage.removeItem("oneora_sys_cam_target_v1"); } catch (err) {}
     const fl = e.target.files ? Array.from(e.target.files) : [];
     handleIncomingScanFiles(fl, true, { keepLiveOpen: false });
     cameraInput.value = "";
@@ -5563,9 +6157,29 @@ function initPdfScanner() {
     if (!localUrl || localUrl === lastRecoveredScanUrl) return "ok";
     lastRecoveredScanUrl = localUrl;
     try {
-      const openTool = window.openOneoraTool || window.openPdfBondhuTool;
+      let camTarget = null;
+      try {
+        const rawT = localStorage.getItem("oneora_sys_cam_target_v1");
+        if (rawT) camTarget = JSON.parse(rawT);
+      } catch (e0) {}
+      try { localStorage.removeItem("oneora_sys_cam_target_v1"); } catch (e1) {}
+      if (camTarget && camTarget.target === "gpscam" && Date.now() - Number(camTarget.ts || 0) < 15 * 60 * 1000) {
+        const openTool = window.openOneoraTool;
+        if (typeof openTool === "function") {
+          openTool("oneoraCamToolsTool", { sub: "gpscam", noAutoCam: true });
+        }
+        if (window.OneoraCamTools && typeof window.OneoraCamTools.handleRecoveredGpsPhoto === "function") {
+          await window.OneoraCamTools.handleRecoveredGpsPhoto(localUrl);
+          return "ok";
+        }
+      }
+      const openTool = window.openOneoraTool;
       if (typeof openTool === "function") {
         openTool("pdfScanner", { instantCamera: false, keepSession: true });
+      }
+      // Restore previously scanned pages from IndexedDB first if Android recreated the Activity
+      if (pages.length === 0) {
+        await restorePersistedScanSession();
       }
       const resp = await fetch(localUrl, { cache: "no-store" });
       if (!resp.ok) {
@@ -5791,8 +6405,25 @@ function initPdfScanner() {
         }
         if (renderedCanvas) releaseCanvasMemory(renderedCanvas);
       }
-      const titleStr = (docTitleInput && docTitleInput.value.trim()) || "ONEORA Scan";
-      const safeFileBase = titleStr.replace(/[^a-zA-Z0-9 _-]+/g, "").trim().replace(/\s+/g, "_") || "ONEORA_Scan";
+      const autoBase = formatAutoScanBaseName();
+      const rawName = (userEditedDocTitle && docTitleInput && docTitleInput.value.trim()) ? docTitleInput.value.trim() : autoBase;
+      const safeFileBase = rawName.replace(/[^a-zA-Z0-9 _-]+/g, "").trim().replace(/\s+/g, "_") || autoBase;
+      const metaTitle = (metaTitleInput && metaTitleInput.value.trim()) || rawName;
+      const metaAuthor = (metaAuthorInput && metaAuthorInput.value.trim()) || "";
+      const metaSubject = (metaSubjectInput && metaSubjectInput.value.trim()) || "";
+      const nowDate = /* @__PURE__ */ new Date();
+      try {
+        if (metaTitle) pdfDoc.setTitle(metaTitle);
+        if (metaAuthor) {
+          pdfDoc.setAuthor(metaAuthor);
+          try { localStorage.setItem("oneora_default_author", metaAuthor); } catch (e) {}
+        }
+        if (metaSubject) pdfDoc.setSubject(metaSubject);
+        pdfDoc.setCreator("ONEORA Document Scanner");
+        pdfDoc.setProducer("ONEORA Offline Suite");
+        pdfDoc.setCreationDate(nowDate);
+        pdfDoc.setModificationDate(nowDate);
+      } catch (metaErr) {}
       const bytes = await pdfDoc.save();
       const blob = new Blob([bytes], { type: "application/pdf" });
       const formatTag = exportFormat === "png" ? "PNG lossless" : `JPEG ${Math.round(exportQuality * 100)}%`;
@@ -5803,7 +6434,7 @@ function initPdfScanner() {
         bytes,
         blob,
         filename: `${safeFileBase}.pdf`,
-        titleStr,
+        titleStr: metaTitle,
         formatTag,
         ocrTag
       };
@@ -5825,24 +6456,21 @@ function initPdfScanner() {
     savePdfBtn.disabled = true;
     if (typeof window.haptic === "function") window.haptic("medium");
     try {
+      // Save immediately with auto filename ONEORA_Scan_YYYY-MM-DD_HHMM.pdf (no Title/Author/Date popup by default)
       const compiled = await compileScannerPdfDocument(true);
-      const res = await utils.savePdfWithMetadata(compiled.pdfDoc, compiled.filename, compiled.titleStr);
-      if (res && res.saved) {
-        savePdfBtn.setAttribute("data-morph-state", "success");
-        if (typeof window.haptic === "function") window.haptic("success");
-        const savedPageCount = pages.length;
-        utils.showToast("Saved to Downloads", `"${res.filename}" (${savedPageCount} page${savedPageCount > 1 ? "s" : ""}) saved to Downloads.`);
-        resetScannerSession();
-        setTimeout(() => {
-          savePdfBtn.setAttribute("data-morph-state", "idle");
-          savePdfBtn.disabled = false;
-          savePdfMorphBusy = false;
-        }, 1250);
-      } else {
+      utils.downloadBlob(compiled.blob, compiled.filename);
+      savePdfBtn.setAttribute("data-morph-state", "success");
+      if (typeof window.haptic === "function") window.haptic("success");
+      const savedPageCount = pages.length;
+      const kbSize = Math.max(1, Math.round(compiled.blob.size / 1024));
+      const sizeLabel = kbSize >= 1024 ? `${(kbSize / 1024).toFixed(2)} MB` : `${kbSize} KB`;
+      utils.showToast("Saved to Downloads", `"${compiled.filename}" (${savedPageCount} page${savedPageCount > 1 ? "s" : ""}, ${sizeLabel}) saved.`);
+      resetScannerSession();
+      setTimeout(() => {
         savePdfBtn.setAttribute("data-morph-state", "idle");
         savePdfBtn.disabled = false;
         savePdfMorphBusy = false;
-      }
+      }, 1050);
     } catch (err) {
       console.error("Scanner export failed:", err);
       savePdfBtn.setAttribute("data-morph-state", "error");
@@ -5894,8 +6522,8 @@ function initPdfScanner() {
       if (typeof window.haptic === "function") window.haptic("medium");
       try {
         const compiled = await compileScannerPdfDocument(false);
-        if (typeof window.saveBlobToPdfBondhuVault === "function") {
-          await window.saveBlobToPdfBondhuVault(compiled.blob, compiled.filename, "application/pdf", "Personal");
+        if (typeof window.saveBlobToOneoraVault === "function") {
+          await window.saveBlobToOneoraVault(compiled.blob, compiled.filename, "application/pdf", "Personal");
           if (typeof window.haptic === "function") window.haptic("success");
           utils.showToast("Saved to Vault", `"${compiled.filename}" encrypted and stored in your Vault.`);
           resetScannerSession();
@@ -6180,77 +6808,118 @@ function initPdfScanner() {
         runAllBtn.disabled = true;
         runAllBtn.textContent = "Running…";
       }
-      if (statusText) statusText.textContent = `Running Stage 2 + Stage 3 pipeline (${filterLabels[selectedMode] || selectedMode}) on 10 sample photos…`;
+      const isAllFiltersMode = selectedMode === "all";
+      const activeSamples = isAllFiltersMode ? samples.slice(0, 5) : samples;
+      const filterList = isAllFiltersMode ? ["magic", "color", "gray", "bw", "original"] : [selectedMode];
+      if (statusText) {
+        statusText.textContent = isAllFiltersMode
+          ? "Running all 5 filters on 5 sample images…"
+          : `Running pipeline (${filterLabels[selectedMode] || selectedMode}) on ${activeSamples.length} sample photos…`;
+      }
       resultsGrid.innerHTML = "";
       let passedSamples = 0;
       let totalMs = 0;
       try {
-        for (let sIdx = 0; sIdx < samples.length; sIdx++) {
-          const s = samples[sIdx];
+        for (let sIdx = 0; sIdx < activeSamples.length; sIdx++) {
+          const s = activeSamples[sIdx];
           const srcCanvas = buildSamplePhotoCanvas(s.id);
           const t0 = performance.now();
           const det = await cvUtils.detectDocumentCornersAsync(srcCanvas, { maxDim: 720 });
           const tDetect = Math.round(performance.now() - t0);
-          const t1 = performance.now();
-          const outCanvas = await cvUtils.warpAndEnhanceAsync(srcCanvas, det.corners, {
-            maxDim: 960,
-            filter: selectedMode,
-            brightness: 0,
-            contrast: 0,
-            sharpness: 0,
-            isFullPage: Boolean(det.isFullPage),
-            scanMode: "document",
-            trimEdge: true,
-            autoRotate: false
-          });
-          const tEnhance = Math.round(performance.now() - t1);
-          totalMs += (tDetect + tEnhance);
-          const stats = analyzeEnhancedCanvas(outCanvas, s.checkGreen);
           const beforeUrl = renderBeforeWithQuad(srcCanvas, det.corners);
-          const afterUrl = outCanvas.toDataURL("image/jpeg", 0.92);
-          releaseCanvasMemory(srcCanvas);
-          releaseCanvasMemory(outCanvas);
           const confPct = Math.round((det.confidence || 0) * 100);
-          if (confPct >= 55) passedSamples++;
-          const greenBadge = stats.greenKept === null ? "" : stats.greenKept
-            ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">Green Signature Kept</span>'
-            : '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Chroma Low (' + (filterLabels[selectedMode] || selectedMode) + ')</span>';
-          const partialBadge = det.partialPage
-            ? '<span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-700 font-bold">Partial Page Flagged</span>'
-            : "";
+          if (confPct >= 50) passedSamples++;
+
+          const outputs = [];
+          for (let fIdx = 0; fIdx < filterList.length; fIdx++) {
+            const fm = filterList[fIdx];
+            const t1 = performance.now();
+            const outCanvas = await cvUtils.warpAndEnhanceAsync(srcCanvas, det.corners, {
+              maxDim: 960,
+              filter: fm,
+              brightness: 0,
+              contrast: 0,
+              sharpness: 0,
+              isFullPage: Boolean(det.isFullPage),
+              scanMode: "document",
+              trimEdge: true,
+              autoRotate: false
+            });
+            const tEnh = Math.round(performance.now() - t1);
+            totalMs += tEnh;
+            const stats = analyzeEnhancedCanvas(outCanvas, s.checkGreen);
+            const afterUrl = outCanvas.toDataURL("image/jpeg", 0.90);
+            releaseCanvasMemory(outCanvas);
+            outputs.push({ mode: fm, label: filterLabels[fm] || fm, url: afterUrl, ms: tEnh, stats });
+          }
+          totalMs += tDetect;
+          releaseCanvasMemory(srcCanvas);
+
           const card = document.createElement("div");
           card.className = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 space-y-2.5";
-          card.innerHTML = `
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h4 class="text-xs font-extrabold text-slate-900 dark:text-white">${s.title}</h4>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">${s.desc}</p>
-              </div>
-              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${confPct >= 55 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}">Conf ${confPct}%</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
+          if (isAllFiltersMode) {
+            const tilesHtml = outputs.map((o) => `
               <div class="space-y-1">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Before (+ Detected Quad)</div>
-                <img src="${beforeUrl}" alt="Before ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-slate-900 border border-slate-300 dark:border-slate-700" />
+                <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 truncate">${o.label} · ${o.stats.whitePct}% white · ${o.ms}ms</div>
+                <img src="${o.url}" alt="${o.label} ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-white border border-indigo-200 dark:border-indigo-700" />
               </div>
-              <div class="space-y-1">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">After (${filterLabels[selectedMode] || selectedMode})</div>
-                <img src="${afterUrl}" alt="After ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-white border border-indigo-200 dark:border-indigo-700" />
+            `).join("");
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-extrabold text-slate-900 dark:text-white">${s.title}</h4>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">${s.desc} · Detect ${tDetect}ms (${det.strategy || "auto"})</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${confPct >= 50 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}">Conf ${confPct}%</span>
               </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Detect ${tDetect}ms</span>
-              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Enhance ${tEnhance}ms</span>
-              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Paper White ${stats.whitePct}%</span>
-              <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${det.strategy || "auto"} · ${det.engine || "purejs"}</span>
-              ${greenBadge}
-              ${partialBadge}
-            </div>
-          `;
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                <div class="space-y-1">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Before (+ Quad)</div>
+                  <img src="${beforeUrl}" alt="Before ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-slate-900 border border-slate-300 dark:border-slate-700" />
+                </div>
+                ${tilesHtml}
+              </div>
+            `;
+          } else {
+            const o = outputs[0];
+            const greenBadge = o.stats.greenKept === null ? "" : o.stats.greenKept
+              ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">Green Signature Kept</span>'
+              : '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">Chroma Low (' + o.label + ')</span>';
+            const partialBadge = det.partialPage
+              ? '<span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-700 font-bold">Partial Page Flagged</span>'
+              : "";
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-extrabold text-slate-900 dark:text-white">${s.title}</h4>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">${s.desc}</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${confPct >= 50 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}">Conf ${confPct}%</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="space-y-1">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Before (+ Detected Quad)</div>
+                  <img src="${beforeUrl}" alt="Before ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-slate-900 border border-slate-300 dark:border-slate-700" />
+                </div>
+                <div class="space-y-1">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">After (${o.label})</div>
+                  <img src="${o.url}" alt="After ${s.title}" class="w-full aspect-[3/4] object-contain rounded-xl bg-white border border-indigo-200 dark:border-indigo-700" />
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Detect ${tDetect}ms</span>
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Enhance ${o.ms}ms</span>
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Paper White ${o.stats.whitePct}%</span>
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${det.strategy || "auto"} · ${det.engine || "purejs"}</span>
+                ${greenBadge}
+                ${partialBadge}
+              </div>
+            `;
+          }
           resultsGrid.appendChild(card);
         }
-        const avgMs = Math.round(totalMs / samples.length);
-        if (statusText) statusText.textContent = `Done: ${passedSamples}/10 locked (${Math.round(passedSamples * 10)}%) · avg ${avgMs}ms/page · ${filterLabels[selectedMode] || selectedMode}`;
+        const avgMs = Math.round(totalMs / Math.max(1, activeSamples.length));
+        if (statusText) statusText.textContent = `Done: ${passedSamples}/${activeSamples.length} locked · avg ${avgMs}ms/sample`;
       } catch (err) {
         console.error("Debug lab failed:", err);
         if (statusText) statusText.textContent = "Pipeline test encountered an error. Please retry.";
@@ -6258,7 +6927,7 @@ function initPdfScanner() {
         isRunning = false;
         if (runAllBtn) {
           runAllBtn.disabled = false;
-          runAllBtn.textContent = "Run All 10 Samples";
+          runAllBtn.textContent = "Run Pipeline";
         }
       }
     }
@@ -6785,6 +7454,9 @@ function initPdfCompressor() {
       zoomTitle.textContent = `${currentFile.name} (Page 1 of ${totalPages})`;
       zoomModal.classList.remove("hidden");
       zoomModal.classList.add("flex");
+      if (window.OneoraNav) {
+        window.OneoraNav.push("modal:pdfCompressZoomModal", closeZoom, { kind: "modal", elementId: "pdfCompressZoomModal" });
+      }
       c.width = c.height = 0;
     } catch (err) {
       console.error(err);
@@ -6800,6 +7472,7 @@ function initPdfCompressor() {
     }
   });
   function closeZoom() {
+    if (window.OneoraNav) window.OneoraNav.remove("modal:pdfCompressZoomModal");
     zoomModal.classList.add("hidden");
     zoomModal.classList.remove("flex");
     zoomImg.src = "";
@@ -8421,7 +9094,7 @@ function initPdfMetadataTool() {
       const finalDate = !isNaN(parsedDate.getTime()) ? parsedDate : /* @__PURE__ */ new Date();
       doc.setCreationDate(finalDate);
       doc.setModificationDate(/* @__PURE__ */ new Date());
-      doc.setCreator("ONEORA by Suman Nayak");
+      doc.setCreator("ONEORA");
       const outBytes = await doc.save();
       const blob = new Blob([outBytes], { type: "application/pdf" });
       const base = currentFile.name.replace(/\.pdf$/i, "");
@@ -8446,305 +9119,263 @@ function initPdfSigVerify() {
   const cardsWrap = document.getElementById("sigVerifyCards");
   const downloadReportBtn = document.getElementById("sigVerifyDownloadReportBtn");
   if (!input || !resultWrap) return;
+
   let lastReportText = "";
   let lastReportFileName = "Signature_Verification_Report.txt";
+
+  function tr(key, fallback) {
+    if (window.OneoraI18n && typeof window.OneoraI18n.t === "function") {
+      const val = window.OneoraI18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback != null ? fallback : key;
+  }
+
   function escapeHtml(str) {
-    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
-  function decodePdfString(raw) {
-    if (!raw) return "";
-    const trimmed = raw.trim();
-    if (trimmed.startsWith("(") && trimmed.endsWith(")")) {
-      let inner = trimmed.slice(1, -1);
-      inner = inner.replace(/\\([()\\])/g, "$1").replace(/\\n/g, " ").replace(/\\r/g, "");
-      if (inner.length >= 2 && inner.charCodeAt(0) === 254 && inner.charCodeAt(1) === 255) {
-        let out = "";
-        for (let i = 2; i + 1 < inner.length; i += 2) {
-          out += String.fromCharCode(inner.charCodeAt(i) << 8 | inner.charCodeAt(i + 1));
-        }
-        return out.trim();
-      }
-      return inner.trim();
+
+  function formatDateDisplay(d) {
+    if (!d || !(d instanceof Date) || Number.isNaN(d.getTime())) return "Not specified";
+    try {
+      return d.toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    } catch (e) {
+      return d.toISOString();
     }
-    if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
-      const hex = trimmed.slice(1, -1).replace(/\s+/g, "");
-      if (hex.startsWith("feff") || hex.startsWith("FEFF")) {
-        let out2 = "";
-        for (let i = 4; i + 3 < hex.length; i += 4) {
-          out2 += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
-        }
-        return out2.trim();
-      }
-      let out = "";
-      for (let i = 0; i + 1 < hex.length; i += 2) {
-        const code = parseInt(hex.slice(i, i + 2), 16);
-        if (code >= 32 && code <= 126) out += String.fromCharCode(code);
-      }
-      return out.trim();
+  }
+
+  function renderBannerStatus(status, primarySigner) {
+    if (status === "no_signature") {
+      banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700";
+      badgeIcon.className = "shrink-0 p-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300";
+      badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      headline.className = "font-extrabold text-base text-slate-800 dark:text-white break-words";
+      headline.textContent = tr("sigVerifyStatusNoSig", "No digital signature found");
+      subtext.className = "text-xs mt-1 leading-relaxed text-slate-600 dark:text-slate-300";
+      subtext.textContent = tr("sigVerifySubNoSig", "This PDF has no embedded PKCS#7 / CMS signature dictionary.");
+      return;
     }
-    return trimmed;
-  }
-  function formatPdfDate(rawDate) {
-    const clean = decodePdfString(rawDate);
-    const m = clean.match(/D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([+-Z])?(\d{2})?'?(\d{2})?/);
-    if (!m) return clean || "Not specified";
-    const [, y, mo = "01", d = "01", hh = "00", mm = "00", ss = "00", tzSign = "", tzH = "", tzM = ""] = m;
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthName = months[Math.max(0, Math.min(11, parseInt(mo, 10) - 1))];
-    const tzStr = tzSign === "Z" ? " UTC" : tzSign && tzH ? ` (UTC${tzSign}${tzH}:${tzM || "00"})` : "";
-    return `${d} ${monthName} ${y}, ${hh}:${mm}:${ss}${tzStr}`;
-  }
-  function hexToBytes(hexStr) {
-    const clean = hexStr.replace(/\s+/g, "");
-    const len = Math.floor(clean.length / 2);
-    const out = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      out[i] = parseInt(clean.substr(i * 2, 2), 16) || 0;
+
+    if (status === "intact_trusted") {
+      banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700";
+      badgeIcon.className = "shrink-0 p-2 rounded-xl bg-emerald-600 text-white";
+      badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
+      headline.className = "font-extrabold text-base text-emerald-900 dark:text-emerald-200 break-words";
+      headline.textContent = `${tr("sigVerifyStatusIntactSigned", "Signature intact and signed by")} ${primarySigner || "Signer"}`;
+      subtext.className = "text-xs mt-1 leading-relaxed text-emerald-800 dark:text-emerald-300";
+      subtext.textContent = tr("sigVerifySubIntactTrusted", "ByteRange digest and public-key signature verified cleanly, chain matched a bundled trusted root, and no unauthorized bytes follow the signature. Revocation (CRL/OCSP) cannot be checked offline.");
+      return;
     }
-    return out;
-  }
-  function inspectPkcs7Der(hexPayload) {
-    const bytes = hexToBytes(hexPayload);
-    let actualLen = bytes.length;
-    while (actualLen > 0 && bytes[actualLen - 1] === 0) actualLen--;
-    const der = bytes.subarray(0, actualLen);
-    const hasValidDerHeader = der.length > 32 && der[0] === 48;
-    const oidPatterns = [
-      { label: "CN", seq: [6, 3, 85, 4, 3] },
-      { label: "O", seq: [6, 3, 85, 4, 10] },
-      { label: "OU", seq: [6, 3, 85, 4, 11] },
-      { label: "ST", seq: [6, 3, 85, 4, 8] },
-      { label: "C", seq: [6, 3, 85, 4, 6] }
-    ];
-    const found = { CN: [], O: [], OU: [], ST: [], C: [] };
-    for (let i = 0; i < der.length - 8; i++) {
-      for (const pat of oidPatterns) {
-        let match = true;
-        for (let k = 0; k < pat.seq.length; k++) {
-          if (der[i + k] !== pat.seq[k]) {
-            match = false;
-            break;
-          }
-        }
-        if (!match) continue;
-        const valStart = i + pat.seq.length;
-        const tag = der[valStart];
-        if (tag === 19 || tag === 12 || tag === 22 || tag === 20) {
-          let strLen = der[valStart + 1];
-          let strOff = valStart + 2;
-          if (strLen & 128) {
-            const numLenBytes = strLen & 127;
-            if (numLenBytes === 1 && strOff < der.length) {
-              strLen = der[strOff];
-              strOff += 1;
-            } else {
-              continue;
-            }
-          }
-          if (strLen > 0 && strLen < 140 && strOff + strLen <= der.length) {
-            let text = "";
-            try {
-              text = new TextDecoder("utf-8", { fatal: false }).decode(der.subarray(strOff, strOff + strLen)).trim();
-            } catch (e) {
-              text = "";
-            }
-            if (text && !found[pat.label].includes(text)) {
-              found[pat.label].push(text);
-            }
-          }
-        }
-      }
+
+    if (status === "untrusted_offline") {
+      banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700";
+      badgeIcon.className = "shrink-0 p-2 rounded-xl bg-sky-600 text-white";
+      badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      headline.className = "font-extrabold text-base text-sky-950 dark:text-sky-200 break-words";
+      headline.textContent = tr("sigVerifyStatusUntrustedOffline", "Signed, but trust cannot be confirmed offline");
+      subtext.className = "text-xs mt-1 leading-relaxed text-sky-900 dark:text-sky-300";
+      subtext.textContent = tr("sigVerifySubUntrusted", "Cryptographic signature and ByteRange digest are intact, but trust cannot be confirmed offline because the root certificate is unknown/not in the bundled store, expired, or revocation cannot be checked offline.");
+      return;
     }
-    const hexLower = hexPayload.slice(0, Math.min(hexPayload.length, actualLen * 2)).toLowerCase();
-    let hashAlgo = "SHA-256 / PKCS#7";
-    if (hexLower.includes("608648016503040201")) hashAlgo = "SHA-256 (Strong)";
-    else if (hexLower.includes("608648016503040202")) hashAlgo = "SHA-384 (Strong)";
-    else if (hexLower.includes("608648016503040203")) hashAlgo = "SHA-512 (Strong)";
-    else if (hexLower.includes("2b0e03021a")) hashAlgo = "SHA-1 (Legacy)";
-    return {
-      hasValidDerHeader,
-      derBytesLength: actualLen,
-      found,
-      hashAlgo
-    };
+
+    if (status === "modified") {
+      banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700";
+      badgeIcon.className = "shrink-0 p-2 rounded-xl bg-amber-500 text-white";
+      badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+      headline.className = "font-extrabold text-base text-amber-900 dark:text-amber-200 break-words";
+      headline.textContent = tr("sigVerifyStatusModified", "Document changed after signing");
+      subtext.className = "text-xs mt-1 leading-relaxed text-amber-800 dark:text-amber-300";
+      subtext.textContent = tr("sigVerifySubModified", "A signature was found, but extra bytes were added or modified after the last signed ByteRange. Review post-signing changes carefully.");
+      return;
+    }
+
+    banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700";
+    badgeIcon.className = "shrink-0 p-2 rounded-xl bg-rose-600 text-white";
+    badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+    headline.className = "font-extrabold text-base text-rose-900 dark:text-rose-200 break-words";
+    headline.textContent = tr("sigVerifyStatusInvalid", "Signature invalid");
+    subtext.className = "text-xs mt-1 leading-relaxed text-rose-800 dark:text-rose-300";
+    subtext.textContent = tr("sigVerifySubInvalid", "Verification failed: document bytes inside the signed ByteRange do not match, CMS data is corrupted, or the cryptographic signature check failed.");
   }
-  function extractField(dictChunk, key) {
-    const regex = new RegExp(`\\/${key}\\s*(\\((?:\\\\.|[^\\\\()])*\\)|<[0-9A-Fa-f\\s]+>|\\/[^\\s\\/\\[\\]<>()]+)`, "m");
-    const m = dictChunk.match(regex);
-    if (!m) return "";
-    return m[1].startsWith("/") ? m[1].slice(1) : decodePdfString(m[1]);
+
+  function diagBadgeClass(st) {
+    if (st === "pass") return "bg-emerald-100 dark:bg-emerald-900/55 text-emerald-700 dark:text-emerald-300";
+    if (st === "warn") return "bg-amber-100 dark:bg-amber-900/55 text-amber-700 dark:text-amber-300";
+    return "bg-rose-100 dark:bg-rose-900/55 text-rose-700 dark:text-rose-300";
   }
+
+  function statusPillMeta(st) {
+    if (st === "intact_trusted") return { cls: "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300", label: "Intact · Trusted Root" };
+    if (st === "untrusted_offline") return { cls: "bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300", label: "Intact · Unconfirmed Trust" };
+    if (st === "modified") return { cls: "bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300", label: "Changed After Signing" };
+    return { cls: "bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300", label: "Signature Invalid" };
+  }
+
   input.addEventListener("change", async (e) => {
     var _a;
     const file = (_a = e.target.files) == null ? void 0 : _a[0];
     input.value = "";
     if (!file) return;
-    utils.showLoader("Inspecting PDF Digital Signatures...", "text-emerald-600");
+
+    utils.showLoader("Verifying PDF Digital Signatures...", "text-emerald-600");
     try {
-      const arrayBuf = await file.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuf);
-      const totalBytes = bytes.length;
-      let rawStr = "";
-      const chunkSize = 65536;
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        rawStr += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+      if (!window.OneoraPdfSig || typeof window.OneoraPdfSig.verifyPdfFile !== "function") {
+        throw new Error("Offline signature verification module unavailable.");
       }
-      fileNameEl.textContent = `${file.name} (${utils.formatBytes(totalBytes)})`;
-      const brRegex = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g;
-      const signatures = [];
-      let match;
-      while ((match = brRegex.exec(rawStr)) !== null) {
-        const b0 = parseInt(match[1], 10);
-        const b1 = parseInt(match[2], 10);
-        const b2 = parseInt(match[3], 10);
-        const b3 = parseInt(match[4], 10);
-        const startWin = Math.max(0, match.index - 1800);
-        const endWin = Math.min(rawStr.length, match.index + 32e3);
-        const windowChunk = rawStr.slice(startWin, endWin);
-        const metaChunk = rawStr.slice(startWin, Math.min(rawStr.length, match.index + 2400));
-        const subFilter = extractField(metaChunk, "SubFilter") || "adbe.pkcs7.detached";
-        const filter = extractField(metaChunk, "Filter") || "Adobe.PPKLite";
-        const signerName = extractField(metaChunk, "Name");
-        const reason = extractField(metaChunk, "Reason");
-        const location = extractField(metaChunk, "Location");
-        const signDate = formatPdfDate(extractField(metaChunk, "M"));
-        let contentsHex = "";
-        if (b1 < b2 && b2 <= totalBytes) {
-          const gapSlice = rawStr.slice(b1, b2).trim();
-          const hexMatch = gapSlice.match(/<([0-9A-Fa-f\s]+)>/);
-          if (hexMatch) contentsHex = hexMatch[1];
-        }
-        if (!contentsHex) {
-          const cMatch = windowChunk.match(/\/Contents\s*<([0-9A-Fa-f\s]+)>/);
-          if (cMatch) contentsHex = cMatch[1];
-        }
-        const derInfo = contentsHex ? inspectPkcs7Der(contentsHex) : { hasValidDerHeader: false, derBytesLength: 0, found: { CN: [], O: [], OU: [], ST: [], C: [] }, hashAlgo: "Unknown" };
-        const signedEnd = b2 + b3;
-        const trailingBytes = totalBytes - signedEnd;
-        const coversWholeDoc = b0 === 0 && b1 > 0 && b2 > b1 && trailingBytes >= 0 && trailingBytes <= 16;
-        const certCNs = derInfo.found.CN || [];
-        const certOrgs = derInfo.found.O || [];
-        const resolvedSigner = signerName || certCNs[certCNs.length - 1] || certCNs[0] || "Embedded Digital Signer";
-        const resolvedIssuer = certCNs.length > 1 ? certCNs[0] : certOrgs[0] || "Certificate Authority";
-        signatures.push({
-          index: signatures.length + 1,
-          b0,
-          b1,
-          b2,
-          b3,
-          coversWholeDoc,
-          trailingBytes,
-          filter,
-          subFilter,
-          signer: resolvedSigner,
-          issuer: resolvedIssuer,
-          organizations: certOrgs,
-          orgUnits: derInfo.found.OU || [],
-          countries: derInfo.found.C || [],
-          reason: reason || "Document Digitally Signed",
-          location: location || "Not specified",
-          signDate,
-          hashAlgo: derInfo.hashAlgo,
-          hasValidDerHeader: derInfo.hasValidDerHeader,
-          derBytesLength: derInfo.derBytesLength
-        });
-      }
+
+      fileNameEl.textContent = `${file.name} (${utils.formatBytes(file.size)})`;
+      const extraRoots = Array.isArray(window.__oneoraTestTrustedRoots) ? window.__oneoraTestTrustedRoots : undefined;
+      const report = await window.OneoraPdfSig.verifyPdfFile(file, { extraTrustedRoots: extraRoots });
+
       resultWrap.classList.remove("hidden");
       cardsWrap.innerHTML = "";
+
       const reportLines = [
         "====================================================",
-        "PDF BONDHU - DIGITAL SIGNATURE VERIFICATION REPORT",
+        "ONEORA - OFFLINE DIGITAL SIGNATURE VERIFICATION",
         "====================================================",
         `File Name      : ${file.name}`,
-        `File Size      : ${utils.formatBytes(totalBytes)} (${totalBytes} bytes)`,
-        `Checked On     : ${(/* @__PURE__ */ new Date()).toLocaleString()}`,
-        `Signatures     : ${signatures.length}`,
+        `File Size      : ${utils.formatBytes(report.fileSize)} (${report.fileSize} bytes)`,
+        `Checked On     : ${new Date().toISOString()}`,
+        `Signatures     : ${report.signatureCount}`,
+        `Overall Status : ${report.overallStatus}`,
+        "Note           : This is an offline integrity check. Legal validity & CRL/OCSP revocation are not checked.",
         "----------------------------------------------------"
       ];
-      if (signatures.length === 0) {
-        banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700";
-        badgeIcon.className = "shrink-0 p-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300";
-        badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
-        headline.className = "font-extrabold text-base text-slate-800 dark:text-white";
-        headline.textContent = "No Cryptographic Digital Signature Found";
-        subtext.className = "text-xs mt-1 leading-relaxed text-slate-600 dark:text-slate-300";
-        subtext.textContent = "This PDF does not contain an embedded PKCS#7 / CAdES digital signature block. If it is a scanned document or a re-printed PDF, the digital signature may have been flattened.";
-        reportLines.push("Status: NO DIGITAL SIGNATURE FOUND IN PDF.");
+
+      renderBannerStatus(report.overallStatus, report.primarySigner);
+
+      if (report.signatureCount === 0) {
+        reportLines.push("Status: NO DIGITAL SIGNATURE FOUND.");
       } else {
-        const latestSig = signatures[signatures.length - 1];
-        const allValidStructure = signatures.every((s) => s.hasValidDerHeader);
-        const intactFullFile = latestSig.coversWholeDoc && allValidStructure;
-        if (intactFullFile) {
-          banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700";
-          badgeIcon.className = "shrink-0 p-2 rounded-xl bg-emerald-600 text-white";
-          badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
-          headline.className = "font-extrabold text-base text-emerald-900 dark:text-emerald-200";
-          headline.textContent = `Digital Signature Verified · Document Intact (${signatures.length} Signature${signatures.length > 1 ? "s" : ""})`;
-          subtext.className = "text-xs mt-1 leading-relaxed text-emerald-800 dark:text-emerald-300";
-          subtext.textContent = "Valid PKCS#7 / X.509 cryptographic signature structure detected. Signed ByteRange covers 100% of the PDF with zero post-signing tampering detected.";
-        } else {
-          banner.className = "rounded-2xl p-4 border flex items-start gap-3.5 bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700";
-          badgeIcon.className = "shrink-0 p-2 rounded-xl bg-amber-500 text-white";
-          badgeIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
-          headline.className = "font-extrabold text-base text-amber-900 dark:text-amber-200";
-          headline.textContent = `Signature Present · Post-Signing Changes Detected (${signatures.length})`;
-          subtext.className = "text-xs mt-1 leading-relaxed text-amber-800 dark:text-amber-300";
-          subtext.textContent = "A digital signature was found, but additional bytes or incremental updates were appended after signing. Review the details below carefully.";
-        }
-        signatures.forEach((sig) => {
+        report.signatures.forEach((sig) => {
+          const pill = statusPillMeta(sig.status);
+          const cert = sig.certificate;
+          const chainInfo = sig.chainInfo;
+          const signTimeStr = sig.cmsSigningTime
+            ? formatDateDisplay(sig.cmsSigningTime)
+            : sig.pdfSigningDate
+              ? formatDateDisplay(sig.pdfSigningDate)
+              : "Not specified";
+          const validityStr = cert && (cert.notBefore || cert.notAfter)
+            ? `${formatDateDisplay(cert.notBefore)} → ${formatDateDisplay(cert.notAfter)}`
+            : "Not embedded";
+          const keyUsageStr = cert
+            ? ([].concat(cert.keyUsage || [], cert.extKeyUsage || [])).join(", ") || "Not specified"
+            : tr("sigVerifyNoCert", "No embedded signer certificate");
+          const integrityStr = sig.coversCurrentDoc
+            ? tr("sigVerifyIntactLabel", "Unmodified after signing (100% ByteRange)")
+            : sig.incrementalRevision
+              ? `${tr("sigVerifyIncrementalLabel", "Covered by later incremental signature update")} (+${sig.trailingBytes} B)`
+              : `${tr("sigVerifyModifiedLabel", "Modified after signing")} (${sig.trailingBytes} trailing bytes)`;
+
+          const chainHtml = chainInfo && chainInfo.chain && chainInfo.chain.length
+            ? chainInfo.chain.map((node, i) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] py-1.5 ${i > 0 ? "border-t border-slate-200/70 dark:border-slate-700/70" : ""}">
+                  <div class="min-w-0">
+                    <span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(i === 0 ? "Leaf" : node.selfSigned ? "Root" : `Intermediate #${i}`)}: ${escapeHtml(node.cn)}</span>
+                    ${node.o ? `<span class="text-slate-500 dark:text-slate-400"> · ${escapeHtml(node.o)}</span>` : ""}
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${node.trustedRoot ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300" : node.linkVerified === false ? "bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"}">
+                    ${node.trustedRoot ? escapeHtml(node.trustedRoot.category) : node.linkVerified === false ? "Chain Sig Invalid" : node.selfSigned ? "Self-Signed / Unknown Root" : "Embedded CA"}
+                  </span>
+                </div>
+              `).join("")
+            : `<p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(tr("sigVerifyNoCert", "No embedded signer certificate"))}</p>`;
+
+          const diagHtml = (sig.diagnostics || []).map((d) => `
+            <div class="flex items-start gap-2 text-[11px] leading-snug">
+              <span class="px-2 py-0.5 rounded-md font-extrabold uppercase text-[9.5px] shrink-0 ${diagBadgeClass(d.status)}">${escapeHtml(d.status)}</span>
+              <span class="text-slate-700 dark:text-slate-200 break-words">${escapeHtml(d.detail)}</span>
+            </div>
+          `).join("");
+
           const card = document.createElement("div");
           card.className = "rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 p-4 space-y-3";
           card.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
-              <div class="flex items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold ${sig.coversWholeDoc && sig.hasValidDerHeader ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300" : "bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300"}">Signature #${sig.index}</span>
-                <span class="font-extrabold text-sm text-slate-900 dark:text-white">${escapeHtml(sig.signer)}</span>
+              <div class="flex items-center gap-2 flex-wrap min-w-0">
+                <span class="px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold ${pill.cls}">Signature #${sig.index} · ${escapeHtml(pill.label)}</span>
+                <span class="font-extrabold text-sm text-slate-900 dark:text-white break-words">${escapeHtml(sig.signerName)}</span>
               </div>
-              <span class="text-[11px] font-bold ${sig.coversWholeDoc ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}">
-                ${sig.coversWholeDoc ? "ByteRange 100% Intact" : `+${sig.trailingBytes} bytes after signature`}
-              </span>
+              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-300 tabular-nums">${escapeHtml(sig.subFilter)} · ${escapeHtml(sig.hashAlgorithm || "")}</span>
             </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div><span class="text-slate-400 font-semibold block">Signed Date &amp; Time</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(sig.signDate)}</span></div>
-              <div><span class="text-slate-400 font-semibold block">Certificate Issuer / Authority</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(sig.issuer)}</span></div>
-              <div><span class="text-slate-400 font-semibold block">Organization(s)</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(sig.organizations.join(" · ") || "Not embedded")}</span></div>
-              <div><span class="text-slate-400 font-semibold block">Signature Standard &amp; Hash</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(sig.subFilter)} · ${escapeHtml(sig.hashAlgo)}</span></div>
-              <div><span class="text-slate-400 font-semibold block">Reason</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(sig.reason)}</span></div>
-              <div><span class="text-slate-400 font-semibold block">Location</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(sig.location)}</span></div>
-              <div class="sm:col-span-2"><span class="text-slate-400 font-semibold block">ByteRange Coverage &amp; Certificate Payload</span><span class="font-mono text-[11px] text-slate-600 dark:text-slate-300">[${sig.b0}, ${sig.b1}, ${sig.b2}, ${sig.b3}] · DER PKCS#7 Payload: ${sig.derBytesLength} bytes (${sig.hasValidDerHeader ? "Valid ASN.1" : "Invalid/Empty"})</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifySubject", "Signer Subject"))}</span><span class="font-bold text-slate-800 dark:text-slate-100 break-words">${escapeHtml(cert ? cert.subjectFull : sig.signerName)}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyIssuer", "Certificate Issuer"))}</span><span class="font-bold text-slate-800 dark:text-slate-100 break-words">${escapeHtml(cert ? cert.issuerFull : "Not embedded")}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifySerial", "Serial Number"))}</span><span class="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 break-all">${escapeHtml(cert ? cert.serialNumber : "N/A")}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyValidity", "Validity Dates"))}</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(validityStr)}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyKeyUsage", "Key Usage"))}</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(keyUsageStr)}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifySigningTime", "Signing Time"))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(signTimeStr)}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyReason", "Reason"))}</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(sig.reason || "Not specified")}</span></div>
+              <div><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyLocation", "Location"))}</span><span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(sig.location || "Not specified")}</span></div>
+              <div class="sm:col-span-2"><span class="text-slate-400 font-semibold block">${escapeHtml(tr("sigVerifyPostSignStatus", "Document Integrity"))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(integrityStr)}</span></div>
             </div>
+
+            <div class="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 p-3 space-y-1.5">
+              <div class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">${escapeHtml(tr("sigVerifyChainTitle", "Certificate Chain & Trust"))}</div>
+              ${chainHtml}
+              <p class="text-[10.5px] text-slate-500 dark:text-slate-400 pt-1">
+                ${escapeHtml(chainInfo && chainInfo.matchedTrustedRoot ? tr("sigVerifyRevocationOfflineNote", "Offline check only: online revocation (CRL/OCSP) was not queried.") : tr("sigVerifyRootUnknownNote", "Root CA is unknown or not in the bundled CCA India / PDF root list; revocation (CRL/OCSP) cannot be checked offline."))}
+              </p>
+            </div>
+
+            <details class="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700 p-3" open>
+              <summary class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer select-none">${escapeHtml(tr("sigVerifyDiagTitle", "Verification Diagnostics"))}</summary>
+              <div class="mt-2.5 space-y-1.5 sig-verify-diag-list">${diagHtml}</div>
+            </details>
           `;
           cardsWrap.appendChild(card);
+
           reportLines.push(
-            `Signature #${sig.index}:`,
-            `  Signer         : ${sig.signer}`,
-            `  Issuer / CA    : ${sig.issuer}`,
-            `  Organizations  : ${sig.organizations.join(", ") || "N/A"}`,
-            `  Signed Date    : ${sig.signDate}`,
-            `  Reason         : ${sig.reason}`,
-            `  Location       : ${sig.location}`,
-            `  Format / Hash  : ${sig.subFilter} (${sig.hashAlgo})`,
-            `  ByteRange      : [${sig.b0}, ${sig.b1}, ${sig.b2}, ${sig.b3}]`,
-            `  File Integrity : ${sig.coversWholeDoc ? "INTACT (100% file covered)" : `MODIFIED (${sig.trailingBytes} trailing bytes)`}`,
-            `  PKCS#7 ASN.1   : ${sig.hasValidDerHeader ? `VALID (${sig.derBytesLength} bytes)` : "INVALID"}`,
+            `Signature #${sig.index} [${sig.status}]:`,
+            `  Signer Subject : ${cert ? cert.subjectFull : sig.signerName}`,
+            `  Issuer         : ${cert ? cert.issuerFull : "N/A"}`,
+            `  Serial         : ${cert ? cert.serialNumber : "N/A"}`,
+            `  Validity       : ${validityStr}`,
+            `  Key Usage      : ${keyUsageStr}`,
+            `  Signing Time   : ${signTimeStr}`,
+            `  Reason         : ${sig.reason || "Not specified"}`,
+            `  Location       : ${sig.location || "Not specified"}`,
+            `  Format / Alg   : ${sig.subFilter} · ${sig.signatureAlgorithm || sig.hashAlgorithm}`,
+            `  ByteRange      : [${sig.byteRange.join(", ")}]`,
+            `  Integrity      : ${integrityStr}`,
+            `  Trusted Root   : ${chainInfo && chainInfo.matchedTrustedRoot ? chainInfo.matchedTrustedRoot.name : "Not matched / Unknown offline"}`,
+            "  Diagnostics    :",
+            ...(sig.diagnostics || []).map((d) => `    [${String(d.status).toUpperCase()}] ${d.detail}`),
             "----------------------------------------------------"
           );
         });
       }
+
       lastReportText = reportLines.join("\n");
       lastReportFileName = `${file.name.replace(/\.pdf$/i, "")}_Signature_Report.txt`;
       utils.showToast(
-        signatures.length > 0 ? "Inspection Complete" : "No Signature Found",
-        signatures.length > 0 ? `Detected ${signatures.length} digital signature(s) in PDF.` : "This PDF has no embedded digital signature.",
-        signatures.length > 0 ? "success" : "info"
+        report.signatureCount > 0 ? "Verification Complete" : tr("sigVerifyStatusNoSig", "No digital signature found"),
+        report.signatureCount > 0 ? `${report.signatureCount} signature(s) checked offline.` : tr("sigVerifySubNoSig", "No digital signature found in PDF."),
+        report.overallStatus === "intact_trusted" ? "success" : report.overallStatus === "invalid" || report.overallStatus === "modified" ? "error" : "info"
       );
     } catch (err) {
       console.error(err);
-      utils.showToast("Error", "Could not inspect this PDF file.", "error");
+      utils.showToast("Verification Error", err && err.message ? err.message : "Could not verify this PDF file.", "error");
     } finally {
       utils.hideLoader();
     }
   });
+
   if (downloadReportBtn) {
     downloadReportBtn.addEventListener("click", () => {
       if (!lastReportText) return;
@@ -9204,9 +9835,24 @@ function initPassportMaker() {
   const input = document.getElementById("passportPhotoInput");
   const presetSelect = document.getElementById("passportSizePreset");
   const bgColorSelect = document.getElementById("passportBgColor");
-  const bgTolWrap = document.getElementById("passportBgTolWrap");
-  const bgTolSlider = document.getElementById("passportBgTolerance");
-  const bgTolVal = document.getElementById("passportBgTolVal");
+  const bgCustomInput = document.getElementById("passportBgCustomColor");
+  const bgPresetBtns = document.querySelectorAll("[data-passport-bg-preset]");
+  const featherWrap = document.getElementById("passportFeatherWrap");
+  const featherSlider = document.getElementById("passportFeather");
+  const featherVal = document.getElementById("passportFeatherVal");
+  const openBrushBtn = document.getElementById("passportOpenBrushBtn");
+  const statusBanner = document.getElementById("passportStatusBanner");
+  const statusTitle = document.getElementById("passportStatusTitle");
+  const statusHint = document.getElementById("passportStatusHint");
+  const brushPanel = document.getElementById("passportBrushPanel");
+  const brushCanvas = document.getElementById("passportBrushCanvas");
+  const brushEraseBtn = document.getElementById("passportBrushEraseBtn");
+  const brushRestoreBtn = document.getElementById("passportBrushRestoreBtn");
+  const brushSizeSlider = document.getElementById("passportBrushSize");
+  const brushSizeVal = document.getElementById("passportBrushSizeVal");
+  const brushUndoBtn = document.getElementById("passportBrushUndoBtn");
+  const brushResetBtn = document.getElementById("passportBrushResetBtn");
+  const brushDoneBtn = document.getElementById("passportBrushDoneBtn");
   const zoomSlider = document.getElementById("passportZoom");
   const zoomVal = document.getElementById("passportZoomVal");
   const offsetYSlider = document.getElementById("passportOffsetY");
@@ -9221,8 +9867,15 @@ function initPassportMaker() {
   const dlSheetJpgBtn = document.getElementById("passportDownloadSheetJpgBtn");
   const dimsMeta = document.getElementById("passportDimensionsMeta");
   const singleCanvas = document.getElementById("passportSingleCanvas");
+  const beforeCanvas = document.getElementById("passportBeforeCanvas");
+  const compareLine = document.getElementById("passportCompareLine");
+  const beforeBadge = document.getElementById("passportBeforeBadge");
+  const afterBadge = document.getElementById("passportAfterBadge");
+  const compareWrap = document.getElementById("passportCompareWrap");
+  const compareSlider = document.getElementById("passportCompareSlider");
   const sheetCanvas = document.getElementById("passportSheetCanvas");
   if (!input || !singleCanvas || !sheetCanvas) return;
+
   const PRESETS = {
     india: { name: "India_Passport_35x45mm", wMm: 35, hMm: 45, pxW: 413, pxH: 531 },
     pan: { name: "PAN_Card_25x35mm", wMm: 25, hMm: 35, pxW: 295, pxH: 413 },
@@ -9230,6 +9883,8 @@ function initPassportMaker() {
     stamp: { name: "Stamp_Size_20x25mm", wMm: 20, hMm: 25, pxW: 236, pxH: 295 }
   };
   const SHEET_LAYOUTS = {
+    a4_4: { pageMmW: 210, pageMmH: 297, cols: 2, rows: 2, count: 4, label: "A4_4_Photos" },
+    a4_6: { pageMmW: 210, pageMmH: 297, cols: 3, rows: 2, count: 6, label: "A4_6_Photos" },
     a4_8: { pageMmW: 210, pageMmH: 297, cols: 4, rows: 2, count: 8, label: "A4_8_Photos" },
     a4_12: { pageMmW: 210, pageMmH: 297, cols: 4, rows: 3, count: 12, label: "A4_12_Photos" },
     a4_24: { pageMmW: 210, pageMmH: 297, cols: 4, rows: 6, count: 24, label: "A4_24_Photos" },
@@ -9237,182 +9892,372 @@ function initPassportMaker() {
     "4x6_6": { pageMmW: 152.4, pageMmH: 101.6, cols: 3, rows: 2, count: 6, label: "4x6_6_Photos" },
     "4x6_8": { pageMmW: 152.4, pageMmH: 101.6, cols: 4, rows: 2, count: 8, label: "4x6_8_Photos" }
   };
+
   let sourceImg = null;
+  let sourceObjectUrl = "";
+  let currentPhotoGen = 0;
+  let segData = null; // { ok, reason, workCanvas, maskCanvas, autoMaskCopy, workW, workH }
+  let segPromise = null;
+  let renderSeq = 0;
+  let activeRenderPromise = Promise.resolve();
+  let hasManualMaskEdits = false;
+  let maskUndoStack = [];
+  let brushMode = "erase";
+  let brushOpen = false;
+  let isPainting = false;
+  let lastBrushPt = null;
   let processedBgCanvas = null;
   let lastBgKey = "";
-  function hexToRgb(hex) {
-    const clean = hex.replace("#", "");
-    return [
-      parseInt(clean.slice(0, 2), 16) || 255,
-      parseInt(clean.slice(2, 4), 16) || 255,
-      parseInt(clean.slice(4, 6), 16) || 255
-    ];
+  let lastBgFailedUniform = false;
+
+  function tp(key, fallback) {
+    return window.OneoraI18n && typeof window.OneoraI18n.t === "function"
+      ? window.OneoraI18n.t(key, fallback)
+      : fallback;
   }
-  function buildBgReplacedCanvas(img, targetHex, tolerance) {
-    const maxDim = 680;
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.max(1, Math.round(img.naturalWidth * scale));
-    const h = Math.max(1, Math.round(img.naturalHeight * scale));
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, w, h);
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const data = imgData.data;
-    const [tr, tg, tb] = hexToRgb(targetHex);
-    const seedCoords = [
-      [2, 2],
-      [w - 3, 2],
-      [Math.floor(w / 2), 2],
-      [2, Math.floor(h * 0.25)],
-      [w - 3, Math.floor(h * 0.25)],
-      [2, Math.floor(h * 0.5)],
-      [w - 3, Math.floor(h * 0.5)]
-    ];
-    const seeds = seedCoords.map(([sx, sy]) => {
-      const idx = (Math.max(0, Math.min(h - 1, sy)) * w + Math.max(0, Math.min(w - 1, sx))) * 4;
-      return [data[idx], data[idx + 1], data[idx + 2]];
+
+  function getResolvedBgOption() {
+    const raw = (bgColorSelect && bgColorSelect.value) || "original";
+    if (raw === "original") return { mode: "original", hex: "#ffffff" };
+    if (raw === "custom") {
+      return { mode: "custom", hex: (bgCustomInput && bgCustomInput.value) || "#cbe4ff" };
+    }
+    return { mode: raw, hex: raw };
+  }
+
+  function syncBgPresetPills() {
+    const raw = (bgColorSelect && bgColorSelect.value) || "original";
+    bgPresetBtns.forEach((btn) => {
+      const val = btn.getAttribute("data-passport-bg-preset");
+      const active = val === raw;
+      btn.classList.toggle("ring-2", active);
+      btn.classList.toggle("ring-sky-500", active);
+      btn.classList.toggle("border-sky-500", active);
     });
-    const tolSq = tolerance * 2.15 * (tolerance * 2.15);
-    const visited = new Uint8Array(w * h);
-    const bgMask = new Uint8Array(w * h);
-    const queue = new Int32Array(w * h);
-    let head = 0;
-    let tail = 0;
-    const enqueue = (px, py) => {
-      const pIdx = py * w + px;
-      if (visited[pIdx]) return;
-      visited[pIdx] = 1;
-      queue[tail++] = pIdx;
-    };
-    for (let x = 0; x < w; x++) enqueue(x, 0);
-    for (let y = 0; y < h; y++) {
-      enqueue(0, y);
-      enqueue(w - 1, y);
-    }
-    const matchesBg = (r, g, b, refR, refG, refB) => {
-      const dr = r - refR;
-      const dg = g - refG;
-      const db = b - refB;
-      if (dr * dr + dg * dg + db * db <= tolSq * 0.72) return true;
-      for (let s = 0; s < seeds.length; s++) {
-        const sr = r - seeds[s][0];
-        const sg = g - seeds[s][1];
-        const sb = b - seeds[s][2];
-        if (sr * sr + sg * sg + sb * sb <= tolSq) return true;
-      }
-      return false;
-    };
-    while (head < tail) {
-      const pIdx = queue[head++];
-      const px = pIdx % w;
-      const py = (pIdx - px) / w;
-      const dIdx = pIdx * 4;
-      const r = data[dIdx];
-      const g = data[dIdx + 1];
-      const b = data[dIdx + 2];
-      if (!matchesBg(r, g, b, r, g, b)) continue;
-      bgMask[pIdx] = 1;
-      const neighbors = [
-        [px - 1, py],
-        [px + 1, py],
-        [px, py - 1],
-        [px, py + 1]
-      ];
-      for (let n = 0; n < 4; n++) {
-        const nx = neighbors[n][0];
-        const ny = neighbors[n][1];
-        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-        const nIdx = ny * w + nx;
-        if (visited[nIdx]) continue;
-        const nd = nIdx * 4;
-        if (matchesBg(data[nd], data[nd + 1], data[nd + 2], r, g, b)) {
-          visited[nIdx] = 1;
-          queue[tail++] = nIdx;
-        }
-      }
-    }
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const pIdx = y * w + x;
-        const dIdx = pIdx * 4;
-        if (bgMask[pIdx]) {
-          data[dIdx] = tr;
-          data[dIdx + 1] = tg;
-          data[dIdx + 2] = tb;
-        } else if (x > 0 && x < w - 1 && y > 0 && y < h - 1) {
-          const borderTouch = bgMask[pIdx - 1] + bgMask[pIdx + 1] + bgMask[pIdx - w] + bgMask[pIdx + w];
-          if (borderTouch >= 2) {
-            data[dIdx] = Math.round(data[dIdx] * 0.55 + tr * 0.45);
-            data[dIdx + 1] = Math.round(data[dIdx + 1] * 0.55 + tg * 0.45);
-            data[dIdx + 2] = Math.round(data[dIdx + 2] * 0.55 + tb * 0.45);
-          }
-        }
-      }
-    }
-    ctx.putImageData(imgData, 0, 0);
+  }
+
+  function showWarning(titleText, hintText) {
+    if (!statusBanner || !statusTitle || !statusHint) return;
+    statusTitle.textContent = titleText || "";
+    statusHint.textContent = hintText || "";
+    statusBanner.classList.remove("hidden");
+  }
+
+  function hideWarning() {
+    if (statusBanner) statusBanner.classList.add("hidden");
+  }
+
+  function cloneCanvas(src) {
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0);
     return c;
   }
-  function renderStudio() {
-    const preset = PRESETS[(presetSelect == null ? void 0 : presetSelect.value) || "india"] || PRESETS.india;
-    const layout = SHEET_LAYOUTS[(sheetLayoutSelect == null ? void 0 : sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
-    const bgVal = (bgColorSelect == null ? void 0 : bgColorSelect.value) || "original";
-    const tol = parseInt((bgTolSlider == null ? void 0 : bgTolSlider.value) || "38", 10) || 38;
-    const zoom = (parseInt((zoomSlider == null ? void 0 : zoomSlider.value) || "100", 10) || 100) / 100;
-    const offX = parseInt((offsetXSlider == null ? void 0 : offsetXSlider.value) || "0", 10) || 0;
-    const offY = parseInt((offsetYSlider == null ? void 0 : offsetYSlider.value) || "0", 10) || 0;
-    const addBorder = Boolean(borderCheckbox == null ? void 0 : borderCheckbox.checked);
-    if (bgTolWrap) bgTolWrap.classList.toggle("hidden", bgVal === "original");
-    if (bgTolVal) bgTolVal.textContent = String(tol);
-    if (zoomVal) zoomVal.textContent = `${Math.round(zoom * 100)}%`;
-    if (offsetXVal) offsetXVal.textContent = String(offX);
-    if (offsetYVal) offsetYVal.textContent = String(offY);
-    if (dimsMeta) dimsMeta.textContent = `${preset.wMm} × ${preset.hMm} mm · ${preset.pxW} × ${preset.pxH} px (300 DPI)`;
-    singleCanvas.width = preset.pxW;
-    singleCanvas.height = preset.pxH;
-    const sCtx = singleCanvas.getContext("2d");
-    sCtx.fillStyle = bgVal === "original" ? "#ffffff" : bgVal;
-    sCtx.fillRect(0, 0, singleCanvas.width, singleCanvas.height);
-    if (sourceImg) {
-      let drawSource = sourceImg;
-      if (bgVal !== "original") {
-        const key = `${bgVal}_${tol}_${sourceImg.src.slice(0, 40)}`;
-        if (key !== lastBgKey || !processedBgCanvas) {
-          processedBgCanvas = buildBgReplacedCanvas(sourceImg, bgVal, tol);
-          lastBgKey = key;
-        }
-        drawSource = processedBgCanvas;
+
+  function pushUndoSnapshot() {
+    if (!segData || !segData.maskCanvas) return;
+    const ctx = segData.maskCanvas.getContext("2d", { willReadFrequently: true });
+    maskUndoStack.push(ctx.getImageData(0, 0, segData.maskCanvas.width, segData.maskCanvas.height));
+    if (maskUndoStack.length > 12) maskUndoStack.shift();
+  }
+
+  function syncBrushButtons() {
+    if (brushEraseBtn) {
+      const isE = brushMode === "erase";
+      brushEraseBtn.className = isE
+        ? "px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold min-h-[36px] shadow-sm"
+        : "px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold min-h-[36px]";
+    }
+    if (brushRestoreBtn) {
+      const isR = brushMode === "restore";
+      brushRestoreBtn.className = isR
+        ? "px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold min-h-[36px] shadow-sm"
+        : "px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold min-h-[36px]";
+    }
+    if (brushSizeVal && brushSizeSlider) {
+      brushSizeVal.textContent = String(brushSizeSlider.value || 24);
+    }
+  }
+
+  function renderBrushPreview() {
+    if (!brushOpen || !brushCanvas || !segData || !segData.workCanvas || !segData.maskCanvas) return;
+    const w = segData.workW;
+    const h = segData.workH;
+    if (brushCanvas.width !== w || brushCanvas.height !== h) {
+      brushCanvas.width = w;
+      brushCanvas.height = h;
+    }
+    const ctx = brushCanvas.getContext("2d");
+    const { hex } = getResolvedBgOption();
+
+    // Subtle checkerboard tint blended with target BG makes brushed regions clear even on white walls
+    ctx.fillStyle = hex || "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(100, 116, 139, 0.14)";
+    const cell = Math.max(10, Math.round(w / 28));
+    for (let y = 0; y < h; y += cell) {
+      for (let x = ((y / cell) % 2) * cell; x < w; x += cell * 2) {
+        ctx.fillRect(x, y, cell, cell);
       }
+    }
+
+    const fg = document.createElement("canvas");
+    fg.width = w;
+    fg.height = h;
+    const fgCtx = fg.getContext("2d");
+    fgCtx.drawImage(segData.workCanvas, 0, 0, w, h);
+    fgCtx.globalCompositeOperation = "destination-in";
+    fgCtx.drawImage(segData.maskCanvas, 0, 0, w, h);
+    ctx.drawImage(fg, 0, 0, w, h);
+  }
+
+  function setBrushOpen(open) {
+    brushOpen = Boolean(open && sourceImg && segData && segData.maskCanvas);
+    if (brushPanel) brushPanel.classList.toggle("hidden", !brushOpen);
+    if (brushOpen) {
+      syncBrushButtons();
+      renderBrushPreview();
+    }
+  }
+
+  function updateCompareOverlay(hasComparison) {
+    const pct = parseInt((compareSlider && compareSlider.value) || "50", 10);
+    if (beforeCanvas) {
+      beforeCanvas.classList.toggle("hidden", !hasComparison);
+      beforeCanvas.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+    }
+    if (compareLine) {
+      compareLine.classList.toggle("hidden", !hasComparison);
+      compareLine.style.left = `${pct}%`;
+    }
+    if (beforeBadge) beforeBadge.classList.toggle("hidden", !hasComparison);
+    if (afterBadge) afterBadge.classList.toggle("hidden", !hasComparison);
+    if (compareWrap) compareWrap.classList.toggle("hidden", !hasComparison);
+  }
+
+  function drawCroppedToCanvas(targetCanvas, drawSource, bgFill, preset, zoom, offX, offY, addBorder) {
+    targetCanvas.width = preset.pxW;
+    targetCanvas.height = preset.pxH;
+    const ctx = targetCanvas.getContext("2d");
+    ctx.fillStyle = bgFill;
+    ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+    if (drawSource) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       const srcW = drawSource.width || drawSource.naturalWidth;
       const srcH = drawSource.height || drawSource.naturalHeight;
-      const baseScale = Math.max(singleCanvas.width / srcW, singleCanvas.height / srcH);
+      const baseScale = Math.max(targetCanvas.width / srcW, targetCanvas.height / srcH);
       const finalScale = baseScale * zoom;
       const drawW = srcW * finalScale;
       const drawH = srcH * finalScale;
-      const dx = (singleCanvas.width - drawW) / 2 + offX / 100 * singleCanvas.width;
-      const dy = (singleCanvas.height - drawH) / 2 + offY / 100 * singleCanvas.height;
-      sCtx.drawImage(drawSource, dx, dy, drawW, drawH);
+      const dx = (targetCanvas.width - drawW) / 2 + (offX / 100) * targetCanvas.width;
+      const dy = (targetCanvas.height - drawH) / 2 + (offY / 100) * targetCanvas.height;
+      ctx.drawImage(drawSource, dx, dy, drawW, drawH);
     } else {
-      sCtx.fillStyle = "#e2e8f0";
-      sCtx.beginPath();
-      sCtx.arc(singleCanvas.width / 2, singleCanvas.height * 0.36, singleCanvas.width * 0.2, 0, Math.PI * 2);
-      sCtx.fill();
-      sCtx.beginPath();
-      sCtx.ellipse(singleCanvas.width / 2, singleCanvas.height * 0.84, singleCanvas.width * 0.36, singleCanvas.height * 0.26, 0, Math.PI, Math.PI * 2);
-      sCtx.fill();
-      sCtx.fillStyle = "#64748b";
-      sCtx.font = "bold 24px system-ui, sans-serif";
-      sCtx.textAlign = "center";
-      sCtx.fillText("Upload Photo", singleCanvas.width / 2, singleCanvas.height * 0.94);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(targetCanvas.width / 2, targetCanvas.height * 0.36, targetCanvas.width * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(targetCanvas.width / 2, targetCanvas.height * 0.84, targetCanvas.width * 0.36, targetCanvas.height * 0.26, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#64748b";
+      ctx.font = "bold 24px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Upload Photo", targetCanvas.width / 2, targetCanvas.height * 0.94);
     }
+
     if (addBorder) {
-      sCtx.strokeStyle = "#0f172a";
-      sCtx.lineWidth = Math.max(2, Math.round(singleCanvas.width * 8e-3));
-      sCtx.strokeRect(sCtx.lineWidth / 2, sCtx.lineWidth / 2, singleCanvas.width - sCtx.lineWidth, singleCanvas.height - sCtx.lineWidth);
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = Math.max(2, Math.round(targetCanvas.width * 0.008));
+      ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, targetCanvas.width - ctx.lineWidth, targetCanvas.height - ctx.lineWidth);
     }
-    renderSheetToCanvas(sheetCanvas, layout, preset, 3.2);
   }
+
+  async function ensureSegmentationForCurrentPhoto() {
+    if (!sourceImg || !window.OneoraPassportSeg) return null;
+    if (segData) return segData;
+    if (segPromise) return segPromise;
+
+    const myGen = currentPhotoGen;
+    utils.showLoader(tp("passportSegmenting", "Detecting person & hair edges offline…"), "text-sky-600");
+    segPromise = (async () => {
+      try {
+        const res = await window.OneoraPassportSeg.segmentPortrait(sourceImg);
+        if (myGen !== currentPhotoGen) return null;
+        segData = {
+          ok: res.ok,
+          reason: res.reason,
+          fgRatio: res.fgRatio,
+          faceDetected: res.faceDetected,
+          workCanvas: res.workCanvas,
+          maskCanvas: res.maskCanvas,
+          autoMaskCopy: cloneCanvas(res.maskCanvas),
+          workW: res.workW,
+          workH: res.workH
+        };
+        maskUndoStack = [];
+        hasManualMaskEdits = false;
+        if (!res.ok) {
+          showWarning(
+            tp("passportDetectFail", "Could not detect the person automatically"),
+            tp("passportDetectFailHint", "Use the Erase / Restore brush below to touch up the background manually.")
+          );
+          utils.showToast(
+            tp("passportDetectFail", "Could not detect the person automatically"),
+            tp("passportDetectFailHint", "Use the Erase / Restore brush below to touch up the background manually."),
+            "warning"
+          );
+          setBrushOpen(true);
+        } else {
+          hideWarning();
+        }
+        return segData;
+      } catch (err) {
+        console.error("Passport segmentation error:", err);
+        if (myGen !== currentPhotoGen) return null;
+        const natW = sourceImg.naturalWidth || sourceImg.width;
+        const natH = sourceImg.naturalHeight || sourceImg.height;
+        const scale = Math.min(1, 1024 / Math.max(natW, natH));
+        const workW = Math.max(1, Math.round(natW * scale));
+        const workH = Math.max(1, Math.round(natH * scale));
+        const wc = document.createElement("canvas");
+        wc.width = workW;
+        wc.height = workH;
+        wc.getContext("2d").drawImage(sourceImg, 0, 0, workW, workH);
+        const mc = window.OneoraPassportSeg.createOpaqueMaskCanvas(workW, workH);
+        segData = {
+          ok: false,
+          reason: "error",
+          fgRatio: 0,
+          faceDetected: false,
+          workCanvas: wc,
+          maskCanvas: mc,
+          autoMaskCopy: cloneCanvas(mc),
+          workW,
+          workH
+        };
+        showWarning(
+          tp("passportDetectFail", "Could not detect the person automatically"),
+          tp("passportDetectFailHint", "Use the Erase / Restore brush below to touch up the background manually.")
+        );
+        setBrushOpen(true);
+        return segData;
+      } finally {
+        if (myGen === currentPhotoGen) segPromise = null;
+        utils.hideLoader();
+      }
+    })();
+    return segPromise;
+  }
+
+  function recomputeBgCanvasSync(bgHex, featherPx, forceRebuild) {
+    if (!sourceImg || !segData || !window.OneoraPassportSeg) return null;
+    if (!segData.ok && !hasManualMaskEdits) {
+      lastBgFailedUniform = false;
+      return null;
+    }
+    const key = `${bgHex}_${featherPx.toFixed(1)}_${hasManualMaskEdits ? "manual" : "auto"}_${currentPhotoGen}`;
+    if (!forceRebuild && key === lastBgKey && processedBgCanvas) {
+      return processedBgCanvas;
+    }
+    const comp = window.OneoraPassportSeg.compositeFullResolution(
+      sourceImg,
+      segData.maskCanvas,
+      bgHex,
+      { featherPx }
+    );
+    lastBgKey = key;
+    if (!comp.ok && comp.rejectedUniform) {
+      processedBgCanvas = null;
+      lastBgFailedUniform = true;
+      showWarning(
+        tp("passportUniformReject", "Background change produced a mostly solid image, so your original photo was kept."),
+        tp("passportDetectFailHint", "Use the Erase / Restore brush below to touch up the background manually.")
+      );
+      utils.showToast(
+        tp("passportBgLabel", "Background"),
+        tp("passportUniformReject", "Background change produced a mostly solid image, so your original photo was kept."),
+        "warning"
+      );
+      return null;
+    }
+    lastBgFailedUniform = false;
+    processedBgCanvas = comp.canvas;
+    if (segData.ok) hideWarning();
+    return processedBgCanvas;
+  }
+
+  function renderStudio(forceComposite = false) {
+    const mySeq = ++renderSeq;
+    const p = (async () => {
+      const preset = PRESETS[(presetSelect && presetSelect.value) || "india"] || PRESETS.india;
+      const layout = SHEET_LAYOUTS[(sheetLayoutSelect && sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
+      const { mode: bgMode, hex: bgHex } = getResolvedBgOption();
+      const featherPx = Math.max(1, Math.min(2, parseFloat((featherSlider && featherSlider.value) || "1.5") || 1.5));
+      const zoom = (parseInt((zoomSlider && zoomSlider.value) || "100", 10) || 100) / 100;
+      const offX = parseInt((offsetXSlider && offsetXSlider.value) || "0", 10) || 0;
+      const offY = parseInt((offsetYSlider && offsetYSlider.value) || "0", 10) || 0;
+      const addBorder = Boolean(borderCheckbox && borderCheckbox.checked);
+
+      syncBgPresetPills();
+      if (featherWrap) featherWrap.classList.toggle("hidden", bgMode === "original");
+      if (featherVal) featherVal.textContent = `${featherPx.toFixed(1)} px`;
+      if (openBrushBtn) openBrushBtn.disabled = !sourceImg || bgMode === "original";
+      if (zoomVal) zoomVal.textContent = `${Math.round(zoom * 100)}%`;
+      if (offsetXVal) offsetXVal.textContent = String(offX);
+      if (offsetYVal) offsetYVal.textContent = String(offY);
+      if (dimsMeta) dimsMeta.textContent = `${preset.wMm} × ${preset.hMm} mm · ${preset.pxW} × ${preset.pxH} px (300 DPI)`;
+
+      if (bgMode === "original") {
+        hideWarning();
+        setBrushOpen(false);
+      }
+
+      let drawSource = sourceImg;
+      let showingReplaced = false;
+
+      if (sourceImg && bgMode !== "original") {
+        await ensureSegmentationForCurrentPhoto();
+        if (mySeq !== renderSeq) return;
+        const composited = recomputeBgCanvasSync(bgHex, featherPx, forceComposite);
+        if (composited) {
+          drawSource = composited;
+          showingReplaced = true;
+        } else {
+          drawSource = sourceImg;
+          showingReplaced = false;
+        }
+      }
+
+      if (mySeq !== renderSeq) return;
+      drawCroppedToCanvas(
+        singleCanvas,
+        drawSource,
+        bgMode === "original" ? "#ffffff" : bgHex,
+        preset,
+        zoom,
+        offX,
+        offY,
+        addBorder
+      );
+
+      if (sourceImg && showingReplaced && beforeCanvas) {
+        drawCroppedToCanvas(beforeCanvas, sourceImg, "#ffffff", preset, zoom, offX, offY, addBorder);
+        updateCompareOverlay(true);
+      } else {
+        updateCompareOverlay(false);
+      }
+
+      if (brushOpen) renderBrushPreview();
+      renderSheetToCanvas(sheetCanvas, layout, preset, 3.2);
+    })();
+    activeRenderPromise = p;
+    return p;
+  }
+
   function renderSheetToCanvas(targetCanvas, layout, preset, pxPerMm) {
     const sheetW = Math.round(layout.pageMmW * pxPerMm);
     const sheetH = Math.round(layout.pageMmH * pxPerMm);
@@ -9450,41 +10295,178 @@ function initPassportMaker() {
       }
     }
   }
+
+  function paintBrushAtEvent(e) {
+    if (!brushCanvas || !segData || !segData.maskCanvas || !window.OneoraPassportSeg) return;
+    const rect = brushCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = ((e.clientX - rect.left) / rect.width) * segData.maskCanvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * segData.maskCanvas.height;
+    const baseR = parseInt((brushSizeSlider && brushSizeSlider.value) || "24", 10) || 24;
+    const scaledR = Math.max(4, baseR * (segData.maskCanvas.width / Math.max(220, rect.width)));
+
+    if (lastBrushPt) {
+      const dx = x - lastBrushPt.x;
+      const dy = y - lastBrushPt.y;
+      const dist = Math.hypot(dx, dy);
+      const step = Math.max(2, scaledR * 0.35);
+      const steps = Math.max(1, Math.ceil(dist / step));
+      for (let s = 1; s <= steps; s++) {
+        const ix = lastBrushPt.x + (dx * s) / steps;
+        const iy = lastBrushPt.y + (dy * s) / steps;
+        window.OneoraPassportSeg.applyBrushStroke(segData.maskCanvas, ix, iy, scaledR, brushMode);
+      }
+    } else {
+      window.OneoraPassportSeg.applyBrushStroke(segData.maskCanvas, x, y, scaledR, brushMode);
+    }
+    lastBrushPt = { x, y };
+    hasManualMaskEdits = true;
+    renderBrushPreview();
+  }
+
+  if (brushCanvas) {
+    brushCanvas.addEventListener("pointerdown", (e) => {
+      if (!brushOpen || !segData) return;
+      e.preventDefault();
+      try { brushCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+      pushUndoSnapshot();
+      isPainting = true;
+      lastBrushPt = null;
+      paintBrushAtEvent(e);
+    });
+    brushCanvas.addEventListener("pointermove", (e) => {
+      if (!isPainting) return;
+      e.preventDefault();
+      paintBrushAtEvent(e);
+    });
+    const finishStroke = () => {
+      if (!isPainting) return;
+      isPainting = false;
+      lastBrushPt = null;
+      renderStudio(true);
+    };
+    brushCanvas.addEventListener("pointerup", finishStroke);
+    brushCanvas.addEventListener("pointercancel", finishStroke);
+  }
+
+  if (openBrushBtn) {
+    openBrushBtn.addEventListener("click", async () => {
+      if (!sourceImg) return;
+      if (bgColorSelect && bgColorSelect.value === "original") {
+        bgColorSelect.value = "#ffffff";
+      }
+      await ensureSegmentationForCurrentPhoto();
+      setBrushOpen(!brushOpen);
+    });
+  }
+  if (brushDoneBtn) brushDoneBtn.addEventListener("click", () => {
+    setBrushOpen(false);
+    renderStudio(true);
+  });
+  if (brushEraseBtn) brushEraseBtn.addEventListener("click", () => {
+    brushMode = "erase";
+    syncBrushButtons();
+  });
+  if (brushRestoreBtn) brushRestoreBtn.addEventListener("click", () => {
+    brushMode = "restore";
+    syncBrushButtons();
+  });
+  if (brushSizeSlider) brushSizeSlider.addEventListener("input", syncBrushButtons);
+  if (brushUndoBtn) brushUndoBtn.addEventListener("click", () => {
+    if (!segData || !segData.maskCanvas || !maskUndoStack.length) return;
+    const prev = maskUndoStack.pop();
+    segData.maskCanvas.getContext("2d", { willReadFrequently: true }).putImageData(prev, 0, 0);
+    hasManualMaskEdits = true;
+    renderBrushPreview();
+    renderStudio(true);
+  });
+  if (brushResetBtn) brushResetBtn.addEventListener("click", () => {
+    if (!segData || !segData.autoMaskCopy) return;
+    pushUndoSnapshot();
+    segData.maskCanvas = cloneCanvas(segData.autoMaskCopy);
+    hasManualMaskEdits = false;
+    renderBrushPreview();
+    renderStudio(true);
+  });
+
+  if (compareSlider) {
+    compareSlider.addEventListener("input", () => {
+      const pct = parseInt(compareSlider.value || "50", 10);
+      if (beforeCanvas) beforeCanvas.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+      if (compareLine) compareLine.style.left = `${pct}%`;
+    });
+  }
+
+  bgPresetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.getAttribute("data-passport-bg-preset");
+      if (bgColorSelect && val) {
+        bgColorSelect.value = val;
+        renderStudio(false);
+      }
+    });
+  });
+
+  if (bgCustomInput) {
+    bgCustomInput.addEventListener("input", () => {
+      if (bgColorSelect) bgColorSelect.value = "custom";
+      renderStudio(true);
+    });
+    bgCustomInput.addEventListener("change", () => {
+      if (bgColorSelect) bgColorSelect.value = "custom";
+      renderStudio(true);
+    });
+  }
+
   input.addEventListener("change", (e) => {
-    var _a;
-    const file = (_a = e.target.files) == null ? void 0 : _a[0];
+    const file = e.target.files && e.target.files[0];
     input.value = "";
     if (!file) return;
+    if (sourceObjectUrl) {
+      try { URL.revokeObjectURL(sourceObjectUrl); } catch (err) {}
+    }
     const url = URL.createObjectURL(file);
+    sourceObjectUrl = url;
     const img = new Image();
     img.onload = () => {
+      currentPhotoGen++;
       sourceImg = img;
+      segData = null;
+      hasManualMaskEdits = false;
+      maskUndoStack = [];
       processedBgCanvas = null;
       lastBgKey = "";
+      lastBgFailedUniform = false;
+      hideWarning();
+      setBrushOpen(false);
       dlSingleBtn.disabled = false;
       dlSheetPdfBtn.disabled = false;
       dlSheetJpgBtn.disabled = false;
-      renderStudio();
+      if (openBrushBtn) openBrushBtn.disabled = getResolvedBgOption().mode === "original";
+      renderStudio(false);
       utils.showToast("Portrait Loaded", "Adjust Zoom, Position, or Background Color live.");
     };
     img.src = url;
   });
-  [presetSelect, bgColorSelect, bgTolSlider, zoomSlider, offsetXSlider, offsetYSlider, borderCheckbox, sheetLayoutSelect].forEach((el) => {
+
+  [presetSelect, bgColorSelect, featherSlider, zoomSlider, offsetXSlider, offsetYSlider, borderCheckbox, sheetLayoutSelect].forEach((el) => {
     if (!el) return;
-    el.addEventListener("input", renderStudio);
-    el.addEventListener("change", renderStudio);
+    el.addEventListener("input", () => renderStudio(false));
+    el.addEventListener("change", () => renderStudio(false));
   });
+
   dlSingleBtn.addEventListener("click", async () => {
     if (!sourceImg) return;
-    const preset = PRESETS[(presetSelect == null ? void 0 : presetSelect.value) || "india"] || PRESETS.india;
-    const targetKb = parseInt((targetKbInput == null ? void 0 : targetKbInput.value) || "0", 10) || 0;
+    await activeRenderPromise;
+    const preset = PRESETS[(presetSelect && presetSelect.value) || "india"] || PRESETS.india;
+    const targetKb = parseInt((targetKbInput && targetKbInput.value) || "0", 10) || 0;
     utils.showLoader(targetKb > 0 ? `Exporting ${targetKb} KB Passport Photo...` : "Exporting HD Passport Photo...", "text-sky-600");
     try {
       let blob;
       if (targetKb > 0) {
         const tmpImg = new Image();
         tmpImg.src = singleCanvas.toDataURL("image/png");
-        await new Promise((resolve) => tmpImg.onload = resolve);
+        await new Promise((resolve) => { tmpImg.onload = resolve; });
         blob = await reduceCanvasToExactKb(tmpImg, targetKb);
       } else {
         blob = await new Promise((resolve) => singleCanvas.toBlob(resolve, "image/jpeg", 0.96));
@@ -9499,10 +10481,12 @@ function initPassportMaker() {
       utils.hideLoader();
     }
   });
+
   dlSheetPdfBtn.addEventListener("click", async () => {
     if (!sourceImg) return;
-    const preset = PRESETS[(presetSelect == null ? void 0 : presetSelect.value) || "india"] || PRESETS.india;
-    const layout = SHEET_LAYOUTS[(sheetLayoutSelect == null ? void 0 : sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
+    await activeRenderPromise;
+    const preset = PRESETS[(presetSelect && presetSelect.value) || "india"] || PRESETS.india;
+    const layout = SHEET_LAYOUTS[(sheetLayoutSelect && sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
     utils.showLoader("Generating Print-Ready PDF Sheet...", "text-sky-600");
     try {
       const MM_TO_PT = 72 / 25.4;
@@ -9556,10 +10540,12 @@ function initPassportMaker() {
       utils.hideLoader();
     }
   });
+
   dlSheetJpgBtn.addEventListener("click", async () => {
     if (!sourceImg) return;
-    const preset = PRESETS[(presetSelect == null ? void 0 : presetSelect.value) || "india"] || PRESETS.india;
-    const layout = SHEET_LAYOUTS[(sheetLayoutSelect == null ? void 0 : sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
+    await activeRenderPromise;
+    const preset = PRESETS[(presetSelect && presetSelect.value) || "india"] || PRESETS.india;
+    const layout = SHEET_LAYOUTS[(sheetLayoutSelect && sheetLayoutSelect.value) || "a4_12"] || SHEET_LAYOUTS.a4_12;
     utils.showLoader("Rendering 300 DPI Print Sheet JPG...", "text-sky-600");
     try {
       const hdCanvas = document.createElement("canvas");
@@ -9576,5 +10562,6 @@ function initPassportMaker() {
       utils.hideLoader();
     }
   });
-  renderStudio();
+
+  renderStudio(false);
 }

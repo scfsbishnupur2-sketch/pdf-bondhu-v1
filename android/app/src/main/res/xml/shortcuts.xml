@@ -9,7 +9,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="pdfReaderTool" />
         </intent>
     </shortcut>
@@ -23,7 +23,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="oneoraPlannerTab" />
         </intent>
     </shortcut>
@@ -37,7 +37,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="oneoraMoneyTab" />
         </intent>
     </shortcut>
@@ -51,7 +51,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="pdfScanner" />
         </intent>
     </shortcut>
@@ -65,7 +65,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="pdfIncreaseSize" />
         </intent>
     </shortcut>
@@ -79,7 +79,7 @@
         <intent
             android:action="com.oneora.app.ACTION_SHORTCUT"
             android:targetPackage="com.oneora.app"
-            android:targetClass="com.nayak.pdfbondhu.MainActivity">
+            android:targetClass="com.oneora.app.MainActivity">
             <extra android:name="shortcut_tool" android:value="imageIncreaseSize" />
         </intent>
     </shortcut>

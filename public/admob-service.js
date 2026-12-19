@@ -84,6 +84,4 @@
     }
   };
   global.OneoraAdService = OneoraAdService;
-  // Backward-compatible alias
-  global.PDFBondhuMonetization = OneoraAdService;
 })(window);

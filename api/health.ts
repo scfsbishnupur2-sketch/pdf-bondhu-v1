@@ -6,7 +6,8 @@ export default function handler(req: IncomingMessage, res: ServerResponse): void
     'https://appassets.androidplatform.net',
     'capacitor://localhost',
     'http://localhost',
-    'https://pdf-bondhu-v1.vercel.app',
+    'https://oneora.app',
+    'https://www.oneora.app',
   ]);
   const isGithubPages = /^https:\/\/[a-z0-9-]+\.github\.io$/i.test(origin);
   if (origin && (allowedStatic.has(origin) || isGithubPages)) {

@@ -7,7 +7,7 @@
   var PLANNER_WATER_KEY = "oneoraWaterTracker_v1";
   var PLANNER_ITEMS_KEY = "oneoraPlannerItems_v1";
 
-  var activeTab = "bmi"; // bmi | bmr | water
+  var activeTab = "hub"; // hub | bmi | bmr | water
   var mounted = false;
 
   function tr(key, fb) {
@@ -83,10 +83,10 @@
       '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
         '<div class="p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-4">' +
           '<div class="flex items-center justify-between">' +
-            '<h3 class="text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + escHtml(tr("healthBmiTitle", "BMI Calculator")) + '</h3>' +
+            '<span class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Units</span>' +
             '<div class="flex gap-1.5">' +
-              '<button type="button" data-bmi-u="metric" class="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold ' + (bmiState.unit === "metric" ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)]') + '">cm / kg</button>' +
-              '<button type="button" data-bmi-u="imperial" class="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold ' + (bmiState.unit === "imperial" ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)]') + '">ft / lb</button>' +
+              '<button type="button" data-bmi-u="metric" class="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold ' + (bmiState.unit === "metric" ? 'bg-[#0D9488] text-white border-[#0D9488]' : 'border-[var(--oneora-border)]') + '">cm / kg</button>' +
+              '<button type="button" data-bmi-u="imperial" class="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold ' + (bmiState.unit === "imperial" ? 'bg-[#0D9488] text-white border-[#0D9488]' : 'border-[var(--oneora-border)]') + '">ft / lb</button>' +
             '</div>' +
           '</div>' +
           (bmiState.unit === "metric"
@@ -100,7 +100,7 @@
                 '<div><label class="block text-xs font-bold mb-1">Weight (lb)</label><input id="bmiLb" type="number" min="50" max="550" value="' + bmiState.lb + '" class="w-full min-h-[44px] px-3 rounded-2xl border border-[var(--oneora-border)] bg-transparent text-sm font-extrabold tabular-nums"/></div>' +
               '</div>'
           ) +
-          '<button type="button" id="bmiSaveBtn" class="w-full min-h-[44px] rounded-2xl bg-[#5B3FD0] text-white text-xs font-extrabold">Save Entry to History</button>' +
+          '<button type="button" id="bmiSaveBtn" class="w-full min-h-[44px] rounded-2xl bg-[#0D9488] text-white text-xs font-extrabold">Save Entry to History</button>' +
         '</div>' +
 
         '<div class="p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-4">' +
@@ -195,10 +195,9 @@
     host.innerHTML =
       '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
         '<div class="p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-3.5">' +
-          '<h3 class="text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + escHtml(tr("healthBmrTitle", "BMR & Daily Calories")) + '</h3>' +
           '<div class="grid grid-cols-2 gap-2">' +
-            '<button type="button" data-bmr-sex="male" class="min-h-[44px] rounded-2xl border text-xs font-extrabold ' + (bmrState.sex === "male" ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)]') + '">Male</button>' +
-            '<button type="button" data-bmr-sex="female" class="min-h-[44px] rounded-2xl border text-xs font-extrabold ' + (bmrState.sex === "female" ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)]') + '">Female</button>' +
+            '<button type="button" data-bmr-sex="male" class="min-h-[44px] rounded-2xl border text-xs font-extrabold ' + (bmrState.sex === "male" ? 'bg-[#0D9488] text-white border-[#0D9488]' : 'border-[var(--oneora-border)]') + '">Male</button>' +
+            '<button type="button" data-bmr-sex="female" class="min-h-[44px] rounded-2xl border text-xs font-extrabold ' + (bmrState.sex === "female" ? 'bg-[#0D9488] text-white border-[#0D9488]' : 'border-[var(--oneora-border)]') + '">Female</button>' +
           '</div>' +
           '<div class="grid grid-cols-3 gap-2">' +
             '<div><label class="block text-xs font-bold mb-1">Age</label><input id="bmrAge" type="number" min="12" max="100" value="' + bmrState.age + '" class="w-full min-h-[44px] px-3 rounded-2xl border border-[var(--oneora-border)] bg-transparent text-sm font-extrabold tabular-nums"/></div>' +
@@ -215,7 +214,7 @@
 
         '<div class="p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-4">' +
           '<div class="grid grid-cols-2 gap-3">' +
-            '<div class="p-3.5 rounded-2xl bg-[#5B3FD0]/10"><div class="text-[11px] font-bold text-[#5B3FD0] dark:text-[#CBBBFF]">Basal Metabolic Rate</div><div class="text-2xl font-extrabold tabular-nums mt-0.5">' + r.bmr.toLocaleString("en-IN") + ' <span class="text-xs font-bold">kcal/day</span></div></div>' +
+            '<div class="p-3.5 rounded-2xl bg-[#0D9488]/10"><div class="text-[11px] font-bold text-[#0F766E] dark:text-[#5EEAD4]">Basal Metabolic Rate</div><div class="text-2xl font-extrabold tabular-nums mt-0.5">' + r.bmr.toLocaleString("en-IN") + ' <span class="text-xs font-bold">kcal/day</span></div></div>' +
             '<div class="p-3.5 rounded-2xl bg-[#059669]/12"><div class="text-[11px] font-bold text-[#059669] dark:text-[#34D399]">Maintenance (TDEE)</div><div class="text-2xl font-extrabold tabular-nums mt-0.5">' + r.tdee.toLocaleString("en-IN") + ' <span class="text-xs font-bold">kcal/day</span></div></div>' +
           '</div>' +
           '<div class="space-y-2 text-xs">' +
@@ -259,7 +258,6 @@
 
   function syncPlannerWater(st) {
     saveJson(WATER_STORE_KEY, st);
-    // Keep Life Planner's oneoraWaterTracker_v1 in sync
     try {
       var glasses = Math.round(st.ml / (st.cupMl || 250));
       var goalGlasses = Math.max(1, Math.round(st.goalMl / (st.cupMl || 250)));
@@ -340,20 +338,20 @@
         '<div class="p-5 rounded-3xl bg-[var(--oneora-surface)] border border-[var(--oneora-border)] space-y-4">' +
           '<div class="flex items-center justify-between gap-2">' +
             '<h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + escHtml(tr("waterRemTitle", "Hydration Reminders")) + '</h3>' +
-            '<button type="button" id="waterOpenPlannerRemBtn" class="min-h-[40px] px-3 rounded-xl border border-[var(--oneora-border)] text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF]">Open Reminders</button>' +
+            '<button type="button" id="waterOpenPlannerRemBtn" class="min-h-[40px] px-3 rounded-xl border border-[var(--oneora-border)] text-xs font-extrabold text-[#0F766E] dark:text-[#5EEAD4]">Open Reminders</button>' +
           '</div>' +
-          '<p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] leading-relaxed">' + escHtml(tr("waterRemLinkDesc", "Linked directly to ONEORA Life Planner Reminders (Android AlarmClock + browser alerts).")) + '</p>' +
+          '<p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">Set recurring hydration alerts synced with Reminders.</p>' +
           '<div class="flex gap-2">' +
             '<input id="waterRemTime" type="time" value="11:00" class="flex-1 min-h-[44px] px-3 rounded-2xl border border-[var(--oneora-border)] bg-transparent text-xs font-extrabold"/>' +
             '<select id="waterRemRep" class="min-h-[44px] px-3 rounded-2xl border border-[var(--oneora-border)] bg-[var(--oneora-surface)] text-xs font-extrabold"><option value="daily">Daily</option><option value="none">Once</option></select>' +
-            '<button type="button" id="waterAddRemBtn" class="min-h-[44px] px-4 rounded-2xl bg-[#5B3FD0] text-white text-xs font-extrabold whitespace-nowrap">+ Add</button>' +
+            '<button type="button" id="waterAddRemBtn" class="min-h-[44px] px-4 rounded-2xl bg-[#0D9488] text-white text-xs font-extrabold whitespace-nowrap">+ Add</button>' +
           '</div>' +
           '<div class="space-y-1.5">' +
             (waterRems.length
               ? waterRems.map(function(rem) {
-                  return '<div class="flex items-center justify-between p-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] text-xs"><span class="font-bold truncate">' + escHtml(rem.title) + '</span><strong class="tabular-nums text-[#5B3FD0] dark:text-[#CBBBFF] ml-2">' + escHtml(rem.timeStr || "") + ' · ' + escHtml(rem.repeat || "daily") + '</strong></div>';
+                  return '<div class="flex items-center justify-between p-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] text-xs"><span class="font-bold truncate">' + escHtml(rem.title) + '</span><strong class="tabular-nums text-[#0F766E] dark:text-[#5EEAD4] ml-2">' + escHtml(rem.timeStr || "") + ' · ' + escHtml(rem.repeat || "daily") + '</strong></div>';
                 }).join("")
-              : '<p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">No active water reminders yet. Pick a time above and tap + Add.</p>') +
+              : '<p class="text-xs text-[#5C506B] dark:text-[#C5B9DA]">No active water reminders yet.</p>') +
           '</div>' +
         '</div>' +
       '</div>';
@@ -398,52 +396,93 @@
       if (global.OneoraPlanner && typeof global.OneoraPlanner.openSubTab === "function") {
         global.OneoraPlanner.openSubTab("reminders");
       } else if (typeof global.openOneoraTool === "function") {
-        global.openOneoraTool("oneoraPlannerTab");
+        global.openOneoraTool("toolRemindersScreen");
       }
     });
   }
 
   // =========================================================================
-  // MAIN SHELL
+  // MAIN SHELL — TILE HUB + SINGLE SCREEN
   // =========================================================================
+  var HEALTH_TILES = [
+    {
+      id: "bmi",
+      title: "BMI Calculator",
+      desc: "Body mass index & healthy range",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>',
+      bg: "linear-gradient(135deg,#0D9488,#14B8A6)"
+    },
+    {
+      id: "bmr",
+      title: "BMR & Calories",
+      desc: "Daily calories & macro targets",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+      bg: "linear-gradient(135deg,#059669,#10B981)"
+    },
+    {
+      id: "water",
+      title: "Water Tracker",
+      desc: "Hydration log & daily alerts",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+      bg: "linear-gradient(135deg,#0284C7,#06B6D4)"
+    }
+  ];
+
   function render(sub) {
     var root = document.getElementById("oneoraHealthRoot");
     if (!root) return;
-    if (sub && ["bmi", "bmr", "water"].indexOf(sub) >= 0) activeTab = sub;
+    if (sub && ["hub", "bmi", "bmr", "water"].indexOf(sub) >= 0) {
+      activeTab = sub;
+    } else if (sub === "" || sub === null) {
+      activeTab = "hub";
+    }
 
-    var tabs = [
-      { id: "bmi", label: tr("healthTabBmi", "BMI") },
-      { id: "bmr", label: tr("healthTabBmr", "BMR & Calories") },
-      { id: "water", label: tr("healthTabWater", "Water Tracker") }
-    ];
+    if (activeTab === "hub") {
+      root.innerHTML =
+        '<div class="space-y-4 pb-6">' +
+          '<header>' +
+            '<h2 class="text-[28px] sm:text-[32px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tracking-tight leading-tight">Health &amp; Fitness</h2>' +
+            '<p class="text-[13px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] mt-1">Wellness calculators for general offline reference only.</p>' +
+          '</header>' +
+          '<div class="oneora-tile-hub-grid">' +
+            HEALTH_TILES.map(function(tile) {
+              return '<button type="button" data-health-tile="' + tile.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + tile.bg + '">' + tile.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + escHtml(tile.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + escHtml(tile.desc) + '</div>' +
+              '</button>';
+            }).join("") +
+          '</div>' +
+        '</div>';
+      root.querySelectorAll("[data-health-tile]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          haptic("select");
+          render(btn.getAttribute("data-health-tile"));
+        });
+      });
+      mounted = true;
+      return;
+    }
 
+    var meta = HEALTH_TILES.find(function(t) { return t.id === activeTab; }) || HEALTH_TILES[0];
     root.innerHTML =
       '<div class="space-y-4 pb-6">' +
-        '<div class="p-3.5 rounded-2xl bg-[#FFF3CD]/85 dark:bg-[#3A2E14]/85 border border-[#D97706]/30 text-xs text-[#2B2236] dark:text-[#F5EEFF] leading-relaxed">' +
-          '<strong>' + escHtml(tr("healthNotMedicalTitle", "Not medical advice")) + '</strong> — ' +
-          escHtml(tr("healthNotMedicalDesc", "BMI, BMR/Calorie estimates, and hydration tracking are for general wellness and informational use only. Consult a qualified doctor for medical decisions.")) +
-        '</div>' +
-        '<div role="tablist" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">' +
-          tabs.map(function(t) {
-            var act = activeTab === t.id;
-            return '<button type="button" role="tab" aria-selected="' + (act ? "true" : "false") + '" data-health-tab="' + t.id + '" class="min-h-[44px] px-4 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap border transition ' +
-              (act ? 'bg-[#059669] text-white border-[#059669] shadow-sm' : 'bg-[var(--oneora-surface)] text-[#2B2236] dark:text-[#F5EEFF] border-[var(--oneora-border)]') + '">' + escHtml(t.label) + '</button>';
-          }).join("") +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="healthBackHubBtn" class="oneora-subscreen-back">← Health</button>' +
+          '<span class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">' + escHtml(meta.title) + '</span>' +
         '</div>' +
         '<div id="oneoraHealthPanel"></div>' +
       '</div>';
 
-    root.querySelectorAll("[data-health-tab]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        haptic(8);
-        render(btn.getAttribute("data-health-tab"));
-      });
-    });
+    var backBtn = root.querySelector("#healthBackHubBtn");
+    if (backBtn) backBtn.addEventListener("click", function() { haptic("light"); render("hub"); });
 
     var panel = document.getElementById("oneoraHealthPanel");
-    if (activeTab === "bmi") renderBmiPanel(panel);
-    else if (activeTab === "bmr") renderBmrPanel(panel);
-    else if (activeTab === "water") renderWaterPanel(panel);
+    if (panel) {
+      if (activeTab === "bmi") renderBmiPanel(panel);
+      else if (activeTab === "bmr") renderBmrPanel(panel);
+      else if (activeTab === "water") renderWaterPanel(panel);
+    }
     mounted = true;
   }
 
@@ -454,5 +493,9 @@
     }
   });
 
-  global.OneoraHealth = { render: render };
+  global.OneoraHealth = {
+    render: render,
+    isSubOpen: function() { return activeTab !== "hub"; },
+    backToHub: function() { render("hub"); }
+  };
 })(window);

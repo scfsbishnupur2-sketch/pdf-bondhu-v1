@@ -4,11 +4,31 @@
   var STORE_KEY = "oneora_voice_helper_v1";
   var PLANNER_STORE_KEY = "oneoraPlannerItems_v1";
 
-  var HELPER_TABS = [
-    { id: "voice_notes", label: "Voice to Text", bn: "ভয়েস টু টেক্সট" },
-    { id: "letter_drafts", label: "Letter & Application", bn: "দরখাস্ত ও চিঠি" },
-    { id: "quick_reminders", label: "Offline Reminders", bn: "রিমাইন্ডার" }
+  var HELPER_TILES = [
+    {
+      id: "voice_notes",
+      title: "Voice to Text",
+      desc: "Dictate notes in Bengali, Hindi & English.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>'
+    },
+    {
+      id: "letter_drafts",
+      title: "Letter & Application",
+      desc: "School, Bank KYC & Office drafts with A4 PDF export.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>'
+    },
+    {
+      id: "quick_reminders",
+      title: "Voice Reminders",
+      desc: "Speak and schedule offline daily reminders.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
+    }
   ];
+
+  var HELPER_TABS = HELPER_TILES;
 
   var VOICE_LANGS = [
     { code: "bn-IN", label: "বাংলা (ভারত · Bengali India)" },
@@ -597,15 +617,16 @@
       return;
     }
 
-    stopSpeechRecognition();
-    state.voiceError = "";
+    var begin = function () {
+      stopSpeechRecognition();
+      state.voiceError = "";
 
-    try {
-      var rec = new Ctor();
-      rec.lang = state.voiceLang || "bn-IN";
-      rec.continuous = !isReminderField;
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
+      try {
+        var rec = new Ctor();
+        rec.lang = state.voiceLang || "bn-IN";
+        rec.continuous = !isReminderField;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
 
       rec.onstart = function() {
         if (isReminderField) state.remVoiceListening = true;
@@ -659,11 +680,28 @@
 
       recognition = rec;
       rec.start();
-    } catch (e) {
-      state.voiceError = "Could not start voice dictation. Please type or use keyboard voice input.";
-      stopSpeechRecognition();
-      render(root);
+      } catch (e) {
+        state.voiceError = "Could not start voice dictation. Please type or use keyboard voice input.";
+        stopSpeechRecognition();
+        render(root);
+      }
+    };
+
+    if (global.OneoraPermissions && typeof global.OneoraPermissions.explain === "function") {
+      global.OneoraPermissions.explain("microphone").then(function(res) {
+        if (res && res.proceed) {
+          begin();
+        } else if (res && res.state === "denied") {
+          state.voiceError = "Microphone access is turned off. You can still type or use your keyboard's voice mic.";
+          render(root);
+        }
+      }).catch(function() {
+        begin();
+      });
+      return;
     }
+
+    begin();
   }
 
   /* -------------------- Bengali-Safe A4 PDF Export (Canvas -> PDF-Lib) -------------------- */
@@ -1094,12 +1132,61 @@
 
   /* -------------------- Main Renderer & Events -------------------- */
 
+  var vhTabRestored = false;
+
+  function renderBody(root) {
+    var bodyPanel = root.querySelector("#vhBodyPanel");
+    if (!bodyPanel) return;
+    var store = loadStore();
+    var bodyHtml = "";
+    if (state.activeTab === "voice_notes") bodyHtml = renderVoicePanel(store);
+    else if (state.activeTab === "letter_drafts") bodyHtml = renderLetterPanel(store);
+    else bodyHtml = renderRemindersPanel();
+    bodyPanel.innerHTML = bodyHtml;
+    bindEvents(root);
+  }
+
   function render(container, subTab) {
+    if (typeof container === "string" && !subTab) {
+      subTab = container;
+      container = null;
+    }
     var root = container || document.getElementById("oneoraVoiceHelperRoot");
     if (!root) return;
 
-    if (subTab && HELPER_TABS.some(function(t) { return t.id === subTab; })) {
+    if (subTab === "hub") {
+      state.activeTab = "hub";
+    } else if (subTab && HELPER_TILES.some(function(t) { return t.id === subTab; })) {
       state.activeTab = subTab;
+    } else if (!vhTabRestored) {
+      state.activeTab = "hub";
+      vhTabRestored = true;
+    }
+
+    if (state.activeTab === "hub") {
+      stopSpeechRecognition();
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-6">' +
+          HELPER_TILES.map(function(t) {
+            return (
+              '<button type="button" data-vh-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + esc(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + esc(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
+      root.querySelectorAll("[data-vh-tile]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          var next = btn.getAttribute("data-vh-tile");
+          if (next) {
+            haptic(8);
+            render(root, next);
+          }
+        });
+      });
+      return;
     }
 
     var store = loadStore();
@@ -1108,55 +1195,45 @@
     else if (state.activeTab === "letter_drafts") bodyHtml = renderLetterPanel(store);
     else bodyHtml = renderRemindersPanel();
 
+    var meta = HELPER_TILES.find(function(t) { return t.id === state.activeTab; }) || HELPER_TILES[0];
     root.innerHTML =
-      '<div class="space-y-4" data-pastel-cat="lifemoney">' +
-        '<div class="pastel-cat-header p-5 sm:p-6 space-y-4">' +
-          '<div class="flex items-start gap-3.5">' +
-            '<div class="pastel-icon-tile !w-12 !h-12 !rounded-2xl shrink-0">' +
-              '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>' +
-            "</div>" +
-            '<div>' +
-              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">Bengali Voice &amp; Daily Helper · দৈনন্দিন সহায়ক</p>' +
-              '<h2 class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">Voice, Letters &amp; Reminders</h2>' +
-            "</div>" +
-          "</div>" +
-          '<div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">' +
-            HELPER_TABS.map(function(t) {
-              return '<button type="button" data-vh-tab="' + t.id + '" class="pastel-pill-tab ' + (state.activeTab === t.id ? "is-active" : "") + '">' +
-                esc(t.label) + " · " + esc(t.bn) +
-              "</button>";
-            }).join("") +
-          "</div>" +
-        "</div>" +
-        bodyHtml +
+      '<div class="space-y-4 pb-6" data-pastel-cat="lifemoney">' +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="vhBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Voice &amp; Letters</span>' +
+          '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + esc(meta.title) + '</h3>' +
+        '</div>' +
+        '<div id="vhBodyPanel">' + bodyHtml + "</div>" +
       "</div>";
 
+    var backBtn = root.querySelector("#vhBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function() {
+        haptic(8);
+        render(root, "hub");
+      });
+    }
     bindEvents(root);
   }
 
   function bindEvents(root) {
-    root.querySelectorAll("[data-vh-tab]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        stopSpeechRecognition();
-        state.activeTab = btn.getAttribute("data-vh-tab") || "voice_notes";
-        haptic(6);
-        render(root);
-      });
-    });
+    var bodyScope = root.querySelector("#vhBodyPanel") || root;
 
     // Voice-to-Text events
-    var langSel = root.querySelector("#vhVoiceLang");
-    var micBtn = root.querySelector("#vhMicToggleBtn");
-    var titleEl = root.querySelector("#vhVoiceTitle");
-    var textEl = root.querySelector("#vhVoiceTextarea");
-    var saveNoteBtn = root.querySelector("#vhVoiceSaveBtn");
-    var copyNoteBtn = root.querySelector("#vhVoiceCopyBtn");
-    var speakBtn = root.querySelector("#vhVoiceSpeakBtn");
-    var clearBtn = root.querySelector("#vhVoiceClearBtn");
-    var voicePolishBtn = root.querySelector("#vhVoicePolishBtn");
-    var toLetterBtn = root.querySelector("#vhVoiceToLetterBtn");
-    var toRemBtn = root.querySelector("#vhVoiceToRemBtn");
-    var searchEl = root.querySelector("#vhVoiceSearch");
+    var langSel = bodyScope.querySelector("#vhVoiceLang");
+    var micBtn = bodyScope.querySelector("#vhMicToggleBtn");
+    var titleEl = bodyScope.querySelector("#vhVoiceTitle");
+    var textEl = bodyScope.querySelector("#vhVoiceTextarea");
+    var saveNoteBtn = bodyScope.querySelector("#vhVoiceSaveBtn");
+    var copyNoteBtn = bodyScope.querySelector("#vhVoiceCopyBtn");
+    var speakBtn = bodyScope.querySelector("#vhVoiceSpeakBtn");
+    var clearBtn = bodyScope.querySelector("#vhVoiceClearBtn");
+    var voicePolishBtn = bodyScope.querySelector("#vhVoicePolishBtn");
+    var toLetterBtn = bodyScope.querySelector("#vhVoiceToLetterBtn");
+    var toRemBtn = bodyScope.querySelector("#vhVoiceToRemBtn");
+    var searchEl = bodyScope.querySelector("#vhVoiceSearch");
 
     if (voicePolishBtn) {
       voicePolishBtn.addEventListener("click", function() {
@@ -1172,7 +1249,7 @@
       micBtn.addEventListener("click", function() {
         if (state.voiceListening) {
           stopSpeechRecognition();
-          render(root);
+          renderBody(root);
         } else {
           startVoiceDictation(root, function(chunk) {
             state.voiceText = state.voiceText ? state.voiceText + " " + chunk : chunk;
@@ -1182,11 +1259,11 @@
     }
 
     var punctVals = ["। ", ", ", "? ", "\n"];
-    root.querySelectorAll("[data-vh-punct]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-punct]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var idx = Number(btn.getAttribute("data-vh-punct"));
         state.voiceText += punctVals[idx] || "";
-        render(root);
+        renderBody(root);
       });
     });
 
@@ -1209,7 +1286,7 @@
         saveStore(st);
         haptic(10);
         notifyToast("Note Saved · সেভ হয়েছে", "Voice note saved offline.", "success");
-        render(root);
+        renderBody(root);
       });
     }
     if (copyNoteBtn) copyNoteBtn.addEventListener("click", function() { if (state.voiceText.trim()) copyPlainText(state.voiceText, "Voice text"); });
@@ -1234,83 +1311,81 @@
         state.voiceText = "";
         state.voiceNoteTitle = "";
         state.voiceInterim = "";
-        render(root);
+        renderBody(root);
       });
     }
     if (toLetterBtn) {
       toLetterBtn.addEventListener("click", function() {
         if (state.voiceText.trim()) state.letterBody = state.voiceText.trim();
-        state.activeTab = "letter_drafts";
-        render(root);
+        render(root, "letter_drafts");
       });
     }
     if (toRemBtn) {
       toRemBtn.addEventListener("click", function() {
         if (state.voiceText.trim()) state.remTitle = state.voiceText.trim().slice(0, 120);
-        state.activeTab = "quick_reminders";
-        render(root);
+        render(root, "quick_reminders");
       });
     }
     if (searchEl) {
       searchEl.addEventListener("input", function() {
         state.voiceSearch = searchEl.value || "";
         var pos = searchEl.selectionStart;
-        render(root);
+        renderBody(root);
         var re = root.querySelector("#vhVoiceSearch");
         if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (e) {} }
       });
     }
-    root.querySelectorAll("[data-vh-load-note]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-load-note]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-load-note");
         var found = loadStore().voiceNotes.find(function(x) { return x.id === id; });
         if (found) {
           state.voiceNoteTitle = found.title || "";
           state.voiceText = found.text || "";
-          render(root);
+          renderBody(root);
         }
       });
     });
-    root.querySelectorAll("[data-vh-copy-note]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-copy-note]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-copy-note");
         var found = loadStore().voiceNotes.find(function(x) { return x.id === id; });
         if (found) copyPlainText(found.text, "Saved voice note");
       });
     });
-    root.querySelectorAll("[data-vh-del-note]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-del-note]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-del-note");
         var st = loadStore();
         st.voiceNotes = st.voiceNotes.filter(function(x) { return x.id !== id; });
         saveStore(st);
-        render(root);
+        renderBody(root);
       });
     });
 
     // Letter Drafts events
-    root.querySelectorAll("[data-vh-let-lang]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-let-lang]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         state.letterLang = btn.getAttribute("data-vh-let-lang") || "bn";
         rebuildLetterFromTemplate();
-        render(root);
+        renderBody(root);
       });
     });
-    root.querySelectorAll("[data-vh-let-tpl]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-let-tpl]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         state.letterTplId = btn.getAttribute("data-vh-let-tpl") || "leave_school";
         rebuildLetterFromTemplate();
-        render(root);
+        renderBody(root);
       });
     });
 
     function syncLetterInputs() {
-      var s = root.querySelector("#vhLetSender");
-      var r = root.querySelector("#vhLetRecipient");
-      var o = root.querySelector("#vhLetOrg");
-      var d = root.querySelector("#vhLetDate");
-      var sb = root.querySelector("#vhLetSubject");
-      var rs = root.querySelector("#vhLetReason");
+      var s = bodyScope.querySelector("#vhLetSender");
+      var r = bodyScope.querySelector("#vhLetRecipient");
+      var o = bodyScope.querySelector("#vhLetOrg");
+      var d = bodyScope.querySelector("#vhLetDate");
+      var sb = bodyScope.querySelector("#vhLetSubject");
+      var rs = bodyScope.querySelector("#vhLetReason");
       if (s) state.letterSender = s.value;
       if (r) state.letterRecipient = r.value;
       if (o) state.letterOrg = o.value;
@@ -1319,20 +1394,20 @@
       if (rs) state.letterReason = rs.value;
     }
 
-    var letBuildBtn = root.querySelector("#vhLetBuildBtn");
-    var letPolishBtn = root.querySelector("#vhLetPolishBtn");
-    var letBodyEl = root.querySelector("#vhLetBody");
-    var letPdfBtn = root.querySelector("#vhLetPdfBtn");
-    var letCopyBtn = root.querySelector("#vhLetCopyBtn");
-    var letShareBtn = root.querySelector("#vhLetShareBtn");
-    var letSaveBtn = root.querySelector("#vhLetSaveBtn");
+    var letBuildBtn = bodyScope.querySelector("#vhLetBuildBtn");
+    var letPolishBtn = bodyScope.querySelector("#vhLetPolishBtn");
+    var letBodyEl = bodyScope.querySelector("#vhLetBody");
+    var letPdfBtn = bodyScope.querySelector("#vhLetPdfBtn");
+    var letCopyBtn = bodyScope.querySelector("#vhLetCopyBtn");
+    var letShareBtn = bodyScope.querySelector("#vhLetShareBtn");
+    var letSaveBtn = bodyScope.querySelector("#vhLetSaveBtn");
 
     if (letBuildBtn) {
       letBuildBtn.addEventListener("click", function() {
         syncLetterInputs();
         rebuildLetterFromTemplate();
         haptic(8);
-        render(root);
+        renderBody(root);
       });
     }
     if (letPolishBtn) {
@@ -1372,39 +1447,41 @@
         });
         saveStore(st);
         notifyToast("Draft Saved · সেভ হয়েছে", "Letter draft stored offline.", "success");
-        render(root);
+        renderBody(root);
       });
     }
-    root.querySelectorAll("[data-vh-load-draft]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-load-draft]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-load-draft");
         var found = loadStore().letterDrafts.find(function(x) { return x.id === id; });
         if (found) {
           state.letterBody = found.body || "";
-          render(root);
+          renderBody(root);
         }
       });
     });
-    root.querySelectorAll("[data-vh-del-draft]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-del-draft]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-del-draft");
         var st = loadStore();
         st.letterDrafts = st.letterDrafts.filter(function(x) { return x.id !== id; });
         saveStore(st);
-        render(root);
+        renderBody(root);
       });
     });
 
     // Offline Reminders events (Shared Planner Storage)
-    var reqNotifBtn = root.querySelector("#vhReqNotifBtn");
-    var openPlanBtn = root.querySelector("#vhOpenPlannerBtn");
-    var remMicBtn = root.querySelector("#vhRemMicBtn");
-    var remForm = root.querySelector("#vhRemForm");
+    var reqNotifBtn = bodyScope.querySelector("#vhReqNotifBtn");
+    var openPlanBtn = bodyScope.querySelector("#vhOpenPlannerBtn");
+    var remMicBtn = bodyScope.querySelector("#vhRemMicBtn");
+    var remForm = bodyScope.querySelector("#vhRemForm");
 
     if (reqNotifBtn) {
       reqNotifBtn.addEventListener("click", function() {
-        if ("Notification" in global && Notification.requestPermission) {
-          Notification.requestPermission().then(function() { render(root); }).catch(function() {});
+        if (global.OneoraPermissions && typeof global.OneoraPermissions.request === "function") {
+          global.OneoraPermissions.request("notifications").then(function() { renderBody(root); }).catch(function() {});
+        } else if ("Notification" in global && Notification.requestPermission) {
+          Notification.requestPermission().then(function() { renderBody(root); }).catch(function() {});
         }
       });
     }
@@ -1412,12 +1489,12 @@
       openPlanBtn.addEventListener("click", function() {
         if (global.OneoraPlanner && typeof global.OneoraPlanner.openSubTab === "function") {
           global.OneoraPlanner.openSubTab("reminders");
-        } else if (typeof global.openPdfBondhuTool === "function") {
-          global.openPdfBondhuTool("oneoraPlannerTab");
+        } else if (typeof global.openOneoraTool === "function") {
+          global.openOneoraTool("oneoraPlannerTab");
         }
       });
     }
-    root.querySelectorAll("[data-vh-rem-preset]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-rem-preset]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var idx = Number(btn.getAttribute("data-vh-rem-preset"));
         var p = REMINDER_PRESETS[idx];
@@ -1426,7 +1503,7 @@
           state.remTime = p.time;
           state.remRepeat = p.repeat;
           state.remCat = p.cat;
-          render(root);
+          renderBody(root);
         }
       });
     });
@@ -1434,7 +1511,7 @@
       remMicBtn.addEventListener("click", function() {
         if (state.remVoiceListening) {
           stopSpeechRecognition();
-          render(root);
+          renderBody(root);
         } else {
           startVoiceDictation(root, function(chunk) {
             state.remTitle = state.remTitle ? state.remTitle + " " + chunk : chunk;
@@ -1445,20 +1522,20 @@
     if (remForm) {
       remForm.addEventListener("submit", function(ev) {
         ev.preventDefault();
-        var title = String((root.querySelector("#vhRemTitle") || {}).value || "").trim();
-        var dateKey = String((root.querySelector("#vhRemDate") || {}).value || todayKey());
-        var timeStr = String((root.querySelector("#vhRemTime") || {}).value || "09:00");
-        var repeat = String((root.querySelector("#vhRemRepeat") || {}).value || "none");
-        var cat = String((root.querySelector("#vhRemCat") || {}).value || "Personal");
+        var title = String((bodyScope.querySelector("#vhRemTitle") || {}).value || "").trim();
+        var dateKey = String((bodyScope.querySelector("#vhRemDate") || {}).value || todayKey());
+        var timeStr = String((bodyScope.querySelector("#vhRemTime") || {}).value || "09:00");
+        var repeat = String((bodyScope.querySelector("#vhRemRepeat") || {}).value || "none");
+        var cat = String((bodyScope.querySelector("#vhRemCat") || {}).value || "Personal");
         if (!title) return;
         addOfflineReminder({ title: title, dateKey: dateKey, timeStr: timeStr, repeat: repeat, category: cat });
         state.remTitle = "";
         haptic(10);
         notifyToast("Reminder Set · রিমাইন্ডার সেট হয়েছে", title + " (" + dateKey + " " + timeStr + ")", "success");
-        render(root);
+        renderBody(root);
       });
     }
-    root.querySelectorAll("[data-vh-rem-done]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-rem-done]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-rem-done");
         var all = loadPlannerItems().map(function(it) {
@@ -1469,15 +1546,15 @@
         });
         savePlannerItems(all);
         haptic(10);
-        render(root);
+        renderBody(root);
       });
     });
-    root.querySelectorAll("[data-vh-rem-del]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-vh-rem-del]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-vh-rem-del");
         var all = loadPlannerItems().filter(function(it) { return !it || it.id !== id; });
         savePlannerItems(all);
-        render(root);
+        renderBody(root);
       });
     });
   }
@@ -1489,10 +1566,12 @@
 
   global.OneoraVoiceHelper = {
     render: render,
+    isSubOpen: function() { return state.activeTab !== "hub"; },
+    backToHub: function() { render(null, "hub"); },
     open: function(subTab) {
-      if (subTab) state.activeTab = subTab;
-      if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("oneoraVoiceHelperTool", { sub: state.activeTab });
+      state.activeTab = subTab || "hub";
+      if (typeof global.openOneoraTool === "function") {
+        global.openOneoraTool("oneoraVoiceHelperTool", { sub: state.activeTab });
       } else {
         render(null, state.activeTab);
       }

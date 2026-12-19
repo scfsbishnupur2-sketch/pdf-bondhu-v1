@@ -32,6 +32,8 @@ object OneoraMonetizationConfig {
     const val PRODUCT_PLUS_YEARLY = "oneora_plus_yearly"
     const val PRODUCT_PRO_MONTHLY = "oneora_pro_monthly"
     const val PRODUCT_PRO_YEARLY = "oneora_pro_yearly"
+    const val PRODUCT_MAX_MONTHLY = "oneora_max_monthly"
+    const val PRODUCT_MAX_YEARLY = "oneora_max_yearly"
     const val PRODUCT_AI_PACK_100 = "oneora_ai_pack_100"
     const val PRODUCT_AI_PACK_500 = "oneora_ai_pack_500"
 

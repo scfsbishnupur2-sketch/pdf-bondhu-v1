@@ -43,8 +43,32 @@
     { id: "custom", label: "Keep Ratio", w: 1280, h: 0, crop: false, desc: "Max 1280px" }
   ];
 
+  var SOCIAL_TILES = [
+    {
+      id: "wa_direct",
+      title: "Direct WhatsApp",
+      desc: "Message any number on WhatsApp without saving it.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
+    },
+    {
+      id: "social_img",
+      title: "Social Image Cropper",
+      desc: "Resize and compress photos for DP, Status & Reels.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>'
+    },
+    {
+      id: "ai_social",
+      title: "Captions & Bios",
+      desc: "Offline starter captions, bios & hashtag packs.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg>'
+    }
+  ];
+
   var state = {
-    activeTab: "wa_direct",
+    activeTab: "hub",
     waCountry: "91",
     waPhone: "",
     waLabel: "",
@@ -55,8 +79,19 @@
     imgOrigW: 0,
     imgOrigH: 0,
     imgOrigBytes: 0,
+    imgSourceCanvas: null,
     imgPreset: "wa_dp",
-    imgFitMode: "cover", // "cover" | "contain"
+    imgFitMode: "contain", // Default: "contain" (Fit - No Crop) | "cover" (Smart Crop)
+    imgContainBg: "blur",  // "blur" (Soft Blurred Photo) | "solid" (Solid Colour)
+    imgSolidColor: "#FFF7EE",
+    imgCropZoom: 1,
+    imgCropCx: 0.5,
+    imgCropCy: 0.30,
+    imgFaces: [],
+    imgFaceStatus: "idle", // "idle" | "scanning" | "found" | "fallback"
+    imgHasGps: false,
+    imgGpsMeta: null,
+    imgStripLocation: true,
     imgFormat: "image/jpeg",
     imgQuality: 82,
     imgTargetKb: 0,
@@ -79,6 +114,14 @@
   };
 
   /* -------------------- Utilities (Strict ES2017) -------------------- */
+
+  function tr(key, fallback) {
+    if (global.OneoraI18n && typeof global.OneoraI18n.t === "function") {
+      var val = global.OneoraI18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback != null ? fallback : key;
+  }
 
   function esc(str) {
     return String(str == null ? "" : str)
@@ -407,35 +450,649 @@
 
   /* -------------------- 2. SOCIAL IMAGE COMPRESSOR & RESIZER -------------------- */
 
+  var cropRebuildTimer = null;
+  var faceDetectToken = 0;
+
+  function clampNum(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function supportsCanvasFilter() {
+    try {
+      var c = document.createElement("canvas");
+      var ctx = c.getContext("2d");
+      return Boolean(ctx && typeof ctx.filter === "string");
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function parseJpegExifMeta(buf) {
+    var out = { orientation: 1, hasGps: false, gps: null };
+    try {
+      if (!buf || buf.byteLength < 12) return out;
+      var v = new DataView(buf);
+      if (v.getUint16(0, false) !== 0xFFD8) return out;
+
+      var off = 2;
+      while (off + 4 < v.byteLength) {
+        if (v.getUint8(off) !== 0xFF) break;
+        var marker = v.getUint8(off + 1);
+        if (marker === 0xDA || marker === 0xD9) break;
+        if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+          off += 2;
+          continue;
+        }
+        var segLen = v.getUint16(off + 2, false);
+        if (segLen < 2 || off + 2 + segLen > v.byteLength) break;
+
+        if (marker === 0xE1 && segLen >= 16) {
+          var isExif = v.getUint32(off + 4, false) === 0x45786966 && v.getUint16(off + 8, false) === 0x0000;
+          if (isExif) {
+            var tiff = off + 10;
+            var little = v.getUint16(tiff, false) === 0x4949;
+            if (v.getUint16(tiff + 2, little) === 0x002A) {
+              var ifd0Off = v.getUint32(tiff + 4, little);
+              var ifd0Abs = tiff + ifd0Off;
+              var gpsIfdAbs = 0;
+
+              if (ifd0Abs + 2 <= v.byteLength) {
+                var count = v.getUint16(ifd0Abs, little);
+                for (var i = 0; i < count; i++) {
+                  var ent = ifd0Abs + 2 + i * 12;
+                  if (ent + 12 > v.byteLength) break;
+                  var tag = v.getUint16(ent, little);
+                  if (tag === 0x0112) {
+                    var ori = v.getUint16(ent + 8, little);
+                    if (ori >= 1 && ori <= 8) out.orientation = ori;
+                  } else if (tag === 0x8825) {
+                    gpsIfdAbs = tiff + v.getUint32(ent + 8, little);
+                  }
+                }
+              }
+
+              if (gpsIfdAbs > 0 && gpsIfdAbs + 2 <= v.byteLength) {
+                var gCount = v.getUint16(gpsIfdAbs, little);
+                var latRef = "N", lonRef = "E", altRef = 0;
+                var latArr = null, lonArr = null, altVal = null;
+                var readRat = function(byteOff) {
+                  if (byteOff + 8 > v.byteLength) return 0;
+                  var num = v.getUint32(byteOff, little);
+                  var den = v.getUint32(byteOff + 4, little);
+                  return den ? num / den : 0;
+                };
+                for (var j = 0; j < gCount; j++) {
+                  var ge = gpsIfdAbs + 2 + j * 12;
+                  if (ge + 12 > v.byteLength) break;
+                  var gTag = v.getUint16(ge, little);
+                  var gValCnt = v.getUint32(ge + 4, little);
+                  var gValOff = tiff + v.getUint32(ge + 8, little);
+                  if (gTag === 0x0001) latRef = String.fromCharCode(v.getUint8(ge + 8) || 78);
+                  else if (gTag === 0x0003) lonRef = String.fromCharCode(v.getUint8(ge + 8) || 69);
+                  else if (gTag === 0x0005) altRef = v.getUint8(ge + 8) || 0;
+                  else if (gTag === 0x0002 && gValCnt >= 3) {
+                    latArr = [readRat(gValOff), readRat(gValOff + 8), readRat(gValOff + 16)];
+                  } else if (gTag === 0x0004 && gValCnt >= 3) {
+                    lonArr = [readRat(gValOff), readRat(gValOff + 8), readRat(gValOff + 16)];
+                  } else if (gTag === 0x0006 && gValCnt >= 1) {
+                    altVal = readRat(gValOff);
+                  }
+                }
+                if (latArr && lonArr) {
+                  var dLat = latArr[0] + latArr[1] / 60 + latArr[2] / 3600;
+                  var dLon = lonArr[0] + lonArr[1] / 60 + lonArr[2] / 3600;
+                  if (latRef.toUpperCase() === "S") dLat = -dLat;
+                  if (lonRef.toUpperCase() === "W") dLon = -dLon;
+                  if (isFinite(dLat) && isFinite(dLon)) {
+                    out.hasGps = true;
+                    out.gps = {
+                      lat: dLat,
+                      lon: dLon,
+                      alt: altVal != null && isFinite(altVal) ? (altRef === 1 ? -altVal : altVal) : null
+                    };
+                  }
+                }
+              }
+            }
+          }
+          break;
+        }
+        off += 2 + segLen;
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function applyExifOrientationToCanvas(sourceEl, orientation, maxEdge) {
+    var rawW = sourceEl.naturalWidth || sourceEl.videoWidth || sourceEl.width || 1;
+    var rawH = sourceEl.naturalHeight || sourceEl.videoHeight || sourceEl.height || 1;
+    var cap = maxEdge || 3200;
+    var scale = Math.min(1, cap / Math.max(rawW, rawH));
+    var w = Math.max(1, Math.round(rawW * scale));
+    var h = Math.max(1, Math.round(rawH * scale));
+    var swapped = orientation >= 5 && orientation <= 8;
+
+    var canvas = document.createElement("canvas");
+    canvas.width = swapped ? h : w;
+    canvas.height = swapped ? w : h;
+    var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    ctx.save();
+    switch (orientation) {
+      case 2: ctx.translate(w, 0); ctx.scale(-1, 1); break;
+      case 3: ctx.translate(w, h); ctx.rotate(Math.PI); break;
+      case 4: ctx.translate(0, h); ctx.scale(1, -1); break;
+      case 5: ctx.rotate(0.5 * Math.PI); ctx.scale(1, -1); break;
+      case 6: ctx.rotate(0.5 * Math.PI); ctx.translate(0, -h); break;
+      case 7: ctx.rotate(0.5 * Math.PI); ctx.translate(w, -h); ctx.scale(-1, 1); break;
+      case 8: ctx.rotate(-0.5 * Math.PI); ctx.translate(-w, 0); break;
+      default: break;
+    }
+    ctx.drawImage(sourceEl, 0, 0, w, h);
+    ctx.restore();
+    return canvas;
+  }
+
+  async function decodeFileWithOrientation(file, orientation) {
+    var maxDim = (global.OneoraCapabilities && global.OneoraCapabilities.isLowRam) ? 2048 : 3200;
+
+    if (typeof createImageBitmap === "function") {
+      try {
+        var bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+        if (bmp && bmp.width > 0 && bmp.height > 0) {
+          var s = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+          var cw = Math.max(1, Math.round(bmp.width * s));
+          var ch = Math.max(1, Math.round(bmp.height * s));
+          var c = document.createElement("canvas");
+          c.width = cw;
+          c.height = ch;
+          var ctx = c.getContext("2d");
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bmp, 0, 0, cw, ch);
+          try { bmp.close(); } catch (eClose) {}
+          return c;
+        }
+      } catch (eBmp) {}
+    }
+
+    var imgUrl = URL.createObjectURL(file);
+    try {
+      var img = await new Promise(function(resolve, reject) {
+        var el = new Image();
+        el.onload = function() { resolve(el); };
+        el.onerror = function() { reject(new Error("Could not decode image")); };
+        el.src = imgUrl;
+      });
+      return applyExifOrientationToCanvas(img, orientation || 1, maxDim);
+    } finally {
+      try { URL.revokeObjectURL(imgUrl); } catch (eRev) {}
+    }
+  }
+
+  function dataUrlToBlob(dataUrl, mime) {
+    var parts = String(dataUrl || "").split(",");
+    var bin = atob(parts[1] || "");
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime || "image/jpeg" });
+  }
+
+  function injectGpsIntoJpegBlobIfNeeded(blob, mime, stripLocation, gpsMeta) {
+    if (stripLocation || !gpsMeta || mime !== "image/jpeg" || !blob) {
+      return Promise.resolve(blob);
+    }
+    if (!global.OneoraCamTools || typeof global.OneoraCamTools.injectGpsExifIntoJpeg !== "function") {
+      return Promise.resolve(blob);
+    }
+    return new Promise(function(resolve) {
+      var reader = new FileReader();
+      reader.onload = function() {
+        try {
+          var stamped = global.OneoraCamTools.injectGpsExifIntoJpeg(String(reader.result || ""), {
+            lat: gpsMeta.lat,
+            lon: gpsMeta.lon,
+            alt: gpsMeta.alt
+          });
+          resolve(dataUrlToBlob(stamped, "image/jpeg"));
+        } catch (e) {
+          resolve(blob);
+        }
+      };
+      reader.onerror = function() { resolve(blob); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function getPresetById(id) {
+    return IMAGE_PRESETS.find(function(p) { return p.id === id; }) || IMAGE_PRESETS[0];
+  }
+
+  function getPresetLabel(p) {
+    var map = {
+      wa_dp: "socImgPresetWaDp",
+      wa_status: "socImgPresetWaStatus",
+      ig_sq: "socImgPresetIgSq",
+      ig_port: "socImgPresetIgPort",
+      yt_thumb: "socImgPresetYtThumb",
+      fb_cover: "socImgPresetFbCover",
+      custom: "socImgPresetCustom"
+    };
+    return tr(map[p.id] || "", p.label);
+  }
+
+  function getEffectiveTargetDimensions() {
+    var preset = getPresetById(state.imgPreset);
+    var w = state.imgOrigW || 1080;
+    var h = state.imgOrigH || 1080;
+    if (!preset.crop || preset.h === 0) {
+      var sc = Math.min(1, preset.w / Math.max(w, h));
+      return {
+        preset: preset,
+        targetW: Math.max(1, Math.round(w * sc)),
+        targetH: Math.max(1, Math.round(h * sc)),
+        canCrop: false
+      };
+    }
+    return {
+      preset: preset,
+      targetW: preset.w,
+      targetH: preset.h,
+      canCrop: true
+    };
+  }
+
+  function computeNormalizedCropRect(srcW, srcH, targetW, targetH, zoomVal, cxVal, cyVal) {
+    var srcAspect = (srcW || 1) / (srcH || 1);
+    var dstAspect = (targetW || 1) / (targetH || 1);
+    var baseW = 1;
+    var baseH = 1;
+    if (srcAspect > dstAspect) {
+      baseH = 1;
+      baseW = dstAspect / srcAspect;
+    } else {
+      baseW = 1;
+      baseH = srcAspect / dstAspect;
+    }
+    var zoom = clampNum(Number(zoomVal || 1), 1, 3.0);
+    var cw = clampNum(baseW / zoom, 0.08, 1);
+    var ch = clampNum(baseH / zoom, 0.08, 1);
+    var cx = clampNum(cxVal == null ? 0.5 : cxVal, cw / 2, 1 - cw / 2);
+    var cy = clampNum(cyVal == null ? 0.30 : cyVal, ch / 2, 1 - ch / 2);
+    return {
+      cw: cw,
+      ch: ch,
+      cx: cx,
+      cy: cy,
+      left: cx - cw / 2,
+      top: cy - ch / 2,
+      right: cx + cw / 2,
+      bottom: cy + ch / 2,
+      zoom: zoom
+    };
+  }
+
+  function computeSmartCropDefaults() {
+    var dim = getEffectiveTargetDimensions();
+    var rect = computeNormalizedCropRect(state.imgOrigW, state.imgOrigH, dim.targetW, dim.targetH, 1, 0.5, 0.30);
+    state.imgCropZoom = 1;
+
+    if (!state.imgFaces || !state.imgFaces.length) {
+      // Fallback when no face detected: bias crop toward the upper third
+      state.imgCropCx = rect.cx;
+      state.imgCropCy = clampNum(0.30, rect.ch / 2, 1 - rect.ch / 2);
+      return;
+    }
+
+    var minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (var i = 0; i < state.imgFaces.length; i++) {
+      var f = state.imgFaces[i];
+      var headTop = Math.max(0, f.y - f.h * 0.45); // Generous forehead/hair clearance
+      var chinBot = Math.min(1, f.y + f.h * 1.20);
+      var sidePad = f.w * 0.18;
+      if (f.x - sidePad < minX) minX = Math.max(0, f.x - sidePad);
+      if (headTop < minY) minY = headTop;
+      if (f.x + f.w + sidePad > maxX) maxX = Math.min(1, f.x + f.w + sidePad);
+      if (chinBot > maxY) maxY = chinBot;
+    }
+
+    var faceCenterX = (minX + maxX) / 2;
+    var faceCenterY = (minY + maxY) / 2;
+    var cx = clampNum(faceCenterX, rect.cw / 2, 1 - rect.cw / 2);
+    var cy = clampNum(faceCenterY, rect.ch / 2, 1 - rect.ch / 2);
+
+    // Priority guarantee: top of head must not be clipped by top crop edge
+    if (minY < cy - rect.ch / 2) {
+      cy = clampNum(minY + rect.ch / 2, rect.ch / 2, 1 - rect.ch / 2);
+    }
+    state.imgCropCx = cx;
+    state.imgCropCy = cy;
+  }
+
+  function evaluateFacesCutStatus() {
+    var faces = state.imgFaces || [];
+    var dim = getEffectiveTargetDimensions();
+    if (!faces.length || !dim.canCrop || state.imgFitMode !== "cover") {
+      return { anyCut: false, cutFlags: [], rect: null };
+    }
+
+    var rect = computeNormalizedCropRect(
+      state.imgOrigW,
+      state.imgOrigH,
+      dim.targetW,
+      dim.targetH,
+      state.imgCropZoom,
+      state.imgCropCx,
+      state.imgCropCy
+    );
+    var isCircleGuide = dim.preset.id === "wa_dp";
+    var anyCut = false;
+    var cutFlags = [];
+
+    for (var i = 0; i < faces.length; i++) {
+      var f = faces[i];
+      var fx0 = f.x;
+      var fy0 = Math.max(0, f.y - f.h * 0.25); // include top of hair/headroom
+      var fx1 = f.x + f.w;
+      var fy1 = Math.min(1, f.y + f.h * 0.96);
+
+      var cutRect = (
+        fx0 < rect.left - 0.008 ||
+        fx1 > rect.right + 0.008 ||
+        fy0 < rect.top - 0.008 ||
+        fy1 > rect.bottom + 0.008
+      );
+
+      var cutCircle = false;
+      if (!cutRect && isCircleGuide) {
+        // Test center & mid-head points against inscribed circle of 1:1 DP
+        var uxCenter = ((fx0 + fx1) / 2 - rect.cx) / (rect.cw / 2);
+        var uyTop = (fy0 - rect.cy) / (rect.ch / 2);
+        var uyMid = ((fy0 + fy1) / 2 - rect.cy) / (rect.ch / 2);
+        var uxLeft = (fx0 - rect.cx) / (rect.cw / 2);
+        var uxRight = (fx1 - rect.cx) / (rect.cw / 2);
+        if (
+          Math.hypot(uxCenter, uyTop) > 1.03 ||
+          Math.hypot(uxLeft, uyMid) > 1.03 ||
+          Math.hypot(uxRight, uyMid) > 1.03
+        ) {
+          cutCircle = true;
+        }
+      }
+
+      var isThisCut = cutRect || cutCircle;
+      if (isThisCut) anyCut = true;
+      cutFlags.push(isThisCut);
+    }
+
+    return { anyCut: anyCut, cutFlags: cutFlags, rect: rect };
+  }
+
+  function renderBlurredBackground(ctx, sourceEl, targetW, targetH) {
+    var srcW = sourceEl.width || sourceEl.naturalWidth || targetW;
+    var srcH = sourceEl.height || sourceEl.naturalHeight || targetH;
+    var covScale = Math.max(targetW / srcW, targetH / srcH);
+    var dw = srcW * covScale * 1.16;
+    var dh = srcH * covScale * 1.16;
+    var dx = (targetW - dw) / 2;
+    var dy = (targetH - dh) / 2;
+
+    // Two-stage soft downscale + canvas blur ensures smooth Gaussian bokeh everywhere (even if ctx.filter unavailable)
+    var blurCanvas = document.createElement("canvas");
+    var bw = clampNum(Math.round(targetW * 0.16), 48, 220);
+    var bh = clampNum(Math.round(targetH * 0.16), 48, 220);
+    blurCanvas.width = bw;
+    blurCanvas.height = bh;
+    var bCtx = blurCanvas.getContext("2d");
+    bCtx.imageSmoothingEnabled = true;
+    bCtx.imageSmoothingQuality = "high";
+    var bCov = Math.max(bw / srcW, bh / srcH);
+    var bdw = srcW * bCov;
+    var bdh = srcH * bCov;
+    bCtx.drawImage(sourceEl, (bw - bdw) / 2, (bh - bdh) / 2, bdw, bdh);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (supportsCanvasFilter()) {
+      var px = Math.max(12, Math.round(Math.min(targetW, targetH) * 0.035));
+      ctx.filter = "blur(" + px + "px)";
+      ctx.drawImage(sourceEl, dx, dy, dw, dh);
+      ctx.filter = "none";
+    } else {
+      ctx.drawImage(blurCanvas, -targetW * 0.08, -targetH * 0.08, targetW * 1.16, targetH * 1.16);
+    }
+    ctx.fillStyle = "rgba(15, 16, 28, 0.18)";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.restore();
+    blurCanvas.width = 0;
+    blurCanvas.height = 0;
+  }
+
+  function renderFramePixels(ctx, sourceEl, targetW, targetH, dimInfo) {
+    var srcW = sourceEl.width || sourceEl.naturalWidth || 1;
+    var srcH = sourceEl.height || sourceEl.naturalHeight || 1;
+
+    if (!dimInfo.canCrop || state.imgFitMode === "contain") {
+      if (state.imgContainBg === "solid" || !dimInfo.canCrop) {
+        ctx.fillStyle = state.imgSolidColor || "#FFF7EE";
+        ctx.fillRect(0, 0, targetW, targetH);
+      } else {
+        renderBlurredBackground(ctx, sourceEl, targetW, targetH);
+      }
+      var fitScale = Math.min(targetW / srcW, targetH / srcH);
+      var dw = srcW * fitScale;
+      var dh = srcH * fitScale;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(sourceEl, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
+      return null;
+    }
+
+    var rect = computeNormalizedCropRect(srcW, srcH, targetW, targetH, state.imgCropZoom, state.imgCropCx, state.imgCropCy);
+    state.imgCropCx = rect.cx;
+    state.imgCropCy = rect.cy;
+    var sx = rect.left * srcW;
+    var sy = rect.top * srcH;
+    var sw = rect.cw * srcW;
+    var sh = rect.ch * srcH;
+    ctx.fillStyle = state.imgSolidColor || "#FFF7EE";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    return rect;
+  }
+
+  function updateFaceWarningDom(cutEval) {
+    var warnEl = document.getElementById("socImgFaceWarnBanner");
+    var centerBtn = document.getElementById("socImgCenterFaceBtn");
+    if (warnEl) {
+      warnEl.classList.toggle("hidden", !cutEval.anyCut);
+    }
+    if (centerBtn) {
+      centerBtn.classList.toggle("hidden", !(state.imgFaces && state.imgFaces.length && state.imgFitMode === "cover"));
+    }
+  }
+
+  function drawInteractivePreviewCanvas() {
+    var canvas = document.getElementById("socImgCropCanvas");
+    var src = state.imgSourceCanvas;
+    if (!canvas || !src) return;
+
+    var dim = getEffectiveTargetDimensions();
+    var parentW = canvas.parentElement && canvas.parentElement.clientWidth
+      ? Math.max(160, canvas.parentElement.clientWidth - 4)
+      : 300;
+    var maxBox = Math.min(300, parentW);
+    var ratio = dim.targetW / Math.max(1, dim.targetH);
+    var dispW = ratio >= 1 ? maxBox : Math.max(130, Math.round(maxBox * ratio));
+    var dispH = ratio >= 1 ? Math.max(130, Math.round(maxBox / ratio)) : maxBox;
+    var dpr = Math.min(2, global.devicePixelRatio || 1);
+
+    if (canvas.width !== Math.round(dispW * dpr) || canvas.height !== Math.round(dispH * dpr)) {
+      canvas.width = Math.round(dispW * dpr);
+      canvas.height = Math.round(dispH * dpr);
+    }
+    canvas.style.width = dispW + "px";
+    canvas.style.height = dispH + "px";
+
+    var ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    var cropRect = renderFramePixels(ctx, src, dispW, dispH, dim);
+
+    // Subtle face bounding-box overlay inside Crop preview so users see protected or cut faces clearly
+    var cutEval = evaluateFacesCutStatus();
+    if (cropRect && state.imgFaces && state.imgFaces.length) {
+      for (var i = 0; i < state.imgFaces.length; i++) {
+        var f = state.imgFaces[i];
+        var x0 = ((f.x - cropRect.left) / cropRect.cw) * dispW;
+        var y0 = ((f.y - cropRect.top) / cropRect.ch) * dispH;
+        var fw = (f.w / cropRect.cw) * dispW;
+        var fh = (f.h / cropRect.ch) * dispH;
+        var isCut = Boolean(cutEval.cutFlags[i]);
+        ctx.save();
+        ctx.strokeStyle = isCut ? "#F59E0B" : "#34D399";
+        ctx.lineWidth = isCut ? 2.2 : 1.6;
+        ctx.setLineDash(isCut ? [5, 3] : [4, 3]);
+        ctx.strokeRect(x0, y0, fw, fh);
+        ctx.restore();
+      }
+    }
+
+    // 1:1 DP Circular Guide overlay (WhatsApp DP safe circle)
+    if (dim.preset.id === "wa_dp") {
+      var rad = Math.min(dispW, dispH) * 0.485;
+      var midX = dispW / 2;
+      var midY = dispH / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, dispW, dispH);
+      ctx.arc(midX, midY, rad, 0, Math.PI * 2, true);
+      ctx.fillStyle = "rgba(15, 12, 26, 0.34)";
+      ctx.fill("evenodd");
+
+      ctx.beginPath();
+      ctx.arc(midX, midY, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = cutEval.anyCut ? "#FBBF24" : "rgba(255, 255, 255, 0.92)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+    updateFaceWarningDom(cutEval);
+  }
+
+  function scheduleOutputRebuild(root) {
+    clearTimeout(cropRebuildTimer);
+    cropRebuildTimer = setTimeout(function() {
+      processSocialImage(root, true);
+    }, 240);
+  }
+
+  function syncFaceBadgeDom() {
+    var badgeEl = document.getElementById("socImgFaceBadge");
+    if (!badgeEl) return;
+    if (state.imgFaceStatus === "scanning") {
+      badgeEl.textContent = tr("socImgFaceScanning", "Scanning faces offline…");
+    } else if (state.imgFaces.length > 1) {
+      badgeEl.textContent = state.imgFaces.length + " " + tr("socImgFacesDetectedSuffix", "faces detected");
+    } else if (state.imgFaces.length === 1) {
+      badgeEl.textContent = tr("socImgFaceDetected", "Face detected & protected inside frame");
+    } else {
+      badgeEl.textContent = tr("socImgFaceFallback", "No clear face detected — upper-third framing used");
+    }
+    if (state.imgFaces.length) {
+      badgeEl.className = "text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]";
+    } else {
+      badgeEl.className = "text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-white/80 dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA]";
+    }
+  }
+
+  function runOfflineFaceScan(root) {
+    var myToken = ++faceDetectToken;
+    var src = state.imgSourceCanvas;
+    if (!src || !global.OneoraPassportSeg || typeof global.OneoraPassportSeg.detectFaces !== "function") {
+      state.imgFaces = [];
+      state.imgFaceStatus = "fallback";
+      computeSmartCropDefaults();
+      syncFaceBadgeDom();
+      drawInteractivePreviewCanvas();
+      return;
+    }
+
+    state.imgFaceStatus = "scanning";
+    syncFaceBadgeDom();
+
+    global.OneoraPassportSeg.detectFaces(src).then(function(res) {
+      if (myToken !== faceDetectToken) return;
+      state.imgFaces = res && Array.isArray(res.faces) ? res.faces : [];
+      state.imgFaceStatus = state.imgFaces.length ? "found" : "fallback";
+      computeSmartCropDefaults();
+      syncFaceBadgeDom();
+      drawInteractivePreviewCanvas();
+      if (state.imgFitMode === "cover") {
+        processSocialImage(root, true);
+      }
+    }).catch(function() {
+      if (myToken !== faceDetectToken) return;
+      state.imgFaces = [];
+      state.imgFaceStatus = "fallback";
+      computeSmartCropDefaults();
+      syncFaceBadgeDom();
+      drawInteractivePreviewCanvas();
+    });
+  }
+
   function loadSocialImageFile(file, root) {
     if (!file || !file.type || file.type.indexOf("image/") !== 0) {
       notifyToast("Invalid File", "Please choose a JPG, PNG, or WebP image.", "error");
       return;
     }
-    var reader = new FileReader();
-    reader.onload = function() {
-      var dataUrl = String(reader.result || "");
-      var img = new Image();
-      img.onload = function() {
-        state.imgFile = file;
-        state.imgDataUrl = dataUrl;
-        state.imgOrigW = img.naturalWidth || img.width;
-        state.imgOrigH = img.naturalHeight || img.height;
-        state.imgOrigBytes = file.size || 0;
-        if (state.imgOutUrl) {
-          try { URL.revokeObjectURL(state.imgOutUrl); } catch (e) {}
-        }
-        state.imgOutBlob = null;
-        state.imgOutUrl = "";
-        render(root);
-        processSocialImage(root);
-      };
-      img.onerror = function() {
-        notifyToast("Image Error", "Could not decode this image file.", "error");
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+
+    var abPromise = typeof file.arrayBuffer === "function"
+      ? file.arrayBuffer().catch(function() { return null; })
+      : Promise.resolve(null);
+
+    abPromise.then(function(buf) {
+      var exifMeta = parseJpegExifMeta(buf);
+      state.imgHasGps = Boolean(exifMeta.hasGps);
+      state.imgGpsMeta = exifMeta.gps || null;
+      return decodeFileWithOrientation(file, exifMeta.orientation || 1);
+    }).then(function(orientedCanvas) {
+      if (!orientedCanvas || !orientedCanvas.width || !orientedCanvas.height) {
+        throw new Error("Could not decode image");
+      }
+      state.imgFile = file;
+      state.imgSourceCanvas = orientedCanvas;
+      state.imgDataUrl = orientedCanvas.toDataURL("image/jpeg", 0.94);
+      state.imgOrigW = orientedCanvas.width;
+      state.imgOrigH = orientedCanvas.height;
+      state.imgOrigBytes = file.size || 0;
+      state.imgFaces = [];
+      state.imgFaceStatus = "scanning";
+      state.imgCropZoom = 1;
+      state.imgCropCx = 0.5;
+      state.imgCropCy = 0.30;
+
+      if (state.imgOutUrl) {
+        try { URL.revokeObjectURL(state.imgOutUrl); } catch (e) {}
+      }
+      state.imgOutBlob = null;
+      state.imgOutUrl = "";
+
+      render(root);
+      drawInteractivePreviewCanvas();
+      runOfflineFaceScan(root);
+      processSocialImage(root, false);
+    }).catch(function() {
+      notifyToast("Image Error", "Could not decode this image file.", "error");
+    });
   }
 
   function canvasToBlob(canvas, mime, quality) {
@@ -443,77 +1100,50 @@
       if (canvas.toBlob) {
         canvas.toBlob(function(blob) { resolve(blob); }, mime, quality);
       } else {
-        var dataUrl = canvas.toDataURL(mime, quality);
-        var parts = dataUrl.split(",");
-        var bin = atob(parts[1] || "");
-        var arr = new Uint8Array(bin.length);
-        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        resolve(new Blob([arr], { type: mime }));
+        resolve(dataUrlToBlob(canvas.toDataURL(mime, quality), mime));
       }
     });
   }
 
-  async function processSocialImage(root) {
-    if (!state.imgDataUrl) return;
-    state.imgBusy = true;
+  async function processSocialImage(root, silentMode) {
+    if (!state.imgSourceCanvas && !state.imgDataUrl) return;
+    if (!silentMode) state.imgBusy = true;
 
     try {
-      var img = await new Promise(function(resolve, reject) {
-        var el = new Image();
-        el.onload = function() { resolve(el); };
-        el.onerror = function() { reject(new Error("Image load failed")); };
-        el.src = state.imgDataUrl;
-      });
-
-      var preset = IMAGE_PRESETS.find(function(p) { return p.id === state.imgPreset; }) || IMAGE_PRESETS[0];
-      var targetW = preset.w;
-      var targetH = preset.h;
-
-      if (!preset.crop || targetH === 0) {
-        var scale = Math.min(1, targetW / Math.max(img.width, img.height));
-        targetW = Math.max(1, Math.round(img.width * scale));
-        targetH = Math.max(1, Math.round(img.height * scale));
+      var src = state.imgSourceCanvas;
+      if (!src) {
+        src = await new Promise(function(resolve, reject) {
+          var el = new Image();
+          el.onload = function() { resolve(el); };
+          el.onerror = function() { reject(new Error("Image load failed")); };
+          el.src = state.imgDataUrl;
+        });
       }
 
+      var dim = getEffectiveTargetDimensions();
       var canvas = document.createElement("canvas");
-      canvas.width = targetW;
-      canvas.height = targetH;
+      canvas.width = dim.targetW;
+      canvas.height = dim.targetH;
       var ctx = canvas.getContext("2d");
+      renderFramePixels(ctx, src, dim.targetW, dim.targetH, dim);
 
-      // Warm cream background when fitting inside aspect ratio (never harsh black bars)
-      ctx.fillStyle = "#FFF7EE";
-      ctx.fillRect(0, 0, targetW, targetH);
-
-      if (!preset.crop || state.imgFitMode === "contain") {
-        var fitScale = Math.min(targetW / img.width, targetH / img.height);
-        var dw = img.width * fitScale;
-        var dh = img.height * fitScale;
-        ctx.drawImage(img, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
-      } else {
-        // Smart center cover crop
-        var covScale = Math.max(targetW / img.width, targetH / img.height);
-        var sw = targetW / covScale;
-        var sh = targetH / covScale;
-        var sx = (img.width - sw) / 2;
-        var sy = (img.height - sh) / 2;
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-      }
-
-      var q = Math.max(0.25, Math.min(0.96, Number(state.imgQuality || 82) / 100));
+      var q = clampNum(Number(state.imgQuality || 82) / 100, 0.25, 0.96);
       var mime = state.imgFormat || "image/jpeg";
-      var blob = await canvasToBlob(canvas, mime, q);
+      var rawBlob = await canvasToBlob(canvas, mime, q);
+      var blob = await injectGpsIntoJpegBlobIfNeeded(rawBlob, mime, state.imgStripLocation, state.imgGpsMeta);
 
-      // Optional Target KB binary reduction
+      // Exact Target KB binary reduction (accounts for any optional retained EXIF bytes)
       var targetBytes = Number(state.imgTargetKb || 0) * 1024;
       if (targetBytes > 0 && blob && blob.size > targetBytes) {
-        var low = 0.15;
+        var low = 0.14;
         var high = q;
         var best = blob;
         for (var iter = 0; iter < 6; iter++) {
           var mid = (low + high) / 2;
-          var candidate = await canvasToBlob(canvas, mime, mid);
-          if (candidate && candidate.size <= targetBytes) {
-            best = candidate;
+          var candRaw = await canvasToBlob(canvas, mime, mid);
+          var cand = await injectGpsIntoJpegBlobIfNeeded(candRaw, mime, state.imgStripLocation, state.imgGpsMeta);
+          if (cand && cand.size <= targetBytes) {
+            best = cand;
             low = mid;
           } else {
             high = mid;
@@ -522,88 +1152,204 @@
         blob = best;
       }
 
+      canvas.width = 0;
+      canvas.height = 0;
+
       if (state.imgOutUrl) {
         try { URL.revokeObjectURL(state.imgOutUrl); } catch (e) {}
       }
       state.imgOutBlob = blob;
       state.imgOutUrl = blob ? URL.createObjectURL(blob) : "";
-      state.imgOutW = targetW;
-      state.imgOutH = targetH;
+      state.imgOutW = dim.targetW;
+      state.imgOutH = dim.targetH;
     } catch (err) {
-      notifyToast("Compression Failed", err && err.message ? err.message : "Could not process image.", "error");
+      if (!silentMode) {
+        notifyToast("Compression Failed", err && err.message ? err.message : "Could not process image.", "error");
+      }
     } finally {
       state.imgBusy = false;
-      render(root);
+      if (silentMode) {
+        updateOptimizedOutputSummaryDom();
+      } else {
+        render(root);
+        drawInteractivePreviewCanvas();
+      }
+    }
+  }
+
+  function updateOptimizedOutputSummaryDom() {
+    var img = document.getElementById("socImgOutPreview");
+    var stat = document.getElementById("socImgOutStat");
+    if (img && state.imgOutUrl) {
+      img.src = state.imgOutUrl;
+    }
+    if (stat && state.imgOutBlob) {
+      var savedPct = state.imgOrigBytes > 0
+        ? Math.round((1 - state.imgOutBlob.size / state.imgOrigBytes) * 100)
+        : 0;
+      stat.textContent = state.imgOutW + "×" + state.imgOutH + " · " + formatBytes(state.imgOutBlob.size) +
+        (savedPct > 0 ? " (" + tr("socImgSavedWord", "Saved") + " " + savedPct + "%)" : "");
     }
   }
 
   function renderSocialImgPanel() {
+    var dim = getEffectiveTargetDimensions();
     var savedPct = state.imgOutBlob && state.imgOrigBytes > 0
       ? Math.round((1 - state.imgOutBlob.size / state.imgOrigBytes) * 100)
       : 0;
+    var cutEval = evaluateFacesCutStatus();
+    var faceStatusText = state.imgFaceStatus === "scanning"
+      ? tr("socImgFaceScanning", "Scanning faces offline…")
+      : state.imgFaces.length > 1
+        ? (state.imgFaces.length + " " + tr("socImgFacesDetectedSuffix", "faces detected"))
+        : state.imgFaces.length === 1
+          ? tr("socImgFaceDetected", "Face detected & protected inside frame")
+          : tr("socImgFaceFallback", "No clear face detected — upper-third framing used");
 
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
           '<div>' +
-            '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">100% Offline · অন-ডিভাইস ইমেজ অপ্টিমাইজার</p>' +
-            '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Social Image Compressor &amp; Resizer</h3>' +
-            '<p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA] mt-0.5">Resize &amp; compress photos for WhatsApp DP, Status, Instagram, YouTube &amp; Facebook without uploading anywhere.</p>' +
+            '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">' + esc(tr("socImgOverline", "100% Offline · On-Device Image Optimizer")) + "</p>" +
+            '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + esc(tr("socImgTitle", "Social Image Compressor & Resizer")) + "</h3>" +
+            '<p class="text-xs font-medium text-[#5C506B] dark:text-[#C5B9DA] mt-0.5">' + esc(tr("socImgDesc", "Resize & compress photos for WhatsApp DP, Status, Instagram, YouTube & Facebook without cutting faces or uploading anywhere.")) + "</p>" +
           "</div>" +
 
-          '<label class="w-full cursor-pointer flex flex-col items-center justify-center gap-2 p-6 rounded-[24px] border-2 border-dashed border-[#804800]/35 bg-[#FFE7C2]/35 dark:bg-[#3D2E1D]/60 text-center min-h-[116px] hover:bg-[#FFE7C2]/55 transition">' +
+          '<label class="w-full cursor-pointer flex flex-col items-center justify-center gap-2 p-5 rounded-[24px] border-2 border-dashed border-[#804800]/35 bg-[#FFE7C2]/35 dark:bg-[#3D2E1D]/60 text-center min-h-[104px] hover:bg-[#FFE7C2]/55 transition">' +
             '<span class="w-11 h-11 rounded-[16px] bg-white dark:bg-[#221C2E] text-[#804800] dark:text-[#FCD34D] inline-flex items-center justify-center shadow-xs">' +
               '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>' +
             "</span>" +
-            '<span class="text-xs sm:text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' +
-              (state.imgFile ? esc(state.imgFile.name) + " (" + state.imgOrigW + "×" + state.imgOrigH + " · " + formatBytes(state.imgOrigBytes) + ")" : "Tap to choose photo · ছবি নির্বাচন করুন") +
+            '<span class="text-xs sm:text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] break-all">' +
+              (state.imgFile ? esc(state.imgFile.name) + " (" + state.imgOrigW + "×" + state.imgOrigH + " · " + formatBytes(state.imgOrigBytes) + ")" : esc(tr("socImgChoose", "Tap to choose photo"))) +
             "</span>" +
-            '<span class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">JPG, PNG, WebP · Private offline processing</span>' +
+            '<span class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(tr("socImgSubHint", "JPG, PNG, WebP · EXIF orientation preserved · Private offline")) + "</span>" +
             '<input type="file" id="socImgInput" accept="image/*" class="hidden" />' +
           "</label>" +
 
           '<div class="space-y-2">' +
-            '<p class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">Social Presets · সাইজ প্রিসেট</p>' +
+            '<p class="text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(tr("socImgPresetsLabel", "Social Presets")) + "</p>" +
             '<div class="flex flex-wrap gap-1.5">' +
               IMAGE_PRESETS.map(function(p) {
-                return '<button type="button" data-soc-preset="' + p.id + '" class="pastel-pill-tab ' + (state.imgPreset === p.id ? "is-active" : "") + '">' + esc(p.label) + " (" + esc(p.desc) + ")</button>";
+                return '<button type="button" data-soc-preset="' + p.id + '" class="pastel-pill-tab ' + (state.imgPreset === p.id ? "is-active" : "") + '">' + esc(getPresetLabel(p)) + " (" + esc(p.desc) + ")</button>";
               }).join("") +
             "</div>" +
           "</div>" +
 
-          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+          (state.imgFile
+            ? '<div class="p-4 rounded-[24px] bg-[var(--oneora-bg)] border border-[var(--oneora-border)] space-y-3">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                  '<div class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + esc(tr("socImgCropPreviewTitle", "Live Crop & Frame Preview")) + ' <span class="text-[#5B3FD0] dark:text-[#CBBBFF] tabular-nums">(' + dim.targetW + '×' + dim.targetH + ')</span></div>' +
+                  '<span id="socImgFaceBadge" class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full ' + (state.imgFaces.length ? 'bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0]' : 'bg-white/80 dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA]') + '">' + esc(faceStatusText) + "</span>" +
+                "</div>" +
+
+                '<div class="flex flex-col items-center justify-center gap-2">' +
+                  '<canvas id="socImgCropCanvas" class="rounded-[18px] border border-[var(--oneora-border)] shadow-md select-none ' + (dim.canCrop ? 'cursor-grab active:cursor-grabbing' : '') + '" style="touch-action:none;max-width:100%;"></canvas>' +
+                  '<p class="text-[11px] font-semibold text-center text-[#5C506B] dark:text-[#C5B9DA]">' +
+                    esc(state.imgFitMode === "contain" || !dim.canCrop ? tr("socImgCropHintFit", "Whole photo preserved inside the frame (nothing cropped).") : tr("socImgCropHintDrag", "Drag photo to pan · Use slider or pinch to zoom · Face kept inside.")) +
+                  "</p>" +
+                  (dim.preset.id === "wa_dp"
+                    ? '<p class="text-[10.5px] font-bold text-center text-[#5B3FD0] dark:text-[#CBBBFF]">' + esc(tr("socImgCircleGuideNote", "1:1 DP Circular Guide shown (inner circle is visible on WhatsApp DP)")) + "</p>"
+                    : "") +
+                "</div>" +
+
+                // Prominent Face-Cut Warning
+                '<div id="socImgFaceWarnBanner" class="' + (cutEval.anyCut ? '' : 'hidden ') + 'rounded-2xl bg-amber-50 dark:bg-amber-950/55 border border-amber-300 dark:border-amber-700 p-3 space-y-2">' +
+                  '<p class="text-xs font-extrabold text-amber-900 dark:text-amber-200 leading-snug">' + esc(tr("socImgFaceCutWarn", "Warning: A face or head would be cut by this crop! Drag inside the frame, zoom out, or switch to Fit (no crop).")) + "</p>" +
+                  '<div class="flex flex-wrap gap-2">' +
+                    '<button type="button" id="socImgWarnRecenterBtn" class="px-3 py-1.5 rounded-full bg-white dark:bg-[#221C2E] border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-extrabold min-h-[34px]">' + esc(tr("socImgRecenterFaceBtn", "Center on Face")) + "</button>" +
+                    '<button type="button" id="socImgWarnFitBtn" class="px-3 py-1.5 rounded-full bg-amber-600 text-white text-[11px] font-extrabold min-h-[34px]">' + esc(tr("socImgSwitchFitBtn", "Switch to Fit (No Crop)")) + "</button>" +
+                  "</div>" +
+                "</div>" +
+
+                // Interactive Zoom & Re-Center Controls
+                (dim.canCrop
+                  ? '<div class="space-y-2 pt-1">' +
+                      '<div class="flex items-center justify-between gap-2 text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]">' +
+                        '<span>' + esc(tr("socImgZoomLabel", "Zoom")) + ' · <span id="socImgZoomVal" class="tabular-nums">' + Number(state.imgCropZoom).toFixed(2) + '×</span></span>' +
+                        '<div class="flex items-center gap-1.5">' +
+                          '<button type="button" id="socImgCenterFaceBtn" class="' + (state.imgFaces.length && state.imgFitMode === "cover" ? '' : 'hidden ') + 'px-2.5 py-1 rounded-full bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-[10.5px] font-extrabold min-h-[30px]">' + esc(tr("socImgRecenterFaceBtn", "Center on Face")) + "</button>" +
+                          '<button type="button" id="socImgResetCropBtn" class="px-2.5 py-1 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] text-[10.5px] font-extrabold min-h-[30px]">' + esc(tr("socImgResetCropBtn", "Reset Frame")) + "</button>" +
+                        "</div>" +
+                      "</div>" +
+                      '<div class="flex items-center gap-2">' +
+                        '<button type="button" id="socImgZoomOutBtn" aria-label="Zoom out" class="w-9 h-9 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] font-extrabold text-sm shrink-0">−</button>' +
+                        '<input type="range" id="socImgZoomRange" min="1.0" max="3.0" step="0.05" value="' + Number(state.imgCropZoom).toFixed(2) + '" class="flex-1 accent-[#5B3FD0]" />' +
+                        '<button type="button" id="socImgZoomInBtn" aria-label="Zoom in" class="w-9 h-9 rounded-full bg-white dark:bg-[#221C2E] border border-[var(--oneora-border)] font-extrabold text-sm shrink-0">+</button>' +
+                      "</div>" +
+                    "</div>"
+                  : "") +
+              "</div>"
+            : "") +
+
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div>' +
-              '<label for="socImgFit" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">Crop / Fit Mode</label>' +
+              '<label for="socImgFit" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + esc(tr("socImgFitModeLabel", "Framing Mode")) + "</label>" +
               '<select id="socImgFit" class="pastel-pill-input w-full text-xs font-bold">' +
-                '<option value="cover"' + (state.imgFitMode === "cover" ? " selected" : "") + ">Smart Center Crop (Fill)</option>" +
-                '<option value="contain"' + (state.imgFitMode === "contain" ? " selected" : "") + ">Fit Whole Photo (No Crop)</option>" +
+                '<option value="contain"' + (state.imgFitMode === "contain" ? " selected" : "") + ">" + esc(tr("socImgFitContain", "Fit (No Crop)")) + "</option>" +
+                '<option value="cover"' + (state.imgFitMode === "cover" ? " selected" : "") + ">" + esc(tr("socImgFitSmartCrop", "Smart Crop (Face-Aware)")) + "</option>" +
               "</select>" +
             "</div>" +
-            '<div>' +
-              '<label for="socImgFmt" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">Format</label>' +
-              '<select id="socImgFmt" class="pastel-pill-input w-full text-xs font-bold">' +
-                '<option value="image/jpeg"' + (state.imgFormat === "image/jpeg" ? " selected" : "") + ">JPG (Best Compatibility)</option>" +
-                '<option value="image/webp"' + (state.imgFormat === "image/webp" ? " selected" : "") + ">WebP (Smallest File)</option>" +
-              "</select>" +
-            "</div>" +
-            '<div>' +
-              '<label for="socImgTargetKb" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">Target Max KB (0 = Auto)</label>' +
+            (state.imgFitMode === "contain"
+              ? '<div>' +
+                  '<label for="socImgContainBg" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + esc(tr("socImgBgStyleLabel", "Fit Background")) + "</label>" +
+                  '<div class="flex items-center gap-2">' +
+                    '<select id="socImgContainBg" class="pastel-pill-input flex-1 text-xs font-bold">' +
+                      '<option value="blur"' + (state.imgContainBg === "blur" ? " selected" : "") + ">" + esc(tr("socImgBgBlur", "Soft Blur Photo")) + "</option>" +
+                      '<option value="solid"' + (state.imgContainBg === "solid" ? " selected" : "") + ">" + esc(tr("socImgBgSolid", "Solid Colour")) + "</option>" +
+                    "</select>" +
+                    (state.imgContainBg === "solid"
+                      ? '<input type="color" id="socImgSolidColor" value="' + esc(state.imgSolidColor) + '" aria-label="' + esc(tr("socImgSolidColorLabel", "Background Colour")) + '" class="w-11 h-11 rounded-xl border border-[var(--oneora-border)] bg-transparent cursor-pointer shrink-0 p-0.5" />'
+                      : "") +
+                  "</div>" +
+                "</div>"
+              : '<div>' +
+                  '<label for="socImgFmt" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + esc(tr("socImgFormatLabel", "Format")) + "</label>" +
+                  '<select id="socImgFmt" class="pastel-pill-input w-full text-xs font-bold">' +
+                    '<option value="image/jpeg"' + (state.imgFormat === "image/jpeg" ? " selected" : "") + ">JPG (Best Compatibility)</option>" +
+                    '<option value="image/webp"' + (state.imgFormat === "image/webp" ? " selected" : "") + ">WebP (Smallest File)</option>" +
+                  "</select>" +
+                "</div>") +
+          "</div>" +
+
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+            (state.imgFitMode === "contain"
+              ? '<div>' +
+                  '<label for="socImgFmt" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + esc(tr("socImgFormatLabel", "Format")) + "</label>" +
+                  '<select id="socImgFmt" class="pastel-pill-input w-full text-xs font-bold">' +
+                    '<option value="image/jpeg"' + (state.imgFormat === "image/jpeg" ? " selected" : "") + ">JPG (Best Compatibility)</option>" +
+                    '<option value="image/webp"' + (state.imgFormat === "image/webp" ? " selected" : "") + ">WebP (Smallest File)</option>" +
+                  "</select>" +
+                "</div>"
+              : "") +
+            '<div class="' + (state.imgFitMode === "cover" ? "sm:col-span-2" : "") + '">' +
+              '<label for="socImgTargetKb" class="block text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA] mb-1">' + esc(tr("socImgTargetKbLabel", "Exact Size Target")) + "</label>" +
               '<select id="socImgTargetKb" class="pastel-pill-input w-full text-xs font-bold">' +
-                '<option value="0"' + (state.imgTargetKb === 0 ? " selected" : "") + ">Auto (Use Quality Slider)</option>" +
-                '<option value="100"' + (state.imgTargetKb === 100 ? " selected" : "") + ">Under 100 KB</option>" +
-                '<option value="200"' + (state.imgTargetKb === 200 ? " selected" : "") + ">Under 200 KB</option>" +
-                '<option value="500"' + (state.imgTargetKb === 500 ? " selected" : "") + ">Under 500 KB</option>" +
+                '<option value="0"' + (state.imgTargetKb === 0 ? " selected" : "") + ">" + esc(tr("socImgTargetAuto", "Auto (Use Quality Slider)")) + "</option>" +
+                '<option value="50"' + (state.imgTargetKb === 50 ? " selected" : "") + ">" + esc(tr("socImgTargetUnder", "Under")) + " 50 KB</option>" +
+                '<option value="100"' + (state.imgTargetKb === 100 ? " selected" : "") + ">" + esc(tr("socImgTargetUnder", "Under")) + " 100 KB</option>" +
+                '<option value="200"' + (state.imgTargetKb === 200 ? " selected" : "") + ">" + esc(tr("socImgTargetUnder", "Under")) + " 200 KB</option>" +
+                '<option value="500"' + (state.imgTargetKb === 500 ? " selected" : "") + ">" + esc(tr("socImgTargetUnder", "Under")) + " 500 KB</option>" +
               "</select>" +
             "</div>" +
           "</div>" +
 
           '<div class="space-y-1">' +
-            '<div class="flex justify-between text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]"><span>Quality · কোয়ালিটি</span><span class="tabular-nums">' + state.imgQuality + "%</span></div>" +
+            '<div class="flex justify-between text-xs font-extrabold text-[#5C506B] dark:text-[#C5B9DA]"><span>' + esc(tr("socImgQualityLabel", "Quality")) + '</span><span class="tabular-nums">' + state.imgQuality + "%</span></div>" +
             '<input type="range" id="socImgQuality" min="35" max="95" value="' + state.imgQuality + '" class="w-full accent-[#5B3FD0]" />' +
           "</div>" +
 
+          '<div class="rounded-2xl bg-[var(--oneora-bg)] border border-[var(--oneora-border)] px-3.5 py-2.5 flex items-center justify-between gap-3">' +
+            '<div class="min-w-0">' +
+              '<div class="text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + esc(tr("socImgRemoveLocLabel", "Remove GPS Location Metadata (Privacy)")) + "</div>" +
+              '<div class="text-[10.5px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">' +
+                esc(!state.imgStripLocation && state.imgHasGps ? tr("socImgKeepLocNote", "Location tags kept (JPG only). EXIF orientation is always applied cleanly.") : state.imgFile ? (state.imgHasGps ? tr("socImgLocDetected", "GPS location found in photo") : tr("socImgLocClean", "No GPS location tags found")) : tr("socImgSubHint", "JPG, PNG, WebP · EXIF orientation preserved · Private offline")) +
+              "</div>" +
+            "</div>" +
+            '<input type="checkbox" id="socImgStripLocToggle" ' + (state.imgStripLocation ? "checked" : "") + ' class="w-5 h-5 accent-[#5B3FD0] shrink-0 cursor-pointer" />' +
+          "</div>" +
+
           (state.imgFile
-            ? '<button type="button" id="socImgApplyBtn" class="w-full py-3.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold min-h-[48px] shadow-sm">' + (state.imgBusy ? "Compressing..." : "Compress & Resize Now") + "</button>"
+            ? '<button type="button" id="socImgApplyBtn" class="w-full py-3.5 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs sm:text-sm font-extrabold min-h-[48px] shadow-sm">' + esc(state.imgBusy ? tr("socImgCompressing", "Optimizing…") : tr("socImgCompressBtn", "Save / Update Output")) + "</button>"
             : "") +
         "</div>" +
 
@@ -611,20 +1357,20 @@
           ? '<div class="pastel-stage3-card p-5 space-y-4 animate-fade-in">' +
               '<div class="flex flex-wrap items-center justify-between gap-2">' +
                 '<div>' +
-                  '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#115E42] dark:text-[#6EE7B7]">Optimized Ready · তৈরি</p>' +
-                  '<p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums">' +
+                  '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#115E42] dark:text-[#6EE7B7]">' + esc(tr("socImgReadyOverline", "Optimized Ready")) + "</p>" +
+                  '<p id="socImgOutStat" class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] tabular-nums">' +
                     state.imgOutW + "×" + state.imgOutH + " · " + formatBytes(state.imgOutBlob.size) +
-                    (savedPct > 0 ? " (Saved " + savedPct + "%)" : "") +
+                    (savedPct > 0 ? " (" + esc(tr("socImgSavedWord", "Saved")) + " " + savedPct + "%)" : "") +
                   "</p>" +
                 "</div>" +
-                '<span class="px-3 py-1 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold tabular-nums">Was ' + formatBytes(state.imgOrigBytes) + "</span>" +
+                '<span class="px-3 py-1 rounded-full bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold tabular-nums">' + esc(tr("socImgWasWord", "Was")) + " " + formatBytes(state.imgOrigBytes) + "</span>" +
               "</div>" +
               '<div class="rounded-[22px] overflow-hidden bg-[#FFF7EE] dark:bg-[#17131F] border border-[var(--oneora-border)] flex items-center justify-center p-2 max-h-72">' +
-                '<img src="' + esc(state.imgOutUrl) + '" alt="Compressed preview" class="max-h-64 w-auto object-contain rounded-[16px]" />' +
+                '<img id="socImgOutPreview" src="' + esc(state.imgOutUrl) + '" alt="Compressed preview" class="max-h-64 w-auto object-contain rounded-[16px]" />' +
               "</div>" +
               '<div class="grid grid-cols-2 gap-2.5">' +
-                '<button type="button" id="socImgDownloadBtn" class="py-3 px-4 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[48px] shadow-sm">Download · ডাউনলোড</button>' +
-                '<button type="button" id="socImgShareBtn" class="py-3 px-4 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[48px]">Share · শেয়ার</button>' +
+                '<button type="button" id="socImgDownloadBtn" class="py-3 px-4 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[48px] shadow-sm">' + esc(tr("socImgDownloadBtn", "Download")) + "</button>" +
+                '<button type="button" id="socImgShareBtn" class="py-3 px-4 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[48px]">' + esc(tr("socImgShareBtn", "Share")) + "</button>" +
               "</div>" +
             "</div>"
           : "") +
@@ -894,12 +1640,62 @@
 
   /* -------------------- Main Renderer & Event Wiring -------------------- */
 
+  var socTabRestored = false;
+
+  function renderBody(root) {
+    var bodyPanel = root.querySelector("#socBodyPanel");
+    if (!bodyPanel) return;
+    var store = loadStore();
+    var panelHtml = "";
+    if (state.activeTab === "wa_direct") panelHtml = renderWaDirectPanel(store);
+    else if (state.activeTab === "social_img") panelHtml = renderSocialImgPanel();
+    else panelHtml = renderAiSocialPanel(store);
+    bodyPanel.innerHTML = panelHtml;
+    bindEvents(root);
+    if (state.activeTab === "social_img" && (state.imgSourceCanvas || state.imgDataUrl)) {
+      drawInteractivePreviewCanvas();
+    }
+  }
+
   function render(container, subTab) {
+    if (typeof container === "string" && !subTab) {
+      subTab = container;
+      container = null;
+    }
     var root = container || document.getElementById("oneoraSocialRoot");
     if (!root) return;
 
-    if (subTab && SOCIAL_TABS.some(function(t) { return t.id === subTab; })) {
+    if (subTab === "hub") {
+      state.activeTab = "hub";
+    } else if (subTab && SOCIAL_TILES.some(function(t) { return t.id === subTab; })) {
       state.activeTab = subTab;
+    } else if (!state.activeTab || (state.activeTab !== "hub" && !SOCIAL_TILES.some(function(t) { return t.id === state.activeTab; }))) {
+      state.activeTab = "hub";
+    }
+
+    if (state.activeTab === "hub") {
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-6">' +
+          SOCIAL_TILES.map(function(t) {
+            return (
+              '<button type="button" data-soc-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + esc(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + esc(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
+      root.querySelectorAll("[data-soc-tile]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          var next = btn.getAttribute("data-soc-tile");
+          if (next) {
+            haptic(8);
+            render(root, next);
+          }
+        });
+      });
+      return;
     }
 
     var store = loadStore();
@@ -908,57 +1704,51 @@
     else if (state.activeTab === "social_img") panelHtml = renderSocialImgPanel();
     else panelHtml = renderAiSocialPanel(store);
 
+    var meta = SOCIAL_TILES.find(function(t) { return t.id === state.activeTab; }) || SOCIAL_TILES[0];
     root.innerHTML =
-      '<div class="space-y-4" data-pastel-cat="lifemoney">' +
-        '<div class="pastel-cat-header p-5 sm:p-6 space-y-4">' +
-          '<div class="flex items-start gap-3.5">' +
-            '<div class="pastel-icon-tile !w-12 !h-12 !rounded-2xl shrink-0">' +
-              '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>' +
-            "</div>" +
-            '<div>' +
-              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">WhatsApp &amp; Social · সোশ্যাল টুলস</p>' +
-              '<h2 class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">WhatsApp &amp; Social Studio</h2>' +
-            "</div>" +
-          "</div>" +
-          '<div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">' +
-            SOCIAL_TABS.map(function(t) {
-              return '<button type="button" data-soc-tab="' + t.id + '" class="pastel-pill-tab ' + (state.activeTab === t.id ? "is-active" : "") + '">' +
-                esc(t.label) + (t.needsNet ? " · Net" : "") +
-              "</button>";
-            }).join("") +
-          "</div>" +
-        "</div>" +
-        panelHtml +
+      '<div class="space-y-4 pb-6" data-pastel-cat="lifemoney">' +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="socBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Social Tools</span>' +
+          '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + esc(meta.title) + '</h3>' +
+        '</div>' +
+        '<div id="socBodyPanel">' + panelHtml + "</div>" +
       "</div>";
 
+    var backBtn = root.querySelector("#socBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function() {
+        haptic(8);
+        render(root, "hub");
+      });
+    }
     bindEvents(root);
+    if (state.activeTab === "social_img" && (state.imgSourceCanvas || state.imgDataUrl)) {
+      drawInteractivePreviewCanvas();
+    }
   }
 
   function bindEvents(root) {
-    root.querySelectorAll("[data-soc-tab]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        state.activeTab = btn.getAttribute("data-soc-tab") || "wa_direct";
-        haptic(6);
-        render(root);
-      });
-    });
+    var bodyScope = root.querySelector("#socBodyPanel") || root;
 
     // Direct WhatsApp events
-    var ccEl = root.querySelector("#socWaCountry");
-    var phEl = root.querySelector("#socWaPhone");
-    var lbEl = root.querySelector("#socWaLabel");
-    var msgEl = root.querySelector("#socWaMsg");
-    var openWaLink = root.querySelector("#socWaOpenLink");
-    var copyWaBtn = root.querySelector("#socWaCopyLinkBtn");
-    var qrWaBtn = root.querySelector("#socWaQrBtn");
-    var clearRecBtn = root.querySelector("#socWaClearRecentBtn");
+    var ccEl = bodyScope.querySelector("#socWaCountry");
+    var phEl = bodyScope.querySelector("#socWaPhone");
+    var lbEl = bodyScope.querySelector("#socWaLabel");
+    var msgEl = bodyScope.querySelector("#socWaMsg");
+    var openWaLink = bodyScope.querySelector("#socWaOpenLink");
+    var copyWaBtn = bodyScope.querySelector("#socWaCopyLinkBtn");
+    var qrWaBtn = bodyScope.querySelector("#socWaQrBtn");
+    var clearRecBtn = bodyScope.querySelector("#socWaClearRecentBtn");
 
-    if (ccEl) ccEl.addEventListener("change", function() { state.waCountry = ccEl.value; render(root); });
+    if (ccEl) ccEl.addEventListener("change", function() { state.waCountry = ccEl.value; renderBody(root); });
     if (phEl) {
       phEl.addEventListener("input", function() {
         state.waPhone = phEl.value;
         var pos = phEl.selectionStart;
-        render(root);
+        renderBody(root);
         var re = root.querySelector("#socWaPhone");
         if (re) {
           re.focus();
@@ -970,19 +1760,19 @@
     if (msgEl) {
       msgEl.addEventListener("input", function() {
         state.waMsg = msgEl.value;
-        var link = root.querySelector("#socWaOpenLink");
+        var link = bodyScope.querySelector("#socWaOpenLink");
         if (link) {
           var full = buildFullWaNumber(state.waCountry, state.waPhone);
           link.href = "https://wa.me/" + encodeURIComponent(full) + (state.waMsg.trim() ? "?text=" + encodeURIComponent(state.waMsg.trim()) : "");
         }
       });
     }
-    root.querySelectorAll("[data-wa-tpl]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-wa-tpl]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var idx = Number(btn.getAttribute("data-wa-tpl"));
         if (WA_TEMPLATES[idx]) {
           state.waMsg = WA_TEMPLATES[idx].text;
-          render(root);
+          renderBody(root);
         }
       });
     });
@@ -1012,10 +1802,10 @@
         var st = loadStore();
         st.recentWa = [];
         saveStore(st);
-        render(root);
+        renderBody(root);
       });
     }
-    root.querySelectorAll("[data-wa-reuse]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-wa-reuse]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-wa-reuse");
         var found = loadStore().recentWa.find(function(x) { return x.id === id; });
@@ -1024,48 +1814,223 @@
           state.waPhone = found.phone || "";
           state.waLabel = found.label || "";
           state.waMsg = found.lastMsg || "";
-          render(root);
+          renderBody(root);
         }
       });
     });
-    root.querySelectorAll("[data-wa-del]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-wa-del]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-wa-del");
         var st = loadStore();
         st.recentWa = st.recentWa.filter(function(x) { return x.id !== id; });
         saveStore(st);
-        render(root);
+        renderBody(root);
       });
     });
 
     // Social Image Compressor events
-    var imgInput = root.querySelector("#socImgInput");
+    var imgInput = bodyScope.querySelector("#socImgInput");
     if (imgInput) {
       imgInput.addEventListener("change", function(ev) {
         var files = ev.target.files;
         if (files && files[0]) loadSocialImageFile(files[0], root);
       });
     }
-    root.querySelectorAll("[data-soc-preset]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-soc-preset]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         state.imgPreset = btn.getAttribute("data-soc-preset") || "wa_dp";
-        if (state.imgDataUrl) processSocialImage(root);
-        else render(root);
+        computeSmartCropDefaults();
+        if (state.imgSourceCanvas || state.imgDataUrl) {
+          drawInteractivePreviewCanvas();
+          processSocialImage(root, false);
+        } else {
+          renderBody(root);
+        }
       });
     });
-    var fitEl = root.querySelector("#socImgFit");
-    var fmtEl = root.querySelector("#socImgFmt");
-    var kbEl = root.querySelector("#socImgTargetKb");
-    var qEl = root.querySelector("#socImgQuality");
-    var applyImgBtn = root.querySelector("#socImgApplyBtn");
-    var dlImgBtn = root.querySelector("#socImgDownloadBtn");
-    var shImgBtn = root.querySelector("#socImgShareBtn");
 
-    if (fitEl) fitEl.addEventListener("change", function() { state.imgFitMode = fitEl.value; if (state.imgDataUrl) processSocialImage(root); });
-    if (fmtEl) fmtEl.addEventListener("change", function() { state.imgFormat = fmtEl.value; if (state.imgDataUrl) processSocialImage(root); });
-    if (kbEl) kbEl.addEventListener("change", function() { state.imgTargetKb = Number(kbEl.value || 0); if (state.imgDataUrl) processSocialImage(root); });
-    if (qEl) qEl.addEventListener("change", function() { state.imgQuality = Number(qEl.value || 82); if (state.imgDataUrl) processSocialImage(root); });
-    if (applyImgBtn) applyImgBtn.addEventListener("click", function() { haptic(8); processSocialImage(root); });
+    var fitEl = bodyScope.querySelector("#socImgFit");
+    var bgEl = bodyScope.querySelector("#socImgContainBg");
+    var solidEl = bodyScope.querySelector("#socImgSolidColor");
+    var fmtEl = bodyScope.querySelector("#socImgFmt");
+    var kbEl = bodyScope.querySelector("#socImgTargetKb");
+    var qEl = bodyScope.querySelector("#socImgQuality");
+    var stripLocEl = bodyScope.querySelector("#socImgStripLocToggle");
+    var applyImgBtn = bodyScope.querySelector("#socImgApplyBtn");
+    var dlImgBtn = bodyScope.querySelector("#socImgDownloadBtn");
+    var shImgBtn = bodyScope.querySelector("#socImgShareBtn");
+
+    if (fitEl) fitEl.addEventListener("change", function() {
+      state.imgFitMode = fitEl.value === "cover" ? "cover" : "contain";
+      if (state.imgFitMode === "cover") computeSmartCropDefaults();
+      if (state.imgSourceCanvas || state.imgDataUrl) {
+        processSocialImage(root, false);
+      } else {
+        renderBody(root);
+      }
+    });
+    if (bgEl) bgEl.addEventListener("change", function() {
+      state.imgContainBg = bgEl.value === "solid" ? "solid" : "blur";
+      if (state.imgSourceCanvas || state.imgDataUrl) {
+        processSocialImage(root, false);
+      } else {
+        renderBody(root);
+      }
+    });
+    if (solidEl) solidEl.addEventListener("input", function() {
+      state.imgSolidColor = solidEl.value || "#FFF7EE";
+      drawInteractivePreviewCanvas();
+      scheduleOutputRebuild(root);
+    });
+    if (fmtEl) fmtEl.addEventListener("change", function() { state.imgFormat = fmtEl.value; if (state.imgSourceCanvas || state.imgDataUrl) processSocialImage(root, false); });
+    if (kbEl) kbEl.addEventListener("change", function() { state.imgTargetKb = Number(kbEl.value || 0); if (state.imgSourceCanvas || state.imgDataUrl) processSocialImage(root, false); });
+    if (qEl) qEl.addEventListener("change", function() { state.imgQuality = Number(qEl.value || 82); if (state.imgSourceCanvas || state.imgDataUrl) processSocialImage(root, false); });
+    if (stripLocEl) stripLocEl.addEventListener("change", function() {
+      state.imgStripLocation = Boolean(stripLocEl.checked);
+      if (state.imgSourceCanvas || state.imgDataUrl) processSocialImage(root, false);
+    });
+    if (applyImgBtn) applyImgBtn.addEventListener("click", function() { haptic(8); processSocialImage(root, false); });
+
+    // Interactive Crop Frame Drag, Pinch-Zoom & Warning Actions
+    var cropCanvas = bodyScope.querySelector("#socImgCropCanvas");
+    var zoomRange = bodyScope.querySelector("#socImgZoomRange");
+    var zoomValEl = bodyScope.querySelector("#socImgZoomVal");
+    var zoomOutBtn = bodyScope.querySelector("#socImgZoomOutBtn");
+    var zoomInBtn = bodyScope.querySelector("#socImgZoomInBtn");
+    var centerFaceBtn = bodyScope.querySelector("#socImgCenterFaceBtn");
+    var resetCropBtn = bodyScope.querySelector("#socImgResetCropBtn");
+    var warnRecenterBtn = bodyScope.querySelector("#socImgWarnRecenterBtn");
+    var warnFitBtn = bodyScope.querySelector("#socImgWarnFitBtn");
+
+    function setZoomAndRedraw(nextZoom, rebuildNow) {
+      var clamped = clampNum(Number(nextZoom || 1), 1.0, 3.0);
+      if (clamped > 1.01 && state.imgFitMode !== "cover") {
+        state.imgFitMode = "cover";
+        computeSmartCropDefaults();
+        if (fitEl) fitEl.value = "cover";
+      }
+      state.imgCropZoom = clamped;
+      if (zoomRange) zoomRange.value = clamped.toFixed(2);
+      if (zoomValEl) zoomValEl.textContent = clamped.toFixed(2) + "×";
+      drawInteractivePreviewCanvas();
+      if (rebuildNow) scheduleOutputRebuild(root);
+    }
+
+    if (zoomRange) {
+      zoomRange.addEventListener("input", function() {
+        setZoomAndRedraw(Number(zoomRange.value), true);
+      });
+    }
+    if (zoomOutBtn) zoomOutBtn.addEventListener("click", function() { setZoomAndRedraw(state.imgCropZoom - 0.15, true); });
+    if (zoomInBtn) zoomInBtn.addEventListener("click", function() { setZoomAndRedraw(state.imgCropZoom + 0.15, true); });
+
+    function recenterOnFacesHandler() {
+      haptic(8);
+      state.imgFitMode = "cover";
+      computeSmartCropDefaults();
+      render(root);
+      processSocialImage(root, false);
+    }
+    if (centerFaceBtn) centerFaceBtn.addEventListener("click", recenterOnFacesHandler);
+    if (warnRecenterBtn) warnRecenterBtn.addEventListener("click", recenterOnFacesHandler);
+
+    if (warnFitBtn) warnFitBtn.addEventListener("click", function() {
+      haptic(8);
+      state.imgFitMode = "contain";
+      state.imgCropZoom = 1;
+      processSocialImage(root, false);
+    });
+    if (resetCropBtn) resetCropBtn.addEventListener("click", function() {
+      haptic(8);
+      computeSmartCropDefaults();
+      if (zoomRange) zoomRange.value = "1.00";
+      if (zoomValEl) zoomValEl.textContent = "1.00×";
+      drawInteractivePreviewCanvas();
+      processSocialImage(root, false);
+    });
+
+    if (cropCanvas) {
+      var activePtrs = {};
+      var dragStart = null;
+      var pinchStart = null;
+
+      cropCanvas.addEventListener("pointerdown", function(e) {
+        var dim = getEffectiveTargetDimensions();
+        if (!dim.canCrop) return;
+        if (state.imgFitMode !== "cover") {
+          state.imgFitMode = "cover";
+          computeSmartCropDefaults();
+          if (fitEl) fitEl.value = "cover";
+        }
+        try { cropCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+        activePtrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+        var keys = Object.keys(activePtrs);
+        if (keys.length === 1) {
+          dragStart = {
+            x: e.clientX,
+            y: e.clientY,
+            cx: state.imgCropCx,
+            cy: state.imgCropCy
+          };
+          pinchStart = null;
+        } else if (keys.length >= 2) {
+          var p0 = activePtrs[keys[0]];
+          var p1 = activePtrs[keys[1]];
+          pinchStart = {
+            dist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
+            zoom: state.imgCropZoom
+          };
+          dragStart = null;
+        }
+      });
+
+      cropCanvas.addEventListener("pointermove", function(e) {
+        if (!activePtrs[e.pointerId]) return;
+        activePtrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+        var keys = Object.keys(activePtrs);
+        var dim = getEffectiveTargetDimensions();
+        if (!dim.canCrop) return;
+
+        if (keys.length >= 2 && pinchStart) {
+          var p0 = activePtrs[keys[0]];
+          var p1 = activePtrs[keys[1]];
+          var distNow = Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y));
+          setZoomAndRedraw(pinchStart.zoom * (distNow / pinchStart.dist), false);
+          return;
+        }
+
+        if (keys.length === 1 && dragStart) {
+          var box = cropCanvas.getBoundingClientRect();
+          var rect = computeNormalizedCropRect(state.imgOrigW, state.imgOrigH, dim.targetW, dim.targetH, state.imgCropZoom, dragStart.cx, dragStart.cy);
+          var dx = (e.clientX - dragStart.x) / Math.max(40, box.width);
+          var dy = (e.clientY - dragStart.y) / Math.max(40, box.height);
+          state.imgCropCx = clampNum(dragStart.cx - dx * rect.cw, rect.cw / 2, 1 - rect.cw / 2);
+          state.imgCropCy = clampNum(dragStart.cy - dy * rect.ch, rect.ch / 2, 1 - rect.ch / 2);
+          drawInteractivePreviewCanvas();
+        }
+      });
+
+      var endPtr = function(e) {
+        delete activePtrs[e.pointerId];
+        var keys = Object.keys(activePtrs);
+        if (keys.length === 0) {
+          if (dragStart || pinchStart) {
+            scheduleOutputRebuild(root);
+          }
+          dragStart = null;
+          pinchStart = null;
+        }
+      };
+      cropCanvas.addEventListener("pointerup", endPtr);
+      cropCanvas.addEventListener("pointercancel", endPtr);
+      cropCanvas.addEventListener("wheel", function(e) {
+        var dim = getEffectiveTargetDimensions();
+        if (!dim.canCrop) return;
+        e.preventDefault();
+        var delta = e.deltaY < 0 ? 0.12 : -0.12;
+        setZoomAndRedraw(state.imgCropZoom + delta, true);
+      }, { passive: false });
+    }
 
     function getImgFilename() {
       var ext = state.imgFormat === "image/webp" ? "webp" : "jpg";
@@ -1102,25 +2067,25 @@
     }
 
     // AI Caption / Bio / Hashtag events
-    var plEl = root.querySelector("#socAiPlatform");
-    var tpEl = root.querySelector("#socAiType");
-    var lgEl = root.querySelector("#socAiLang");
-    var topicEl = root.querySelector("#socAiTopic");
-    var genBtn = root.querySelector("#socAiGenBtn");
-    var offBtn = root.querySelector("#socAiOfflineBtn");
-    var capCopyBtn = root.querySelector("#socAiCopyBtn");
-    var capSaveBtn = root.querySelector("#socAiSaveBtn");
-    var capShareBtn = root.querySelector("#socAiShareBtn");
+    var plEl = bodyScope.querySelector("#socAiPlatform");
+    var tpEl = bodyScope.querySelector("#socAiType");
+    var lgEl = bodyScope.querySelector("#socAiLang");
+    var topicEl = bodyScope.querySelector("#socAiTopic");
+    var genBtn = bodyScope.querySelector("#socAiGenBtn");
+    var offBtn = bodyScope.querySelector("#socAiOfflineBtn");
+    var capCopyBtn = bodyScope.querySelector("#socAiCopyBtn");
+    var capSaveBtn = bodyScope.querySelector("#socAiSaveBtn");
+    var capShareBtn = bodyScope.querySelector("#socAiShareBtn");
 
     if (plEl) plEl.addEventListener("change", function() { state.aiPlatform = plEl.value; });
     if (tpEl) tpEl.addEventListener("change", function() { state.aiType = tpEl.value; });
     if (lgEl) lgEl.addEventListener("change", function() { state.aiLang = lgEl.value; });
     if (topicEl) topicEl.addEventListener("input", function() { state.aiTopic = topicEl.value; });
 
-    root.querySelectorAll("[data-soc-tone]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-soc-tone]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         state.aiTone = btn.getAttribute("data-soc-tone") || "Friendly";
-        render(root);
+        renderBody(root);
       });
     });
     if (genBtn) genBtn.addEventListener("click", function() { runAiSocialGenerator(root); });
@@ -1130,7 +2095,7 @@
         state.aiOfflineUsed = true;
         state.aiOutput = buildOfflineStarterOutput(state.aiTopic, state.aiPlatform, state.aiType, state.aiTone, state.aiLang);
         haptic(8);
-        render(root);
+        renderBody(root);
       });
     }
     if (capCopyBtn) capCopyBtn.addEventListener("click", function() { copyText(state.aiOutput, "Captions & Hashtags"); });
@@ -1147,7 +2112,7 @@
         });
         saveStore(st);
         notifyToast("Saved · সেভ হয়েছে", "Caption saved to offline library.", "success");
-        render(root);
+        renderBody(root);
       });
     }
     if (capShareBtn) {
@@ -1159,30 +2124,33 @@
         }
       });
     }
-    root.querySelectorAll("[data-cap-copy]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-cap-copy]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-cap-copy");
         var found = loadStore().savedCaptions.find(function(x) { return x.id === id; });
         if (found) copyText(found.text, "Saved caption");
       });
     });
-    root.querySelectorAll("[data-cap-del]").forEach(function(btn) {
+    bodyScope.querySelectorAll("[data-cap-del]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         var id = btn.getAttribute("data-cap-del");
         var st = loadStore();
         st.savedCaptions = st.savedCaptions.filter(function(x) { return x.id !== id; });
         saveStore(st);
-        render(root);
+        renderBody(root);
       });
     });
   }
 
   global.OneoraSocialTools = {
     render: render,
+    isSubOpen: function() { return state.activeTab !== "hub"; },
+    backToHub: function() { render(null, "hub"); },
     open: function(subTab) {
-      if (subTab) state.activeTab = subTab;
-      if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("oneoraSocialTool", { sub: state.activeTab });
+      var target = subTab || "hub";
+      state.activeTab = target;
+      if (typeof global.openOneoraTool === "function") {
+        global.openOneoraTool("oneoraSocialTool", { sub: state.activeTab });
       } else {
         render(null, state.activeTab);
       }

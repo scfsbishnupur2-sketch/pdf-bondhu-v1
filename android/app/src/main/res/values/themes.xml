@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.PDFBondhu" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand_indigo</item>
+    <style name="Theme.ONEORA" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/oneora_violet</item>
         <item name="colorSecondary">@color/brand_violet</item>
         <item name="colorOnPrimary">@color/white</item>
-        <item name="android:windowBackground">@color/brand_dark_bg</item>
+        <item name="android:windowBackground">@color/oneora_splash_bg</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
+    </style>
+
+    <style name="Theme.ONEORA.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/oneora_splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.ONEORA</item>
     </style>
 </resources>

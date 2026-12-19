@@ -4,7 +4,8 @@
   var STORAGE_KEY = "oneora_office_pro_v1";
 
   var state = {
-    tab: "bangla_convert", // "bangla_convert" | "excel_helper"
+    tab: "hub", // "hub" | "bangla_convert" | "sheet" | "builder" | "cheatsheet"
+    excelSub: "sheet",
     convertDir: "u2b", // "u2b" (Unicode -> Bijoy) | "b2u" (Bijoy -> Unicode)
     convertDigits: true,
     inputText: "",
@@ -24,6 +25,10 @@
     savedFormulas: [], // [{ id, title, formula, createdAt }]
     resultSheet: null // { title, subtitle, text, filename }
   };
+
+  function restoreSavedTabs() {
+    state.tab = "hub";
+  }
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -907,7 +912,7 @@
     );
   }
 
-  function renderExcelHelperTab() {
+  function renderExcelSubPanelHtml() {
     var meta = getFormulaMeta(state.formulaKey);
     var builtFormula = meta.build(state);
     var fields = meta.fields || [];
@@ -1020,30 +1025,8 @@
       savedHtml += '</div></div>';
     }
 
-    return (
-      '<div class="space-y-4">' +
-        // Spreadsheet Reader + Live Helper Launcher
-        '<div class="rounded-[24px] p-4 bg-[#CFF3E2]/70 dark:bg-[#1B362E]/80 border border-black/5 dark:border-white/10 space-y-3">' +
-          '<div>' +
-            '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#115E42] dark:text-[#A7F3D0]">Live Spreadsheet Editor · এক্সেল এডিটর</p>' +
-            '<h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Open Excel/CSV with Live Column Stats, Auto-Formulas &amp; Sort/Clean</h3>' +
-            '<p class="text-xs text-[#2B2236]/80 dark:text-[#D5EFE2]/80 mt-0.5">Reuses ONEORA Universal Reader — edit cells, auto-insert SUM/AVG/MIN/MAX, sort A→Z, trim spaces, remove duplicates &amp; save as .xlsx or .csv offline.</p>' +
-          '</div>' +
-          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
-            '<label class="cursor-pointer min-h-[48px] px-4 rounded-2xl bg-[#5B3FD0] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm">' +
-              '<span>Open .xlsx / .xls / .csv File</span>' +
-              '<input type="file" id="opExcelPickInput" accept=".xlsx,.xls,.csv,.ods,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="hidden" />' +
-            '</label>' +
-            '<button type="button" data-op-act="newBlankSheet" class="min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#221C2E] text-[#115E42] dark:text-[#A7F3D0] border border-[#115E42]/20 text-xs sm:text-sm font-extrabold">+ New Blank Spreadsheet · নতুন শিট</button>' +
-          '</div>' +
-          '<div class="flex flex-wrap gap-1.5 pt-1">' +
-            '<button type="button" data-op-act="jumpTool" data-tool="excelMerge" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">Excel Merger</button>' +
-            '<button type="button" data-op-act="jumpTool" data-tool="excelCleaner" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">Duplicate Cleaner</button>' +
-            '<button type="button" data-op-act="jumpTool" data-tool="pdfToExcel" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">PDF to Excel</button>' +
-          '</div>' +
-        '</div>' +
-
-        // Interactive Formula Builder
+    if (state.excelSub === "builder") {
+      var builderCard =
         '<div class="rounded-[24px] p-4 bg-white dark:bg-[#221C2E] border border-black/10 dark:border-white/10 space-y-3">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
@@ -1066,11 +1049,12 @@
               '<button type="button" data-op-act="shareFormula" class="min-h-[44px] px-3.5 rounded-xl bg-[#E4D9FF] dark:bg-[#2D2347] text-[#3E26A0] dark:text-[#E4D9FF] text-xs font-extrabold">Share</button>' +
             '</div>' +
           '</div>' +
-        '</div>' +
+        '</div>';
+      return '<div class="space-y-4">' + builderCard + savedHtml + '</div>';
+    }
 
-        savedHtml +
-
-        // Searchable Bengali + English Cheat Sheet
+    if (state.excelSub === "cheatsheet") {
+      var cheatCard =
         '<div class="space-y-2.5">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<h3 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Offline Excel Formula Cheat Sheet · ফর্মুলা তালিকা</h3>' +
@@ -1079,55 +1063,150 @@
           '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">' +
             (cheatCards || '<p class="text-xs text-[#6B5E7B] dark:text-[#B9AEC9] col-span-full py-4 text-center">No matching formula found.</p>') +
           '</div>' +
+        '</div>';
+      return '<div class="space-y-4">' + cheatCard + '</div>';
+    }
+
+    var editorCard =
+      '<div class="rounded-[24px] p-4 bg-[#CFF3E2]/70 dark:bg-[#1B362E]/80 border border-black/5 dark:border-white/10 space-y-3">' +
+        '<div>' +
+          '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#115E42] dark:text-[#A7F3D0]">Live Spreadsheet Editor · এক্সেল এডিটর</p>' +
+          '<h3 class="text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Open Excel/CSV with Live Column Stats, Auto-Formulas &amp; Sort/Clean</h3>' +
+          '<p class="text-xs text-[#2B2236]/80 dark:text-[#D5EFE2]/80 mt-0.5">Reuses ONEORA Universal Reader — edit cells, auto-insert SUM/AVG/MIN/MAX, sort A→Z, trim spaces, remove duplicates &amp; save as .xlsx or .csv offline.</p>' +
         '</div>' +
-      '</div>'
-    );
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+          '<label class="cursor-pointer min-h-[48px] px-4 rounded-2xl bg-[#5B3FD0] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm">' +
+            '<span>Open .xlsx / .xls / .csv File</span>' +
+            '<input type="file" id="opExcelPickInput" accept=".xlsx,.xls,.csv,.ods,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="hidden" />' +
+          '</label>' +
+          '<button type="button" data-op-act="newBlankSheet" class="min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#221C2E] text-[#115E42] dark:text-[#A7F3D0] border border-[#115E42]/20 text-xs sm:text-sm font-extrabold">+ New Blank Spreadsheet · নতুন শিট</button>' +
+        '</div>' +
+        '<div class="flex flex-wrap gap-1.5 pt-1">' +
+          '<button type="button" data-op-act="jumpTool" data-tool="excelMerge" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">Excel Merger</button>' +
+          '<button type="button" data-op-act="jumpTool" data-tool="excelCleaner" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">Duplicate Cleaner</button>' +
+          '<button type="button" data-op-act="jumpTool" data-tool="pdfToExcel" class="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-bold">PDF to Excel</button>' +
+        '</div>' +
+      '</div>';
+
+    return '<div class="space-y-4">' + editorCard + '</div>';
+  }
+
+  var OP_TILES = [
+    {
+      id: "bangla_convert",
+      title: "Unicode ↔ Bijoy",
+      desc: "Convert Avro Unicode & SutonnyMJ ANSI offline.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>'
+    },
+    {
+      id: "sheet",
+      title: "Spreadsheet Editor",
+      desc: "Open, edit, sort and export Excel or CSV files.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg>'
+    },
+    {
+      id: "builder",
+      title: "Formula Builder",
+      desc: "Build SUM, IF & VLOOKUP formulas step-by-step.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>'
+    },
+    {
+      id: "cheatsheet",
+      title: "Formula Cheat Sheet",
+      desc: "Browse offline Excel formulas with live examples.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
+    }
+  ];
+
+  function normalizeOpTab(tab) {
+    if (!tab || tab === "hub") return "hub";
+    if (tab === "excel_helper") return "sheet";
+    if (tab === "bangla_convert" || tab === "sheet" || tab === "builder" || tab === "cheatsheet") return tab;
+    return "hub";
+  }
+
+  function renderActiveBodyHtml() {
+    if (state.tab === "bangla_convert") return renderBanglaConverterTab() + renderResultSheet();
+    state.excelSub = (state.tab === "builder" || state.tab === "cheatsheet") ? state.tab : "sheet";
+    return renderExcelSubPanelHtml() + renderResultSheet();
+  }
+
+  function renderExcelSubContent(root) {
+    renderMainContent(root);
+  }
+
+  function renderMainContent(root) {
+    var mainWrap = root.querySelector("#opMainBodyWrap");
+    if (!mainWrap) return;
+    mainWrap.innerHTML = renderActiveBodyHtml();
+    bindBodyEvents(root);
   }
 
   function render(rootEl, forcedTab) {
-    if (forcedTab === "bangla_convert" || forcedTab === "excel_helper") {
-      state.tab = forcedTab;
+    if (typeof rootEl === "string" && !forcedTab) {
+      forcedTab = rootEl;
+      rootEl = null;
+    }
+    if (typeof forcedTab === "string") {
+      state.tab = normalizeOpTab(forcedTab);
+    } else {
+      state.tab = normalizeOpTab(state.tab);
     }
     var root = rootEl || document.getElementById("oneoraOfficeProRoot");
     if (!root) return;
 
-    var isBangla = state.tab === "bangla_convert";
+    if (state.tab === "hub") {
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-10" data-pastel-cat="office">' +
+          OP_TILES.map(function (t) {
+            return (
+              '<button type="button" data-op-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + esc(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + esc(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
+      root.querySelectorAll("[data-op-tile]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var next = btn.getAttribute("data-op-tile");
+          if (next) {
+            haptic("light");
+            render(root, next);
+          }
+        });
+      });
+      return;
+    }
 
+    var meta = OP_TILES.find(function (t) { return t.id === state.tab; }) || OP_TILES[0];
     root.innerHTML =
       '<div class="space-y-4 pb-10" data-pastel-cat="office">' +
-        // Top Pastel Office Banner
-        '<div class="rounded-[26px] p-4 sm:p-5 bg-[#CFF3E2] dark:bg-[#1B362E] text-[#115E42] dark:text-[#D5EFE2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
-          '<div>' +
-            '<p class="text-[11px] font-extrabold uppercase tracking-wider opacity-80">ONEORA Office Pro · 100% Offline</p>' +
-            '<h2 class="text-xl sm:text-2xl font-extrabold text-[#113D2C] dark:text-[#F5EEFF] mt-0.5">' +
-              (isBangla ? "Bangla Unicode ↔ Bijoy · বাংলা কনভার্টার" : "Excel Helper & Formula Studio · এক্সেল হেল্পার") +
-            '</h2>' +
-            '<p class="text-xs opacity-90 mt-0.5">' +
-              (isBangla ? "Convert Avro Unicode & Bijoy SutonnyMJ ANSI offline with conjunct & kar accuracy." : "Live spreadsheet stats, auto-formulas, sort/clean tools & Bengali+English formula builder.") +
-            '</p>' +
-          '</div>' +
-          '<button type="button" data-op-act="jumpTool" data-tool="ocrScanner" class="min-h-[44px] px-4 rounded-2xl bg-white/90 dark:bg-[#221C2E] text-[#115E42] dark:text-[#A7F3D0] text-xs font-extrabold shadow-xs shrink-0">' +
-            'Offline Bengali+English OCR →' +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="opBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Office Pro</span>' +
           '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + esc(meta.title) + '</h3>' +
         '</div>' +
-
-        // Sub-Tab Switcher
-        '<div class="grid grid-cols-2 gap-2 p-1.5 rounded-[20px] bg-white/80 dark:bg-[#221C2E] border border-black/10 dark:border-white/10">' +
-          '<button type="button" data-op-act="switchTab" data-tab="bangla_convert" class="min-h-[44px] rounded-2xl text-xs sm:text-sm font-extrabold transition ' +
-            (isBangla ? "bg-[#5B3FD0] text-white shadow-xs" : "text-[#2B2236] dark:text-[#F5EEFF]") + '">' +
-            'Unicode ↔ Bijoy · বাংলা' +
-          '</button>' +
-          '<button type="button" data-op-act="switchTab" data-tab="excel_helper" class="min-h-[44px] rounded-2xl text-xs sm:text-sm font-extrabold transition ' +
-            (!isBangla ? "bg-[#5B3FD0] text-white shadow-xs" : "text-[#2B2236] dark:text-[#F5EEFF]") + '">' +
-            'Excel Helper · এক্সেল' +
-          '</button>' +
+        '<div id="opMainBodyWrap">' +
+          renderActiveBodyHtml() +
         '</div>' +
-
-        (isBangla ? renderBanglaConverterTab() : renderExcelHelperTab()) +
-        renderResultSheet() +
       '</div>';
 
-    bindEvents(root);
+    var backBtn = root.querySelector("#opBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function () {
+        haptic("light");
+        render(root, "hub");
+      });
+    }
+    bindBodyEvents(root);
   }
 
   function updateFormulaPreviewOnly(root) {
@@ -1136,7 +1215,8 @@
     if (preview) preview.textContent = meta.build(state);
   }
 
-  function bindEvents(root) {
+  function bindBodyEvents(root) {
+
     // Live Bangla converter textarea
     var inEl = root.querySelector("#opBanglaInput");
     var outEl = root.querySelector("#opBanglaOutput");
@@ -1183,7 +1263,7 @@
     if (fmlSel) {
       fmlSel.addEventListener("change", function () {
         state.formulaKey = fmlSel.value;
-        render(root);
+        renderExcelSubContent(root);
       });
     }
 
@@ -1210,7 +1290,7 @@
       searchEl.addEventListener("input", function () {
         state.formulaSearch = searchEl.value;
         var pos = searchEl.selectionStart || searchEl.value.length;
-        render(root);
+        renderExcelSubContent(root);
         var nextSearch = root.querySelector("#opFormulaSearch");
         if (nextSearch) {
           nextSearch.focus();
@@ -1227,8 +1307,8 @@
       haptic(8);
 
       if (act === "switchTab") {
-        state.tab = btn.getAttribute("data-tab") || "bangla_convert";
-        render(root);
+        var nextTab = btn.getAttribute("data-tab") || "bangla_convert";
+        render(root, nextTab);
       } else if (act === "setDir") {
         state.convertDir = btn.getAttribute("data-dir") || "u2b";
         runConversion();
@@ -1329,12 +1409,12 @@
         }
       } else if (act === "jumpTool") {
         var toolId = btn.getAttribute("data-tool");
-        if (toolId && typeof global.openPdfBondhuTool === "function") {
-          global.openPdfBondhuTool(toolId, { fromCat: "office" });
+        if (toolId && typeof global.openOneoraTool === "function") {
+          global.openOneoraTool(toolId, { fromCat: "office" });
         }
       } else if (act === "pickFormula") {
         state.formulaKey = btn.getAttribute("data-key") || "SUM";
-        render(root);
+        render(root, "builder");
       } else if (act === "copyFormula") {
         var fml = getFormulaMeta(state.formulaKey).build(state);
         copyText(fml).then(function () { toast("Formula Copied!", fml); });
@@ -1352,7 +1432,7 @@
         });
         if (state.savedFormulas.length > 25) state.savedFormulas = state.savedFormulas.slice(0, 25);
         saveStorage();
-        render(root);
+        renderMainContent(root);
         toast("Formula Saved", "Saved offline for quick reuse.");
       } else if (act === "copySavedFormula") {
         var sfText = btn.getAttribute("data-formula") || "";
@@ -1361,10 +1441,10 @@
         var sfId = btn.getAttribute("data-id");
         state.savedFormulas = state.savedFormulas.filter(function (x) { return x.id !== sfId; });
         saveStorage();
-        render(root);
+        renderMainContent(root);
       } else if (act === "closeSheet") {
         state.resultSheet = null;
-        render(root);
+        renderMainContent(root);
       } else if (act === "sheetCopy" && state.resultSheet) {
         copyText(state.resultSheet.text).then(function () { toast("Copied!", "Text copied to clipboard."); });
       } else if (act === "sheetShare" && state.resultSheet) {
@@ -1381,8 +1461,8 @@
     state.convertDir = dir === "b2u" ? "b2u" : "u2b";
     state.inputText = String(text || "");
     runConversion();
-    if (typeof global.openPdfBondhuTool === "function") {
-      global.openPdfBondhuTool("oneoraOfficeProTool", { sub: "bangla_convert", fromCat: "office" });
+    if (typeof global.openOneoraTool === "function") {
+      global.openOneoraTool("oneoraOfficeProTool", { sub: "bangla_convert", fromCat: "office" });
     } else {
       render();
     }
@@ -1390,6 +1470,7 @@
 
   function init() {
     loadStorage();
+    restoreSavedTabs();
     render();
   }
 
@@ -1401,6 +1482,8 @@
 
   global.OneoraOfficePro = {
     render: render,
+    isSubOpen: function () { return state.tab !== "hub"; },
+    backToHub: function () { render(null, "hub"); },
     unicodeToBijoy: unicodeToBijoy,
     bijoyToUnicode: bijoyToUnicode,
     sendToConverter: sendToConverter

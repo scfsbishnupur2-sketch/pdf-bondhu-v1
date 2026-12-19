@@ -19,7 +19,8 @@ function applyCors(req: VercelRequest, res: VercelResponse): boolean {
     'https://appassets.androidplatform.net',
     'capacitor://localhost',
     'http://localhost',
-    'https://pdf-bondhu-v1.vercel.app',
+    'https://oneora.app',
+    'https://www.oneora.app',
     ...(process.env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())

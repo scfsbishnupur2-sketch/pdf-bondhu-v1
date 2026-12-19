@@ -2,14 +2,14 @@
   "use strict";
 
   var CATEGORIES = [
-    { key: "pdf", label: "PDF", shortcut: "Alt+1", tint: "var(--pastel-pdf)", accent: "var(--pastel-pdf-accent)" },
-    { key: "image", label: "Image", shortcut: "Alt+2", tint: "var(--pastel-image)", accent: "var(--pastel-image-accent)" },
-    { key: "office", label: "Office", shortcut: "Alt+3", tint: "var(--pastel-office)", accent: "var(--pastel-office-accent)" },
-    { key: "lifemoney", label: "Life & Money", shortcut: "Alt+4", tint: "var(--pastel-lifemoney)", accent: "var(--pastel-lifemoney-accent)" },
-    { key: "india", label: "India", shortcut: "Alt+5", tint: "var(--pastel-india)", accent: "var(--pastel-india-accent)" },
-    { key: "vault", label: "Vault", shortcut: "Alt+6", tint: "var(--pastel-vault)", accent: "var(--pastel-vault-accent)" },
-    { key: "smarttools", label: "Smart Tools", shortcut: "Alt+7", tint: "var(--pastel-smarttools)", accent: "var(--pastel-smarttools-accent)" },
-    { key: "games", label: "Games & Fun", shortcut: "Alt+8", tint: "var(--pastel-games)", accent: "var(--pastel-games-accent)" }
+    { key: "pdf", label: "PDF Studio", shortcut: "Alt+1", tint: "var(--pastel-pdf)", accent: "var(--pastel-pdf-accent)" },
+    { key: "image", label: "Photo Lab", shortcut: "Alt+2", tint: "var(--pastel-image)", accent: "var(--pastel-image-accent)" },
+    { key: "office", label: "Work Desk", shortcut: "Alt+3", tint: "var(--pastel-office)", accent: "var(--pastel-office-accent)" },
+    { key: "lifemoney", label: "Everyday Hub", shortcut: "Alt+4", tint: "var(--pastel-lifemoney)", accent: "var(--pastel-lifemoney-accent)" },
+    { key: "india", label: "Bharat Desk", shortcut: "Alt+5", tint: "var(--pastel-india)", accent: "var(--pastel-india-accent)" },
+    { key: "vault", label: "Private Vault", shortcut: "Alt+6", tint: "var(--pastel-vault)", accent: "var(--pastel-vault-accent)" },
+    { key: "smarttools", label: "Smart Lab", shortcut: "Alt+7", tint: "var(--pastel-smarttools)", accent: "var(--pastel-smarttools-accent)" },
+    { key: "games", label: "Play Zone", shortcut: "Alt+8", tint: "var(--pastel-games)", accent: "var(--pastel-games-accent)" }
   ];
 
   var PHONE_ADAPT_MESSAGES = {
@@ -121,7 +121,7 @@
   }
 
   function openTool(toolId, opts) {
-    var fn = global.openOneoraTool || global.openPdfBondhuTool;
+    var fn = global.openOneoraTool;
     if (typeof fn === "function") {
       fn(toolId, opts || {});
     }
@@ -200,7 +200,10 @@
         sub: "Open landing page, About, Privacy, Terms & Contact",
         badge: "Web",
         keywords: "website landing about privacy terms contact seo",
-        run: function () { window.location.href = "./landing.html"; }
+        run: function () {
+          var isApk = !!(global.OneoraNative && typeof global.OneoraNative.isAndroidApp === "function" && global.OneoraNative.isAndroidApp());
+          window.location.href = isApk ? "./landing.html" : "/";
+        }
       }
     ];
 
@@ -335,7 +338,8 @@
         }
       } else if (e.key === "Escape") {
         e.preventDefault();
-        closeCommandPalette();
+        if (global.OneoraNav) global.OneoraNav.pop();
+        else closeCommandPalette();
       }
     });
   }
@@ -356,7 +360,7 @@
     var rows = [
       ["Ctrl + K  /  ⌘ + K  /  /", "Open Command Palette & Quick Search"],
       ["Alt + H", "Go to Home Dashboard"],
-      ["Alt + 1 … Alt + 8", "Jump directly to Categories (PDF, Image, Office, Life & Money, India, Vault, Smart Tools, Games)"],
+      ["Alt + 1 … Alt + 8", "Jump directly to Categories (PDF Studio, Photo Lab, Work Desk, Everyday Hub, Bharat Desk, Private Vault, Smart Lab, Play Zone)"],
       ["Alt + S", "Open Document Scanner"],
       ["Alt + D", "Toggle Light / Dark Theme"],
       ["Alt + P", "Print current document, table, invoice, or scorecard"],
@@ -432,6 +436,9 @@
     cmdMode = mode === "shortcuts" ? "shortcuts" : "search";
     cmdActiveIdx = 0;
     cmdModal.classList.remove("hidden");
+    if (global.OneoraNav) {
+      global.OneoraNav.push("modal:oneoraDesktopCmdModal", closeCommandPalette, { kind: "modal", elementId: "oneoraDesktopCmdModal" });
+    }
     if (cmdInput && cmdMode === "search") {
       cmdInput.value = "";
     }
@@ -442,6 +449,7 @@
   }
 
   function closeCommandPalette() {
+    if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraDesktopCmdModal");
     if (!cmdModal) return;
     cmdModal.classList.add("hidden");
   }
@@ -624,27 +632,6 @@
         return;
       }
 
-      if (key === "Escape") {
-        if (cmdModal && !cmdModal.classList.contains("hidden")) {
-          e.preventDefault();
-          closeCommandPalette();
-          return;
-        }
-        var installModal = document.getElementById("oneoraDesktopInstallModal");
-        if (installModal && !installModal.classList.contains("hidden")) {
-          installModal.classList.add("hidden");
-          return;
-        }
-        if (!isTypingTarget(e.target) && activeSectionId !== "homeDashboard") {
-          var backBtn = document.getElementById("toolContextBackBtn");
-          var backBar = document.getElementById("toolContextBackBar");
-          if (backBtn && backBar && !backBar.classList.contains("hidden")) {
-            backBtn.click();
-          }
-        }
-        return;
-      }
-
       if (isTypingTarget(e.target)) return;
 
       if (key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -775,7 +762,7 @@
       actBtn.addEventListener("click", function () {
         var act = actBtn.getAttribute("data-adapt-act") || "";
         if (act === "scannerUpload") {
-          var scanInput = document.getElementById("scannerGalleryInput") || document.getElementById("pdfScannerInput") || sec.querySelector('input[type="file"]');
+          var scanInput = document.getElementById("pdfScannerGalleryInput") || document.getElementById("pdfScannerCameraInput") || document.getElementById("pdfScannerInput") || sec.querySelector('input[type="file"]');
           if (scanInput) scanInput.click();
         } else if (act.indexOf("openSub:") === 0) {
           var sub = act.split(":")[1];
@@ -786,6 +773,44 @@
     var closeBtn = banner.querySelector(".oneora-adapt-dismiss");
     if (closeBtn) {
       closeBtn.addEventListener("click", function () { banner.remove(); });
+    }
+  }
+
+  function adaptBrowserHardwareFeatures(sectionId) {
+    if (isNativeAndroid()) return;
+    if (isDesktopMode()) {
+      // On desktop browsers, hide rear LED torch buttons (unavailable on laptops/PCs) while keeping Screen Light usable
+      if (sectionId === "oneoraSensorsTool") {
+        ["sensFlashLedBtn", "sensFlashSosBtn", "sensFlashStrobeBtn"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el && !el.dataset.desktopHardwareNote) {
+            el.dataset.desktopHardwareNote = "1";
+            el.classList.add("hidden");
+          }
+        });
+      }
+      // On category screens, annotate phone-hardware tools cleanly so desktop visitors know before clicking
+      if (sectionId === "pastelCategoryScreen" && global.ONEORA_SEO_DIRECTORY && Array.isArray(global.ONEORA_SEO_DIRECTORY.tools)) {
+        var phoneMap = {};
+        global.ONEORA_SEO_DIRECTORY.tools.forEach(function (t) {
+          if (t.phonePreferred) phoneMap[t.toolId + ":" + (t.sub || "")] = true;
+        });
+        var grid = document.getElementById("pastelCategoryToolGrid");
+        if (grid) {
+          grid.querySelectorAll("[data-open-tool]").forEach(function (card) {
+            if (card.querySelector(".oneora-browser-hw-note")) return;
+            var tid = card.getAttribute("data-open-tool") || "";
+            var sub = card.getAttribute("data-open-sub") || "";
+            if (phoneMap[tid + ":" + sub] || phoneMap[tid + ":"]) {
+              var note = document.createElement("span");
+              note.className = "oneora-browser-hw-note block text-[11px] font-semibold opacity-75 mt-1";
+              note.textContent = "Uses phone camera/sensors · desktop fallback ready";
+              var copyHost = card.querySelector("p") ? card.querySelector("p").parentElement : card;
+              if (copyHost) copyHost.appendChild(note);
+            }
+          });
+        }
+      }
     }
   }
 
@@ -833,6 +858,10 @@
         return;
       }
       var modal = document.getElementById("oneoraDesktopInstallModal");
+      var closeInstallModal = function () {
+        if (global.OneoraNav) global.OneoraNav.remove("modal:oneoraDesktopInstallModal");
+        if (modal) modal.classList.add("hidden");
+      };
       if (!modal) {
         modal = document.createElement("div");
         modal.id = "oneoraDesktopInstallModal";
@@ -853,10 +882,13 @@
             '</div>' +
           '</div>';
         document.body.appendChild(modal);
-        modal.addEventListener("click", function (ev) { if (ev.target === modal) modal.classList.add("hidden"); });
-        document.getElementById("oneoraDesktopInstallClose").addEventListener("click", function () { modal.classList.add("hidden"); });
+        modal.addEventListener("click", function (ev) { if (ev.target === modal) closeInstallModal(); });
+        document.getElementById("oneoraDesktopInstallClose").addEventListener("click", closeInstallModal);
       } else {
         modal.classList.remove("hidden");
+      }
+      if (global.OneoraNav) {
+        global.OneoraNav.push("modal:oneoraDesktopInstallModal", closeInstallModal, { kind: "modal", elementId: "oneoraDesktopInstallModal" });
       }
     }
 
@@ -943,6 +975,11 @@
       shortcutRailBtn.addEventListener("click", function () { openCommandPalette("shortcuts"); });
     }
 
+    var liveUrlInput = document.getElementById("appHubLiveUrl");
+    if (liveUrlInput && global.SITE_URL) {
+      liveUrlInput.value = global.SITE_URL;
+    }
+
     initGlobalDragDrop();
     initKeyboardShortcuts();
     initDesktopPwaInstall();
@@ -957,6 +994,7 @@
       setTimeout(function () {
         syncDocumentTitle(activeSectionId);
         renderDesktopAdaptationBanner(activeSectionId);
+        adaptBrowserHardwareFeatures(activeSectionId);
       }, 40);
     });
 

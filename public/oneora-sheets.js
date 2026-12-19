@@ -24,9 +24,30 @@
     "oneoraReviewPromptModal",
     "oneoraChangelogSheet",
     "scanOptionsSheet",
+    "scanModesSheet",
+    "scanExtractTextSheet",
     "scanPipelineDebugModal",
-    "oneoraDiagnosticsModal"
+    "oneoraDiagnosticsModal",
+    "myFilesActionSheet",
+    "adjustDrawer"
   ];
+
+  function registerSheetWithNav(sheetEl, options) {
+    if (!sheetEl || !sheetEl.id || !global.OneoraNav || typeof global.OneoraNav.push !== "function") return;
+    var navId = "sheet:" + sheetEl.id;
+    global.OneoraNav.push(navId, function () {
+      var opts = options || {};
+      closeSheet(sheetEl, function () {
+        if (typeof opts.onClose === "function") opts.onClose();
+        else triggerDefaultClose(sheetEl);
+      });
+    }, { kind: "sheet", elementId: sheetEl.id });
+  }
+
+  function unregisterSheetFromNav(sheetEl) {
+    if (!sheetEl || !sheetEl.id || !global.OneoraNav || typeof global.OneoraNav.remove !== "function") return;
+    global.OneoraNav.remove("sheet:" + sheetEl.id);
+  }
 
   function fireHaptic(kind) {
     try {
@@ -108,6 +129,7 @@
     clearInlineStyles(sheetEl, panel, backdrop);
     sheetEl.classList.remove("hidden");
     sheetEl.classList.add("flex", "oneora-sheet-managed");
+    registerSheetWithNav(sheetEl, opts);
 
     if (!opts.silent) {
       fireHaptic(opts.haptic || "medium");
@@ -180,6 +202,7 @@
       if (typeof onAfterClose === "function") onAfterClose();
       return;
     }
+    unregisterSheetFromNav(sheetEl);
     var opts = options || {};
     var panel = findPanel(sheetEl);
     var backdrop = findBackdropLayer(sheetEl, panel);
@@ -437,6 +460,7 @@
         if (wasHidden && !isHidden && !sheetEl.classList.contains("oneora-sheet-open") && !sheetEl.classList.contains("oneora-sheet-closing")) {
           var panel = findPanel(sheetEl);
           var backdrop = findBackdropLayer(sheetEl, panel);
+          registerSheetWithNav(sheetEl, options || {});
           fireHaptic("medium");
           if (!isReduced() && panel) {
             panel.style.willChange = "transform";
@@ -472,6 +496,7 @@
           }
         } else if (!wasHidden && isHidden) {
           sheetEl.classList.remove("oneora-sheet-open", "oneora-sheet-dragging", "oneora-sheet-closing");
+          unregisterSheetFromNav(sheetEl);
         }
         wasHidden = isHidden;
       });

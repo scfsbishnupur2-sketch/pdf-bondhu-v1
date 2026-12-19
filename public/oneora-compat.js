@@ -343,6 +343,14 @@
     if (global.Notification.permission === 'denied') {
       return Promise.resolve({ granted: false, reason: 'Notifications are blocked in device settings. In-app reminders remain active.' });
     }
+    if (global.OneoraPermissions && typeof global.OneoraPermissions.request === 'function') {
+      return global.OneoraPermissions.request('notifications').then(function (res) {
+        return {
+          granted: Boolean(res && res.granted),
+          reason: res && res.granted ? '' : 'Notification permission declined. In-app reminders will still alert you.'
+        };
+      });
+    }
     try {
       return Promise.resolve(global.Notification.requestPermission()).then(function (res) {
         return {
@@ -559,16 +567,88 @@
     return entry;
   }
 
+  var SUPPORT_EMAIL = 'support@oneora.app';
+  var perfMarks = {};
+  function perfNow() {
+    try {
+      if (global.performance && typeof global.performance.now === 'function') {
+        return Math.round(global.performance.now());
+      }
+    } catch (e) {}
+    return 0;
+  }
+  function markPerf(name, val) {
+    if (!name) return;
+    perfMarks[name] = typeof val === 'number' ? Math.round(val) : perfNow();
+  }
+  markPerf('compatInit');
+  function getStartupTimings() {
+    var dcl = perfMarks.dclMs || null;
+    var load = perfMarks.loadMs || null;
+    var navEntry = null;
+    try {
+      if (global.performance && typeof global.performance.getEntriesByType === 'function') {
+        var entries = global.performance.getEntriesByType('navigation');
+        navEntry = entries && entries[0] ? entries[0] : null;
+      }
+    } catch (e) {}
+    if (!dcl && navEntry && navEntry.domContentLoadedEventEnd) {
+      dcl = Math.round(navEntry.domContentLoadedEventEnd);
+    }
+    if (!load && navEntry && navEntry.loadEventEnd) {
+      load = Math.round(navEntry.loadEventEnd);
+    }
+    var interactive = perfMarks.interactiveMs || dcl || null;
+    return {
+      compatInitMs: perfMarks.compatInit || null,
+      dclMs: dcl,
+      interactiveMs: interactive,
+      loadMs: load,
+      targetMs: 2500,
+      marks: Object.assign({}, perfMarks)
+    };
+  }
+  global.OneoraPerf = {
+    mark: markPerf,
+    getTimings: getStartupTimings
+  };
+
+  function getAppVersion() {
+    return (global.OneoraConfig && global.OneoraConfig.APP_VERSION) || '4.7.0';
+  }
+  function getNativeDeviceInfo() {
+    var model = '';
+    var androidVer = '';
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.getDeviceModel === 'function') {
+        model = String(global.AndroidBridge.getDeviceModel() || '');
+      }
+      if (global.AndroidBridge && typeof global.AndroidBridge.getAndroidVersion === 'function') {
+        androidVer = String(global.AndroidBridge.getAndroidVersion() || '');
+      }
+    } catch (e) {}
+    return {
+      model: model || 'Web Browser',
+      androidVersion: androidVer || 'N/A'
+    };
+  }
+
   function buildDiagnosticsReport(latestEntry) {
     var list = loadErrorLog();
+    var dev = getNativeDeviceInfo();
+    var perf = getStartupTimings();
+    var ver = getAppVersion();
     var lines = [
       'ONEORA Diagnostics Report',
       'Time: ' + new Date().toISOString(),
-      'Version: 3.1 Pastel Offline',
+      'Version: ' + ver,
+      'Device Model: ' + dev.model,
+      'Android Version: ' + dev.androidVersion,
       'User-Agent: ' + (nav.userAgent || 'unknown'),
       'Viewport: ' + (global.innerWidth || 0) + 'x' + (global.innerHeight || 0) + ' @' + (global.devicePixelRatio || 1) + 'x',
       'Memory: ' + Capabilities.deviceMemoryGB + 'GB · Cores: ' + Capabilities.hardwareConcurrency,
       'Online: ' + Boolean(nav.onLine),
+      'Startup Timing: DCL=' + (perf.dclMs !== null ? perf.dclMs + 'ms' : '—') + ', Interactive=' + (perf.interactiveMs !== null ? perf.interactiveMs + 'ms' : '—') + ', Load=' + (perf.loadMs !== null ? perf.loadMs + 'ms' : '—'),
       'APIs: SW=' + Capabilities.serviceWorker + ', IDB=' + Capabilities.indexedDB + ', Worker=' + Capabilities.webWorker + ', Share=' + Capabilities.webShare + ', Camera=' + Capabilities.getUserMedia + ', WASM=' + Capabilities.webAssembly,
       ''
     ];
@@ -580,11 +660,42 @@
       lines.push('');
     }
     lines.push('Recent Stored Errors (' + list.length + '/' + MAX_ERRORS + '):');
-    for (var i = 0; i < Math.min(list.length, 10); i++) {
+    for (var i = 0; i < Math.min(list.length, MAX_ERRORS); i++) {
       var e = list[i];
       lines.push((i + 1) + '. [' + e.time + '] (' + e.kind + ') ' + e.message + (e.source ? ' @ ' + e.source + ':' + e.line : ''));
     }
     return lines.join('\n');
+  }
+
+  function buildReportProblemMailto() {
+    var ver = getAppVersion();
+    var dev = getNativeDeviceInfo();
+    var subject = 'ONEORA v' + ver + ' Problem Report (' + dev.model + ')';
+    var body = [
+      'Please describe what happened (nothing is sent automatically):',
+      '',
+      '---',
+      buildDiagnosticsReport(null)
+    ].join('\n');
+    return 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  }
+
+  function openReportProblemDraft() {
+    var url = buildReportProblemMailto();
+    diagHaptic('select');
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.openExternalUrl === 'function') {
+        global.AndroidBridge.openExternalUrl(url);
+        return url;
+      }
+      var a = document.createElement('a');
+      a.href = url;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {}
+    return url;
   }
 
   function showCrashRecoveryScreen(entry) {
@@ -710,6 +821,27 @@
 
     var errors = loadErrorLog();
     if (countEl) countEl.textContent = errors.length + ' / ' + MAX_ERRORS;
+
+    var perfEl = document.getElementById('oneoraDiagStartupGrid');
+    if (perfEl) {
+      var perf = getStartupTimings();
+      var dev = getNativeDeviceInfo();
+      var fmtMs = function (v) { return v !== null ? (v + ' ms') : '—'; };
+      var perfRows = [
+        ['App Version', getAppVersion()],
+        ['Device / OS', dev.model + (dev.androidVersion && dev.androidVersion !== 'N/A' ? ' · ' + dev.androidVersion : '')],
+        ['DOM Ready', fmtMs(perf.dclMs)],
+        ['Interactive Home', fmtMs(perf.interactiveMs)],
+        ['Full Load', fmtMs(perf.loadMs)],
+        ['Cold Start Target', '< 2500 ms']
+      ];
+      perfEl.innerHTML = perfRows.map(function (r) {
+        return '<div class="pastel-inset-tile px-3 py-2 flex items-center justify-between gap-2 text-xs">' +
+          '<span class="font-semibold opacity-75">' + escapeHtml(r[0]) + '</span>' +
+          '<span class="font-bold text-right truncate tabular-nums">' + escapeHtml(r[1]) + '</span>' +
+          '</div>';
+      }).join('');
+    }
 
     if (capsEl) {
       var rows = [
@@ -928,7 +1060,7 @@
         if (global.caches && typeof global.caches.keys === 'function') {
           global.caches.keys().then(function (names) {
             (names || []).forEach(function (n) {
-              if (n.indexOf('oneora-shell') === 0 || n.indexOf('pdf-bondhu-shell') === 0) {
+              if (n.indexOf('oneora-shell') === 0) {
                 global.caches.delete(n);
               }
             });
@@ -938,14 +1070,15 @@
       return;
     }
     try {
+      var hadController = Boolean(nav.serviceWorker.controller);
       var refreshing = false;
       nav.serviceWorker.addEventListener('controllerchange', function () {
-        if (refreshing) return;
+        if (!hadController || refreshing) return;
         refreshing = true;
         global.location.reload();
       });
 
-      nav.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      nav.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(function (reg) {
         if (reg.waiting && nav.serviceWorker.controller) {
           showSwUpdateBanner(reg.waiting);
         }
@@ -964,8 +1097,18 @@
     } catch (e) {}
   }
 
+  global.addEventListener('load', function () {
+    markPerf('loadMs');
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     global.__ONEORA_BOOTED__ = true;
+    markPerf('dclMs');
+    if (global.requestAnimationFrame) {
+      global.requestAnimationFrame(function () { markPerf('interactiveMs'); });
+    } else {
+      markPerf('interactiveMs');
+    }
     var openBtn = document.getElementById('oneoraDiagnosticsBtn');
     if (openBtn) openBtn.addEventListener('click', renderDiagnosticsModal);
     var closeBtn = document.getElementById('oneoraDiagCloseBtn');
@@ -974,6 +1117,10 @@
     if (backdrop) backdrop.addEventListener('click', closeDiagnosticsModal);
     var testAiBtn = document.getElementById('oneoraDiagTestAiBtn');
     if (testAiBtn) testAiBtn.addEventListener('click', runDiagnosticsAiTest);
+    var reportRowBtn = document.getElementById('oneoraReportProblemBtn');
+    if (reportRowBtn) reportRowBtn.addEventListener('click', openReportProblemDraft);
+    var diagReportBtn = document.getElementById('oneoraDiagReportBtn');
+    if (diagReportBtn) diagReportBtn.addEventListener('click', openReportProblemDraft);
     var copyBtn = document.getElementById('oneoraDiagCopyBtn');
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
@@ -1001,6 +1148,9 @@
     record: recordError,
     clear: function () { saveErrorLog([]); },
     getReport: function () { return buildDiagnosticsReport(null); },
+    getReportMailto: buildReportProblemMailto,
+    openReportProblem: openReportProblemDraft,
+    getStartupTimings: getStartupTimings,
     openModal: renderDiagnosticsModal,
     testAiConnection: runDiagnosticsAiTest,
     showCrashScreen: showCrashRecoveryScreen

@@ -214,7 +214,7 @@
         });
       });
 
-      // Observe class changes on nav buttons (e.g. programmatic openPdfBondhuTool)
+      // Observe class changes on nav buttons (e.g. programmatic openOneoraTool)
       if (typeof MutationObserver !== "undefined") {
         var mo = new MutationObserver(function () {
           requestAnimationFrame(function () {
@@ -246,6 +246,7 @@
     var largeHeaderBlock = document.getElementById("homeLargeTitleBlock");
     if (!header) return;
 
+    var brandWordmark = document.getElementById("headerBrandWordmark");
     var rafPending = false;
     function updateScrollState() {
       rafPending = false;
@@ -255,8 +256,13 @@
       var isCollapsed = homeVisible && y > 54;
 
       header.classList.toggle("is-scrolled", isScrolled);
+      header.classList.toggle("is-home-collapsed", isCollapsed);
       if (collapsedTitle) {
         collapsedTitle.classList.toggle("is-visible", isCollapsed);
+        collapsedTitle.setAttribute("aria-hidden", isCollapsed ? "false" : "true");
+      }
+      if (brandWordmark) {
+        brandWordmark.setAttribute("aria-hidden", isCollapsed ? "true" : "false");
       }
       if (largeHeaderBlock && homeVisible && !isMotionReduced()) {
         var progress = Math.min(1, Math.max(0, y / 76));
@@ -274,6 +280,10 @@
         requestAnimationFrame(updateScrollState);
       }
     }, { passive: true });
+
+    document.addEventListener("oneora:sectionchange", function () {
+      requestAnimationFrame(updateScrollState);
+    });
 
     updateScrollState();
   }
@@ -369,6 +379,13 @@
 
   function refreshHomeCountUpStats(animate) {
     var stats = readRealHomeStats();
+    var strip = document.getElementById("homeStatsStrip");
+    if (strip) {
+      var hasActivity = stats.filesProcessed >= 1;
+      strip.classList.toggle("hidden", !hasActivity);
+      if (!hasActivity) return;
+    }
+
     var elTools = document.getElementById("homeStatToolsCount");
     var elFiles = document.getElementById("homeStatFilesCount");
     var elDays = document.getElementById("homeStatDaysCount");
@@ -376,7 +393,7 @@
     if (animate) {
       animateCountUp(elTools, stats.toolsTotal, "+");
       animateCountUp(elFiles, stats.filesProcessed, "");
-      animateCountUp(elDays, stats.daysUsed, stats.daysUsed === 1 ? "d" : "d");
+      animateCountUp(elDays, stats.daysUsed, "d");
     } else {
       if (elTools) elTools.textContent = stats.toolsTotal + "+";
       if (elFiles) elFiles.textContent = String(stats.filesProcessed);
@@ -566,7 +583,9 @@
       syncAmbientBatteryPause();
       requestAnimationFrame(function () {
         animateSectionEntrance(secId);
-        if (secId === "profileSettingsTab") {
+        if (secId === "homeDashboard") {
+          refreshHomeCountUpStats(false);
+        } else if (secId === "profileSettingsTab") {
           setTimeout(animateProfileStatsCountUp, 80);
         }
       });
@@ -595,6 +614,279 @@
   }
 
   /* ------------------------------------------------------------------------
+     9B. Reusable Segmented Tabs Controller (Sliding Pill + Haptics + Persistence)
+     ------------------------------------------------------------------------ */
+  var segTabContainers = [];
+  var segResizeObserver = null;
+
+  function ensureSegResizeObserver() {
+    if (segResizeObserver || typeof ResizeObserver !== "function") return;
+    segResizeObserver = new ResizeObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        syncSegPill(entries[i].target, true);
+      }
+    });
+  }
+
+  function escapeSegHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getSavedSegTab(storageKey, validIds, fallback) {
+    if (storageKey) {
+      try {
+        var saved = localStorage.getItem(storageKey);
+        if (saved && (!Array.isArray(validIds) || !validIds.length || validIds.indexOf(saved) !== -1)) {
+          return saved;
+        }
+      } catch (e) {}
+    }
+    return fallback || (Array.isArray(validIds) && validIds[0]) || "";
+  }
+
+  function saveSegTab(storageKey, tabId) {
+    if (!storageKey || !tabId) return;
+    try {
+      localStorage.setItem(storageKey, String(tabId));
+    } catch (e) {}
+  }
+
+  function syncSegPill(containerEl, immediate) {
+    if (!containerEl) return;
+    var pill = containerEl.querySelector(".oneora-seg-tabs-pill");
+    var activeBtn = containerEl.querySelector(".oneora-seg-tab-btn.is-active");
+    if (!pill || !activeBtn) return;
+
+    var w = activeBtn.offsetWidth;
+    var x = activeBtn.offsetLeft;
+    if (!w) return;
+
+    if (immediate) {
+      pill.style.transition = "none";
+    }
+    pill.style.width = w + "px";
+    pill.style.transform = "translate3d(" + x + "px, 0, 0)";
+    pill.style.opacity = "1";
+    containerEl.classList.add("has-pill-ready");
+
+    if (immediate) {
+      void pill.offsetWidth;
+      pill.style.transition = "";
+    }
+
+    // Smoothly keep active tab inside scrollable horizontal strip
+    if (containerEl.scrollWidth > containerEl.clientWidth + 4) {
+      var targetLeft = Math.max(0, x - (containerEl.clientWidth - w) / 2);
+      if (Math.abs(containerEl.scrollLeft - targetLeft) > 8) {
+        try {
+          containerEl.scrollTo({
+            left: targetLeft,
+            behavior: immediate || isMotionReduced() ? "auto" : "smooth"
+          });
+        } catch (e) {
+          containerEl.scrollLeft = targetLeft;
+        }
+      }
+    }
+  }
+
+  function syncAllVisibleSegPills() {
+    for (var i = segTabContainers.length - 1; i >= 0; i--) {
+      var el = segTabContainers[i];
+      if (!el || !el.isConnected) {
+        segTabContainers.splice(i, 1);
+        continue;
+      }
+      if (el.offsetWidth > 0) {
+        syncSegPill(el, true);
+      }
+    }
+  }
+
+  function registerSegContainer(containerEl) {
+    if (!containerEl) return;
+    if (segTabContainers.indexOf(containerEl) === -1) {
+      segTabContainers.push(containerEl);
+      ensureSegResizeObserver();
+      if (segResizeObserver) segResizeObserver.observe(containerEl);
+    }
+    requestAnimationFrame(function () {
+      syncSegPill(containerEl, true);
+    });
+  }
+
+  function renderSegTabsHtml(opts) {
+    opts = opts || {};
+    var tabs = Array.isArray(opts.tabs) ? opts.tabs : [];
+    var attrName = opts.attrName || "data-seg-tab";
+    var activeTab = opts.activeTab || (tabs[0] && tabs[0].id) || "";
+    var storageAttr = opts.storageKey ? ' data-seg-storage="' + escapeSegHtml(opts.storageKey) + '"' : "";
+    var groupAttr = opts.groupId ? ' data-seg-group="' + escapeSegHtml(opts.groupId) + '"' : "";
+    var cls = "oneora-seg-tabs" + (opts.equal ? " is-equal" : "") + (opts.className ? " " + opts.className : "");
+
+    var html = '<div class="' + cls + '" role="tablist"' + groupAttr + storageAttr + '>';
+    html += '<span class="oneora-seg-tabs-pill" aria-hidden="true"></span>';
+    for (var i = 0; i < tabs.length; i++) {
+      var t = tabs[i];
+      var isAct = t.id === activeTab;
+      var extra = opts.extraAttr ? " " + opts.extraAttr(t) : "";
+      html +=
+        '<button type="button" role="tab" aria-selected="' + (isAct ? "true" : "false") + '" ' +
+        attrName + '="' + escapeSegHtml(t.id) + '"' + extra +
+        ' class="oneora-seg-tab-btn' + (isAct ? " is-active" : "") + '">' +
+        escapeSegHtml(t.label) +
+        "</button>";
+    }
+    html += "</div>";
+    return html;
+  }
+
+  function bindSegTabs(containerEl, opts) {
+    if (!containerEl) return;
+    opts = opts || {};
+    var attrName = opts.attrName || "data-seg-tab";
+    var storageKey = opts.storageKey || containerEl.getAttribute("data-seg-storage") || "";
+    var buttons = containerEl.querySelectorAll(".oneora-seg-tab-btn");
+
+    registerSegContainer(containerEl);
+
+    if (opts.activeTab) {
+      for (var i = 0; i < buttons.length; i++) {
+        var b = buttons[i];
+        var act = b.getAttribute(attrName) === opts.activeTab;
+        b.classList.toggle("is-active", act);
+        b.setAttribute("aria-selected", act ? "true" : "false");
+      }
+      requestAnimationFrame(function () {
+        syncSegPill(containerEl, Boolean(opts.immediate));
+      });
+    }
+
+    containerEl.onclick = function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest(".oneora-seg-tab-btn") : null;
+      if (!btn || !containerEl.contains(btn)) return;
+      var nextId = btn.getAttribute(attrName) || "";
+      if (!nextId) return;
+
+      fireHaptic("select");
+      if (storageKey) saveSegTab(storageKey, nextId);
+
+      var all = containerEl.querySelectorAll(".oneora-seg-tab-btn");
+      for (var j = 0; j < all.length; j++) {
+        var matched = all[j] === btn;
+        all[j].classList.toggle("is-active", matched);
+        all[j].setAttribute("aria-selected", matched ? "true" : "false");
+      }
+      syncSegPill(containerEl, false);
+      if (typeof opts.onChange === "function") {
+        opts.onChange(nextId, btn);
+      }
+    };
+  }
+
+  function enhanceStaticSegTabs(rootEl, opts) {
+    if (!rootEl) return null;
+    opts = opts || {};
+    var bar = opts.barEl || rootEl.querySelector(".oneora-seg-tabs");
+    if (!bar) return null;
+
+    var attrName = opts.attrName || "data-seg-tab";
+    var panelAttr = opts.panelAttr || "data-seg-panel";
+    var panelSelector = opts.panelSelector || "[" + panelAttr + "]";
+    var storageKey = opts.storageKey || bar.getAttribute("data-seg-storage") || "";
+
+    var buttons = bar.querySelectorAll(".oneora-seg-tab-btn");
+    var validIds = [];
+    for (var i = 0; i < buttons.length; i++) {
+      var id = buttons[i].getAttribute(attrName);
+      if (id) validIds.push(id);
+    }
+
+    var panels = rootEl.querySelectorAll(panelSelector);
+    function panelMatches(panelEl, tabId) {
+      var raw = panelEl.getAttribute(panelAttr) || panelEl.id || "";
+      var tokens = raw.split(/\s+/);
+      return tokens.indexOf(tabId) !== -1;
+    }
+
+    function applyTab(nextId, fromUser) {
+      if (validIds.indexOf(nextId) === -1) nextId = validIds[0] || "";
+      if (!nextId) return;
+      if (storageKey) saveSegTab(storageKey, nextId);
+
+      for (var j = 0; j < buttons.length; j++) {
+        var b = buttons[j];
+        var matched = b.getAttribute(attrName) === nextId;
+        b.classList.toggle("is-active", matched);
+        b.setAttribute("aria-selected", matched ? "true" : "false");
+      }
+      for (var k = 0; k < panels.length; k++) {
+        var p = panels[k];
+        var show = panelMatches(p, nextId);
+        p.classList.toggle("hidden", !show);
+      }
+
+      if (fromUser) {
+        fireHaptic("select");
+        syncSegPill(bar, false);
+      } else {
+        requestAnimationFrame(function () {
+          syncSegPill(bar, true);
+        });
+      }
+
+      if (typeof opts.onChange === "function") {
+        opts.onChange(nextId, fromUser);
+      }
+    }
+
+    var initial = opts.forceTab
+      ? opts.forceTab
+      : getSavedSegTab(storageKey, validIds, opts.defaultTab || validIds[0] || "");
+
+    registerSegContainer(bar);
+    applyTab(initial, false);
+
+    bar.onclick = function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest(".oneora-seg-tab-btn") : null;
+      if (!btn || !bar.contains(btn)) return;
+      var nextId = btn.getAttribute(attrName) || "";
+      if (!nextId) return;
+      applyTab(nextId, true);
+    };
+
+    var api = {
+      setTab: function (tabId, skipHaptic) {
+        applyTab(tabId, !skipHaptic);
+      },
+      getActiveTab: function () {
+        var act = bar.querySelector(".oneora-seg-tab-btn.is-active");
+        return act ? (act.getAttribute(attrName) || "") : "";
+      },
+      syncPill: function (immediate) {
+        syncSegPill(bar, Boolean(immediate));
+      }
+    };
+    rootEl.__oneoraSegApi = api;
+    return api;
+  }
+
+  global.OneoraSegTabs = {
+    getSavedTab: getSavedSegTab,
+    saveTab: saveSegTab,
+    renderHtml: renderSegTabsHtml,
+    bind: bindSegTabs,
+    enhanceStatic: enhanceStaticSegTabs,
+    syncPill: syncSegPill,
+    syncAllVisible: syncAllVisibleSegPills
+  };
+
+  /* ------------------------------------------------------------------------
      10. Expose Public Controller & Boot on DOMContentLoaded
      ------------------------------------------------------------------------ */
   global.OneoraMotion = {
@@ -618,6 +910,15 @@
     refreshHomeCountUpStats(true);
     initHomePullToRefresh();
     initRemainingScreensMotionAndHaptics();
+
+    document.addEventListener("oneora:sectionchange", function () {
+      requestAnimationFrame(syncAllVisibleSegPills);
+      setTimeout(syncAllVisibleSegPills, 180);
+    });
+    window.addEventListener("resize", syncAllVisibleSegPills);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(syncAllVisibleSegPills).catch(function () {});
+    }
   }
 
   if (document.readyState === "loading") {

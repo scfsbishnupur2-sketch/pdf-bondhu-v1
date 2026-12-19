@@ -1,6 +1,10 @@
-# ONEORA — Authorized Digital Sellers (ads.txt placeholder)
-# Replace pub-0000000000000000 with your verified Google AdSense / AdMob Publisher ID
-# ONLY when live web or Android ads are activated (ADS_ENABLED = true).
-# Learn more: https://support.google.com/adsense/answer/7532444
+# ONEORA — Authorized Digital Sellers (https://oneora.app/ads.txt)
+#
+# HOW TO ACTIVATE GOOGLE ADSENSE / ADMOB:
+# 1. Update "ADSENSE_PUBLISHER_ID" in site.config.json with your real Google publisher ID (e.g. pub-1234567890123456).
+# 2. Update ADSENSE_CLIENT_ID and ADSENSE_SLOTS (landing, tool, result) in public/oneora-config.js.
+# 3. Set ADS_ENABLED = true in public/oneora-config.js when your site is approved by Google AdSense.
+# 4. Run `npm run build` — this file will automatically uncomment your live publisher line.
+# Docs: https://support.google.com/adsense/answer/7532444
 #
 # google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

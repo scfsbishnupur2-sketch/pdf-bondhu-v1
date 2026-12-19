@@ -3,17 +3,26 @@
 
   var STORE_KEY = "oneora_fin_calc_v1";
   var MODAL_HOST_ID = "oneoraFinCalcModalHost";
+  var RESULT_HOST_ID = "oneoraFinCalcResultHost";
+  var reportWorker = null;
+  var reportJobSeq = 0;
 
   var CALC_TABS = [
-    { id: "sip", label: "SIP + Lumpsum", bn: "এসআইপি ও লাম্পসাম" },
-    { id: "gold", label: "Gold Price", bn: "সোনার দাম" },
-    { id: "emi", label: "Loan & EMI", bn: "ইএমআই ও লোন" },
-    { id: "gst", label: "GST & Discount", bn: "জিএসটি ও ছাড়" },
-    { id: "trading", label: "Option / Brokerage", bn: "ব্রোকারেজ ও রিস্ক" }
+    { id: "emi", label: "Loan & EMI", bn: "ইএমআই ও লোন", desc: "Monthly EMI, interest & schedule", grad: "linear-gradient(135deg,#2563EB,#4F46E5)" },
+    { id: "sip", label: "SIP", bn: "এসআইপি", desc: "Monthly mutual fund wealth plan", grad: "linear-gradient(135deg,#059669,#10B981)" },
+    { id: "lumpsum", label: "Lumpsum", bn: "লাম্পসাম", desc: "One-time investment growth", grad: "linear-gradient(135deg,#0D9488,#06B6D4)" },
+    { id: "gold", label: "Gold Price", bn: "সোনার দাম", desc: "24K/22K, Vori/Gram & making", grad: "linear-gradient(135deg,#D97706,#F59E0B)" },
+    { id: "gst", label: "GST", bn: "জিএসটি", desc: "CGST, SGST & IGST tax billing", grad: "linear-gradient(135deg,#F59E0B,#EA580C)" },
+    { id: "discount", label: "Discount", bn: "ডিসকাউন্ট", desc: "MRP & coupon offer price", grad: "linear-gradient(135deg,#EC4899,#F43F5E)" },
+    { id: "brokerage", label: "Brokerage", bn: "ব্রোকারেজ", desc: "F&O charges, STT & breakeven", grad: "linear-gradient(135deg,#5B3FD0,#7C3AED)" },
+    { id: "rr", label: "Risk-Reward", bn: "রিস্ক-রিওয়ার্ড", desc: "Position sizing & safe lots", grad: "linear-gradient(135deg,#7C3AED,#EC4899)" }
   ];
 
+  var activeSingleMount = null;
+
   var state = {
-    activeCalc: "sip",
+    activeCalc: "hub",
+    enteredFromHub: false,
     sipMode: "combined", // "sip" | "lumpsum" | "combined"
     goldUnit: "gram", // "gram" | "vori"
     goldRateBasis: "10g", // "10g" | "1g"
@@ -217,12 +226,957 @@
   }
 
   function closeModal() {
+    if (global.OneoraNav) global.OneoraNav.remove("fc:modal");
     var host = document.getElementById(MODAL_HOST_ID);
     if (host) host.innerHTML = "";
   }
 
+  function getResultHost() {
+    var host = document.getElementById(RESULT_HOST_ID);
+    if (!host) {
+      host = document.createElement("div");
+      host.id = RESULT_HOST_ID;
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+
+  function closeResultSheet() {
+    if (global.OneoraNav) global.OneoraNav.remove("fc:result");
+    var host = document.getElementById(RESULT_HOST_ID);
+    if (host) host.innerHTML = "";
+    if (document.body) document.body.style.overflow = "";
+  }
+
+  /* -------------------- Stage 4 Worker + Fallback JPG & PDF Builders -------------------- */
+
+  function getThemePalette(theme) {
+    if (theme === "emerald") {
+      return { gradA: "#0F766E", gradB: "#10B981", pdfBanner: [0.06, 0.46, 0.43] };
+    }
+    if (theme === "amber") {
+      return { gradA: "#B45309", gradB: "#F59E0B", pdfBanner: [0.71, 0.33, 0.04] };
+    }
+    if (theme === "blue") {
+      return { gradA: "#2563EB", gradB: "#5B3FD0", pdfBanner: [0.15, 0.39, 0.92] };
+    }
+    return { gradA: "#5B3FD0", gradB: "#9333EA", pdfBanner: [0.36, 0.25, 0.82] };
+  }
+
+  function getToneColors(tone) {
+    if (tone === "rose") return { bg: "#FFE8EC", text: "#881337", sub: "#9F1239" };
+    if (tone === "mint") return { bg: "#DCFCE7", text: "#14532D", sub: "#15803D" };
+    if (tone === "cream") return { bg: "#FEF3C7", text: "#78350F", sub: "#92400E" };
+    if (tone === "sky") return { bg: "#E0F2FE", text: "#0C4A6E", sub: "#0369A1" };
+    return { bg: "#EFE9FF", text: "#3B2396", sub: "#5B3FD0" };
+  }
+
+  function drawCanvasRoundedRect(ctx, x, y, w, h, r) {
+    var radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function buildJpgFallbackBlob(report) {
+    return new Promise(function(resolve, reject) {
+      try {
+        var W = 1080;
+        var pad = 48;
+        var cards = Array.isArray(report.cards) ? report.cards : [];
+        var cardRows = Math.ceil(cards.length / 2);
+        var hasDonut = Boolean(report.donut);
+        var hasCompare = Array.isArray(report.compareTenures) && report.compareTenures.length === 3;
+        var previewRows = Array.isArray(report.scheduleRows) ? report.scheduleRows.slice(0, 6) : [];
+        var hasSchedule = previewRows.length > 0;
+        var hasNote = Boolean(report.noteText);
+
+        var totalH = 48 + 310 + 28;
+        if (hasDonut) totalH += 270 + 24;
+        if (cardRows > 0) totalH += cardRows * 124 + Math.max(0, cardRows - 1) * 16 + 24;
+        if (hasNote) totalH += 76 + 20;
+        if (hasCompare) totalH += 250 + 24;
+        if (hasSchedule) totalH += 108 + previewRows.length * 46 + 24;
+        totalH += 76;
+
+        var canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = totalH;
+        var ctx = canvas.getContext("2d");
+        var pal = getThemePalette(report.theme);
+
+        ctx.fillStyle = "#FFF9F2";
+        ctx.fillRect(0, 0, W, totalH);
+
+        var y = 48;
+        var innerW = W - pad * 2;
+        var grad = ctx.createLinearGradient(pad, y, pad + innerW, y + 310);
+        grad.addColorStop(0, pal.gradA);
+        grad.addColorStop(1, pal.gradB);
+        drawCanvasRoundedRect(ctx, pad, y, innerW, 310, 36);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.badgeText || "FINANCIAL REPORT").toUpperCase(), pad + 38, y + 52);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "rgba(255,255,255,0.82)";
+        ctx.font = "600 18px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.dateText || ""), pad + innerW - 38, y + 52);
+        ctx.textAlign = "left";
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 32px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.title || "Calculation Report").slice(0, 44), pad + 38, y + 98);
+
+        ctx.fillStyle = "rgba(255,255,255,0.86)";
+        ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.subtitle || "").slice(0, 62), pad + 38, y + 134);
+
+        ctx.fillStyle = "rgba(255,255,255,0.82)";
+        ctx.font = "700 19px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.heroLabel || "RESULT").toUpperCase(), pad + 38, y + 190);
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 64px system-ui, -apple-system, sans-serif";
+        ctx.fillText(String(report.heroValue || ""), pad + 38, y + 258);
+
+        if (report.heroSubValue) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = "rgba(255,255,255,0.92)";
+          ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(report.heroSubValue), pad + innerW - 38, y + 256);
+          ctx.textAlign = "left";
+        }
+        y += 338;
+
+        if (hasDonut) {
+          var d = report.donut;
+          drawCanvasRoundedRect(ctx, pad, y, innerW, 270, 28);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(43,34,54,0.08)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 23px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.title || "Breakdown"), pad + 34, y + 46);
+
+          var cx = pad + 145;
+          var cy = y + 162;
+          var rad = 74;
+          var lineW = 28;
+          var leftPct = Math.max(0, Math.min(100, Number(d.leftPct || 0)));
+          var splitAngle = (leftPct / 100) * Math.PI * 2;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.strokeStyle = d.rightColor || "#E11D48";
+          ctx.lineWidth = lineW;
+          ctx.stroke();
+
+          if (leftPct > 0.2) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + splitAngle);
+            ctx.strokeStyle = d.leftColor || "#5B3FD0";
+            ctx.lineWidth = lineW;
+            ctx.lineCap = leftPct < 99.5 ? "round" : "butt";
+            ctx.stroke();
+          }
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+          ctx.fillText(Math.round(leftPct) + "%", cx, cy + 8);
+          ctx.fillStyle = "#6B5E7B";
+          ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.centerSub || "Ratio").slice(0, 14), cx, cy + 30);
+          ctx.textAlign = "left";
+
+          var lx = pad + 290;
+          ctx.fillStyle = d.leftColor || "#5B3FD0";
+          ctx.beginPath();
+          ctx.arc(lx + 10, y + 114, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#5C506B";
+          ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.leftLabel || "") + " (" + leftPct.toFixed(1) + "%)", lx + 32, y + 121);
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.leftValue || ""), lx + 32, y + 156);
+
+          var rightPct = Math.max(0, 100 - leftPct);
+          ctx.fillStyle = d.rightColor || "#E11D48";
+          ctx.beginPath();
+          ctx.arc(lx + 10, y + 196, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#5C506B";
+          ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.rightLabel || "") + " (" + rightPct.toFixed(1) + "%)", lx + 32, y + 203);
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(d.rightValue || ""), lx + 32, y + 238);
+          y += 294;
+        }
+
+        if (cards.length > 0) {
+          var colGap = 18;
+          var rowGap = 16;
+          var cardW = (innerW - colGap) / 2;
+          var cardH = 124;
+          for (var i = 0; i < cards.length; i++) {
+            var c = cards[i];
+            var col = i % 2;
+            var row = Math.floor(i / 2);
+            var spanFull = i === cards.length - 1 && cards.length % 2 === 1;
+            var cw = spanFull ? innerW : cardW;
+            var cxCard = pad + col * (cardW + colGap);
+            var cyCard = y + row * (cardH + rowGap);
+            var tc = getToneColors(c.tone);
+            drawCanvasRoundedRect(ctx, cxCard, cyCard, cw, cardH, 24);
+            ctx.fillStyle = tc.bg;
+            ctx.fill();
+            ctx.fillStyle = tc.sub;
+            ctx.font = "700 19px system-ui, -apple-system, sans-serif";
+            ctx.fillText(String(c.label || "").slice(0, 32), cxCard + 26, cyCard + 44);
+            ctx.fillStyle = tc.text;
+            ctx.font = "800 32px system-ui, -apple-system, sans-serif";
+            ctx.fillText(String(c.value || "").slice(0, 32), cxCard + 26, cyCard + 92);
+          }
+          y += cardRows * cardH + Math.max(0, cardRows - 1) * rowGap + 24;
+        }
+
+        if (hasNote) {
+          drawCanvasRoundedRect(ctx, pad, y, innerW, 76, 20);
+          ctx.fillStyle = "#DCFCE7";
+          ctx.fill();
+          ctx.fillStyle = "#14532D";
+          ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(report.noteText).slice(0, 74), pad + 26, y + 45);
+          y += 96;
+        }
+
+        if (hasCompare) {
+          drawCanvasRoundedRect(ctx, pad, y, innerW, 250, 28);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(43,34,54,0.08)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+          ctx.fillText("Compare Tenure (3 Tenures Side by Side)", pad + 30, y + 44);
+
+          var cmpGap = 14;
+          var cmpW = (innerW - 60 - cmpGap * 2) / 3;
+          for (var k = 0; k < 3; k++) {
+            var item = report.compareTenures[k];
+            var bx = pad + 30 + k * (cmpW + cmpGap);
+            var by = y + 66;
+            drawCanvasRoundedRect(ctx, bx, by, cmpW, 158, 20);
+            ctx.fillStyle = item.active ? "#EFE9FF" : "#F8F5FC";
+            ctx.fill();
+            if (item.active) {
+              ctx.strokeStyle = "#5B3FD0";
+              ctx.lineWidth = 3;
+              ctx.stroke();
+            }
+            ctx.fillStyle = item.active ? "#5B3FD0" : "#5C506B";
+            ctx.font = "800 18px system-ui, -apple-system, sans-serif";
+            ctx.fillText(String(item.label || ""), bx + 18, by + 34);
+            ctx.fillStyle = "#2B2236";
+            ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+            ctx.fillText(String(item.emi || ""), bx + 18, by + 74);
+            ctx.fillStyle = "#6B5E7B";
+            ctx.font = "600 16px system-ui, -apple-system, sans-serif";
+            ctx.fillText("Int: " + String(item.interest || ""), bx + 18, by + 108);
+            ctx.fillText("Tot: " + String(item.total || ""), bx + 18, by + 134);
+          }
+          y += 274;
+        }
+
+        if (hasSchedule) {
+          var schedH = 108 + previewRows.length * 46;
+          drawCanvasRoundedRect(ctx, pad, y, innerW, schedH, 28);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(43,34,54,0.08)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#2B2236";
+          ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+          ctx.fillText(String(report.scheduleTitle || "Breakdown Schedule"), pad + 30, y + 42);
+
+          var hdrs = report.scheduleHeaders || ["Item", "Col 2", "Col 3", "Col 4"];
+          var colsCount = hdrs.length;
+          var tableLeft = pad + 30;
+          var tableW = innerW - 60;
+          var rowY = y + 82;
+          ctx.fillStyle = "#6B5E7B";
+          ctx.font = "800 17px system-ui, -apple-system, sans-serif";
+          for (var hIdx = 0; hIdx < colsCount; hIdx++) {
+            var hx = tableLeft + (hIdx === 0 ? 0 : (tableW * hIdx) / (colsCount - 1));
+            ctx.textAlign = hIdx === 0 ? "left" : "right";
+            ctx.fillText(String(hdrs[hIdx]), hx, rowY);
+          }
+          ctx.textAlign = "left";
+          for (var rIdx = 0; rIdx < previewRows.length; rIdx++) {
+            var ry = rowY + 42 + rIdx * 46;
+            ctx.strokeStyle = "rgba(43,34,54,0.07)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(tableLeft, ry - 28);
+            ctx.lineTo(tableLeft + tableW, ry - 28);
+            ctx.stroke();
+            var rData = previewRows[rIdx];
+            ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+            for (var cIdx = 0; cIdx < colsCount; cIdx++) {
+              var cxCell = tableLeft + (cIdx === 0 ? 0 : (tableW * cIdx) / (colsCount - 1));
+              ctx.textAlign = cIdx === 0 ? "left" : "right";
+              ctx.fillStyle = cIdx === 0 ? "#2B2236" : (cIdx === colsCount - 1 ? "#5B3FD0" : "#4C3F5E");
+              ctx.fillText(String(rData[cIdx] != null ? rData[cIdx] : ""), cxCell, ry);
+            }
+          }
+          ctx.textAlign = "left";
+        }
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#7D7090";
+        ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+        ctx.fillText("ONEORA  ·  100% Offline Report", W / 2, totalH - 30);
+        ctx.textAlign = "left";
+
+        canvas.toBlob(function(blob) {
+          if (blob) resolve(blob);
+          else reject(new Error("Could not encode JPG image."));
+        }, "image/jpeg", 0.93);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  async function buildPdfFallbackBlob(report) {
+    if (global.OneoraLoader && typeof global.OneoraLoader.load === "function") {
+      await global.OneoraLoader.load("pdflib");
+    }
+    if (!global.PDFLib) throw new Error("Offline PDF engine unavailable.");
+    var PDFLib = global.PDFLib;
+    var pdfDoc = await PDFLib.PDFDocument.create();
+    var font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    var bold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    var rgb = PDFLib.rgb;
+    var pal = getThemePalette(report.theme);
+
+    var W = 595.28;
+    var H = 841.89;
+    var margin = 40;
+    var contentW = W - margin * 2;
+    var page = pdfDoc.addPage([W, H]);
+    var y = H - 36;
+
+    function drawFooter(pg) {
+      pg.drawText("ONEORA  |  100% Offline Financial Calculator Report", {
+        x: margin,
+        y: 22,
+        size: 8.5,
+        font: font,
+        color: rgb(0.48, 0.44, 0.54)
+      });
+    }
+
+    var bannerH = 112;
+    page.drawRectangle({
+      x: margin,
+      y: y - bannerH,
+      width: contentW,
+      height: bannerH,
+      color: rgb(pal.pdfBanner[0], pal.pdfBanner[1], pal.pdfBanner[2])
+    });
+    page.drawText(toAsciiSafe(String(report.badgeText || "FINANCIAL REPORT").toUpperCase()), {
+      x: margin + 18, y: y - 22, size: 9, font: bold, color: rgb(0.92, 0.92, 1)
+    });
+    page.drawText(toAsciiSafe(report.dateText || ""), {
+      x: margin + contentW - 86, y: y - 22, size: 9, font: font, color: rgb(0.92, 0.92, 1)
+    });
+    page.drawText(toAsciiSafe(report.title || "Calculation Report"), {
+      x: margin + 18, y: y - 42, size: 16, font: bold, color: rgb(1, 1, 1)
+    });
+    page.drawText(toAsciiSafe(report.subtitle || ""), {
+      x: margin + 18, y: y - 58, size: 10, font: font, color: rgb(0.94, 0.94, 1)
+    });
+    page.drawText(toAsciiSafe(String(report.heroLabel || "RESULT").toUpperCase() + ": " + String(report.heroValue || "")), {
+      x: margin + 18, y: y - 90, size: 18, font: bold, color: rgb(1, 1, 1)
+    });
+    y -= bannerH + 18;
+
+    if (report.donut) {
+      var d = report.donut;
+      var lp = Math.max(0, Math.min(100, Number(d.leftPct || 0)));
+      page.drawText(toAsciiSafe(d.title || "Breakdown"), {
+        x: margin, y: y, size: 11, font: bold, color: rgb(0.17, 0.13, 0.21)
+      });
+      y -= 14;
+      page.drawText(toAsciiSafe(d.leftLabel + ": " + d.leftValue + " (" + lp.toFixed(1) + "%)   |   " + d.rightLabel + ": " + d.rightValue + " (" + (100 - lp).toFixed(1) + "%)"), {
+        x: margin, y: y, size: 9.5, font: font, color: rgb(0.32, 0.28, 0.38)
+      });
+      y -= 12;
+      var barWLeft = Math.max(2, contentW * (lp / 100));
+      page.drawRectangle({
+        x: margin, y: y - 8, width: barWLeft, height: 8, color: rgb(pal.pdfBanner[0], pal.pdfBanner[1], pal.pdfBanner[2])
+      });
+      if (contentW - barWLeft > 1) {
+        page.drawRectangle({
+          x: margin + barWLeft, y: y - 8, width: contentW - barWLeft, height: 8, color: rgb(0.88, 0.24, 0.38)
+        });
+      }
+      y -= 24;
+    }
+
+    var cards = Array.isArray(report.cards) ? report.cards : [];
+    if (cards.length > 0) {
+      var boxGap = 10;
+      var boxW = (contentW - boxGap) / 2;
+      var boxH = 44;
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i];
+        var col = i % 2;
+        var isOddLast = i === cards.length - 1 && cards.length % 2 === 1;
+        var wNow = isOddLast ? contentW : boxW;
+        var xNow = margin + col * (boxW + boxGap);
+        page.drawRectangle({
+          x: xNow, y: y - boxH, width: wNow, height: boxH,
+          color: rgb(0.97, 0.96, 0.99), borderColor: rgb(0.88, 0.85, 0.94), borderWidth: 0.75
+        });
+        page.drawText(toAsciiSafe(c.label), { x: xNow + 10, y: y - 15, size: 8.5, font: font, color: rgb(0.40, 0.35, 0.48) });
+        page.drawText(toAsciiSafe(c.value), { x: xNow + 10, y: y - 33, size: 12.5, font: bold, color: rgb(0.17, 0.13, 0.21) });
+        if (col === 1 || isOddLast) y -= boxH + 8;
+      }
+      y -= 8;
+    }
+
+    if (report.noteText) {
+      page.drawRectangle({ x: margin, y: y - 26, width: contentW, height: 26, color: rgb(0.88, 0.98, 0.92) });
+      page.drawText(toAsciiSafe(report.noteText), { x: margin + 10, y: y - 17, size: 9.5, font: bold, color: rgb(0.08, 0.36, 0.22) });
+      y -= 36;
+    }
+
+    if (Array.isArray(report.compareTenures) && report.compareTenures.length === 3) {
+      if (y < 140) {
+        drawFooter(page);
+        page = pdfDoc.addPage([W, H]);
+        y = H - 40;
+      }
+      page.drawText("Compare Tenure (3 Tenures Side by Side)", { x: margin, y: y, size: 11, font: bold, color: rgb(0.17, 0.13, 0.21) });
+      y -= 16;
+      var cmpColW = (contentW - 16) / 3;
+      for (var k = 0; k < 3; k++) {
+        var ct = report.compareTenures[k];
+        var cx = margin + k * (cmpColW + 8);
+        page.drawRectangle({
+          x: cx, y: y - 62, width: cmpColW, height: 62,
+          color: ct.active ? rgb(0.93, 0.90, 1) : rgb(0.98, 0.97, 0.99),
+          borderColor: ct.active ? rgb(0.36, 0.25, 0.82) : rgb(0.88, 0.85, 0.94),
+          borderWidth: ct.active ? 1.2 : 0.7
+        });
+        page.drawText(toAsciiSafe(ct.label + (ct.active ? " (Selected)" : "")), { x: cx + 8, y: y - 14, size: 8.5, font: bold, color: rgb(0.36, 0.25, 0.82) });
+        page.drawText(toAsciiSafe("EMI: " + ct.emi), { x: cx + 8, y: y - 30, size: 10.5, font: bold, color: rgb(0.17, 0.13, 0.21) });
+        page.drawText(toAsciiSafe("Int: " + ct.interest), { x: cx + 8, y: y - 43, size: 8, font: font, color: rgb(0.42, 0.36, 0.48) });
+        page.drawText(toAsciiSafe("Total: " + ct.total), { x: cx + 8, y: y - 55, size: 8, font: font, color: rgb(0.42, 0.36, 0.48) });
+      }
+      y -= 78;
+    }
+
+    var schedRows = Array.isArray(report.scheduleRows) ? report.scheduleRows : [];
+    var hdrs = Array.isArray(report.scheduleHeaders) ? report.scheduleHeaders : [];
+    if (schedRows.length > 0 && hdrs.length > 0) {
+      if (y < 120) {
+        drawFooter(page);
+        page = pdfDoc.addPage([W, H]);
+        y = H - 40;
+      }
+      page.drawText(toAsciiSafe(report.scheduleTitle || "Schedule"), { x: margin, y: y, size: 11, font: bold, color: rgb(0.17, 0.13, 0.21) });
+      y -= 16;
+      var colW = contentW / hdrs.length;
+      function drawHdr() {
+        page.drawRectangle({ x: margin, y: y - 18, width: contentW, height: 18, color: rgb(0.93, 0.91, 0.98) });
+        for (var h = 0; h < hdrs.length; h++) {
+          page.drawText(toAsciiSafe(hdrs[h]), { x: margin + h * colW + 6, y: y - 12, size: 8.5, font: bold, color: rgb(0.24, 0.18, 0.38) });
+        }
+        y -= 22;
+      }
+      drawHdr();
+      var maxRows = Math.min(schedRows.length, 360);
+      for (var r = 0; r < maxRows; r++) {
+        if (y < 48) {
+          drawFooter(page);
+          page = pdfDoc.addPage([W, H]);
+          y = H - 40;
+          drawHdr();
+        }
+        var row = schedRows[r];
+        if (r % 2 === 1) {
+          page.drawRectangle({ x: margin, y: y - 14, width: contentW, height: 15, color: rgb(0.985, 0.98, 0.995) });
+        }
+        for (var c2 = 0; c2 < hdrs.length; c2++) {
+          page.drawText(toAsciiSafe(row[c2] != null ? row[c2] : ""), {
+            x: margin + c2 * colW + 6, y: y - 10, size: 8.5, font: c2 === 0 ? bold : font, color: rgb(0.18, 0.15, 0.24)
+          });
+        }
+        y -= 16;
+      }
+    }
+
+    drawFooter(page);
+    var bytes = await pdfDoc.save();
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  function runCalcWorkerAction(action, report) {
+    return new Promise(function(resolve, reject) {
+      if (typeof Worker === "undefined") {
+        reject(new Error("NO_WORKER"));
+        return;
+      }
+      try {
+        if (!reportWorker) {
+          reportWorker = new Worker("./calc-report-worker.js");
+        }
+      } catch (e) {
+        reject(e);
+        return;
+      }
+
+      var jobId = "calcjob_" + (++reportJobSeq);
+      var timer = setTimeout(function() {
+        reportWorker.removeEventListener("message", onMsg);
+        reportWorker.removeEventListener("error", onErr);
+        reject(new Error("WORKER_TIMEOUT"));
+      }, 9500);
+
+      function onMsg(ev) {
+        var d = ev && ev.data ? ev.data : {};
+        if (d.id !== jobId) return;
+        clearTimeout(timer);
+        reportWorker.removeEventListener("message", onMsg);
+        reportWorker.removeEventListener("error", onErr);
+        if (d.ok && d.buffer) {
+          resolve(new Blob([d.buffer], { type: d.mimeType || (action === "buildJpg" ? "image/jpeg" : "application/pdf") }));
+        } else {
+          reject(new Error(d.reason || "WORKER_FALLBACK"));
+        }
+      }
+
+      function onErr(err) {
+        clearTimeout(timer);
+        if (reportWorker) {
+          reportWorker.removeEventListener("message", onMsg);
+          reportWorker.removeEventListener("error", onErr);
+        }
+        reportWorker = null;
+        reject(err || new Error("WORKER_CRASH"));
+      }
+
+      reportWorker.addEventListener("message", onMsg);
+      reportWorker.addEventListener("error", onErr);
+      reportWorker.postMessage({ id: jobId, action: action, report: report });
+    });
+  }
+
+  function generateReportBlob(action, report) {
+    return runCalcWorkerAction(action, report).catch(function() {
+      if (action === "buildJpg") return buildJpgFallbackBlob(report);
+      return buildPdfFallbackBlob(report);
+    });
+  }
+
+  function deliverSharedBlob(blob, filename, mimeType, title) {
+    if (typeof global.shareFile === "function") {
+      return global.shareFile(blob, filename, { mimeType: mimeType, title: title });
+    }
+    if (global.utils && typeof global.utils.downloadBlob === "function") {
+      global.utils.downloadBlob(blob, filename);
+      return Promise.resolve({ ok: true, method: "download" });
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+    return Promise.resolve({ ok: true, method: "download" });
+  }
+
+  function buildScheduleTableHtml(headers, rows) {
+    if (!rows || !rows.length) {
+      return '<p class="text-xs font-semibold text-[#5C506B] dark:text-[#C5B9DA]">No schedule rows available.</p>';
+    }
+    var ths = headers.map(function(h, idx) {
+      return '<th class="pb-2 ' + (idx === 0 ? "text-left" : "text-right") + '">' + esc(h) + "</th>";
+    }).join("");
+    var trs = rows.map(function(row) {
+      return (
+        '<tr class="border-t border-[var(--oneora-border)]">' +
+          row.map(function(cell, idx) {
+            var cls = idx === 0
+              ? "py-2 pr-2 font-extrabold text-left"
+              : (idx === row.length - 1 ? "py-2 pl-2 font-extrabold text-right tabular-nums" : "py-2 px-2 text-right tabular-nums");
+            return '<td class="' + cls + '">' + esc(cell) + "</td>";
+          }).join("") +
+        "</tr>"
+      );
+    }).join("");
+    return (
+      '<div class="overflow-x-auto max-h-[320px] overflow-y-auto">' +
+        '<table class="w-full text-[11px] sm:text-xs font-semibold">' +
+          '<thead class="sticky top-0 bg-white dark:bg-[#221C2E] text-[#5C506B] dark:text-[#C5B9DA]"><tr>' + ths + "</tr></thead>" +
+          "<tbody>" + trs + "</tbody>" +
+        "</table>" +
+      "</div>"
+    );
+  }
+
+  function openCalcResultSheet(report, ctx) {
+    if (!report) return;
+    var context = ctx || {};
+    var host = getResultHost();
+    var schedMode = report.yearlyRows ? "yearly" : "default";
+
+    function getActiveScheduleData() {
+      if (schedMode === "monthly" && report.monthlyRows) {
+        return {
+          title: report.monthlyTitle || "Monthly Schedule",
+          headers: report.monthlyHeaders || report.scheduleHeaders || [],
+          rows: report.monthlyRows || []
+        };
+      }
+      return {
+        title: report.yearlyTitle || report.scheduleTitle || "Schedule",
+        headers: report.yearlyHeaders || report.scheduleHeaders || [],
+        rows: report.yearlyRows || report.scheduleRows || []
+      };
+    }
+
+    var d = report.donut;
+    var radius = 50;
+    var circ = 2 * Math.PI * radius;
+    var leftPct = d ? Math.max(0, Math.min(100, Number(d.leftPct || 0))) : 50;
+    var rightPct = Math.max(0, 100 - leftPct);
+    var targetDashOffset = circ * (1 - leftPct / 100);
+
+    var cardsHtml = (report.cards || []).map(function(c) {
+      var toneCls = "tone-" + (c.tone || "lavender");
+      return (
+        '<div class="fc-kpi-card ' + toneCls + '">' +
+          '<p class="text-[11px] font-extrabold opacity-80 leading-snug">' + esc(c.label) + "</p>" +
+          '<p class="text-base sm:text-lg font-extrabold tabular-nums mt-0.5">' + esc(c.value) + "</p>" +
+        "</div>"
+      );
+    }).join("");
+
+    var donutHtml = d
+      ? '<div class="fc-donut-card space-y-3">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + esc(d.title || "Breakdown") + "</h4>" +
+            '<span class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(leftPct.toFixed(1)) + "% vs " + esc(rightPct.toFixed(1)) + "%</span>" +
+          "</div>" +
+          '<div class="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">' +
+            '<div class="relative w-[116px] h-[116px] sm:w-[124px] sm:h-[124px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">' +
+              '<svg width="124" height="124" viewBox="0 0 124 124" aria-hidden="true">' +
+                '<circle cx="62" cy="62" r="' + radius + '" fill="none" stroke="' + esc(d.rightColor || "#E11D48") + '" stroke-width="18"></circle>' +
+                '<circle id="fcResultDonutArc" class="fc-donut-arc" cx="62" cy="62" r="' + radius + '" fill="none" stroke="' + esc(d.leftColor || "#5B3FD0") + '" stroke-width="18" stroke-linecap="' + (leftPct > 1 && leftPct < 99.5 ? "round" : "butt") + '" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + circ.toFixed(2) + '" transform="rotate(-90 62 62)"></circle>' +
+              "</svg>" +
+              '<div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">' +
+                '<span class="text-lg font-extrabold tabular-nums text-[#2B2236] dark:text-[#F5EEFF]">' + Math.round(leftPct) + "%</span>" +
+                '<span class="text-[10px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(d.centerSub || "Ratio") + "</span>" +
+              "</div>" +
+            "</div>" +
+            '<div class="min-w-0 flex-1 space-y-2.5">' +
+              '<div class="flex items-start gap-2">' +
+                '<span class="w-3 h-3 rounded-full mt-1 shrink-0" style="background:' + esc(d.leftColor || "#5B3FD0") + ';"></span>' +
+                '<div class="min-w-0">' +
+                  '<p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(d.leftLabel) + " (" + leftPct.toFixed(1) + "%)</p>" +
+                  '<p class="text-sm sm:text-base font-extrabold tabular-nums text-[#2B2236] dark:text-[#F5EEFF]">' + esc(d.leftValue) + "</p>" +
+                "</div>" +
+              "</div>" +
+              '<div class="flex items-start gap-2">' +
+                '<span class="w-3 h-3 rounded-full mt-1 shrink-0" style="background:' + esc(d.rightColor || "#E11D48") + ';"></span>' +
+                '<div class="min-w-0">' +
+                  '<p class="text-[11px] font-bold text-[#5C506B] dark:text-[#C5B9DA]">' + esc(d.rightLabel) + " (" + rightPct.toFixed(1) + "%)</p>" +
+                  '<p class="text-sm sm:text-base font-extrabold tabular-nums text-[#2B2236] dark:text-[#F5EEFF]">' + esc(d.rightValue) + "</p>" +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+        "</div>"
+      : "";
+
+    var compareHtml = Array.isArray(report.compareTenures) && report.compareTenures.length === 3
+      ? '<div class="fc-compare-card space-y-3">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<div>' +
+              '<h4 class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Compare Tenure · ৩টি মেয়াদ পাশাপাশি</h4>' +
+              '<p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">Tap any tenure to switch calculation</p>' +
+            "</div>" +
+          "</div>" +
+          '<div class="grid grid-cols-3 gap-2">' +
+            report.compareTenures.map(function(item, idx) {
+              return (
+                '<button type="button" data-fc-compare-idx="' + idx + '" class="fc-compare-col ' + (item.active ? "is-active" : "") + '">' +
+                  '<div class="flex items-center justify-between gap-1">' +
+                    '<span class="text-[11px] font-extrabold ' + (item.active ? "text-[#5B3FD0] dark:text-[#CBBBFF]" : "text-[#5C506B] dark:text-[#C5B9DA]") + '">' + esc(item.label) + "</span>" +
+                    (item.active ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#5B3FD0] text-white">Active</span>' : "") +
+                  "</div>" +
+                  '<p class="text-xs sm:text-sm font-extrabold tabular-nums mt-1 text-[#2B2236] dark:text-[#F5EEFF]">' + esc(item.emi) + "/m</p>" +
+                  '<p class="text-[10px] font-semibold text-[#8E1B3B] dark:text-[#FDA4AF] tabular-nums mt-1">Int: ' + esc(item.interest) + "</p>" +
+                  '<p class="text-[10px] font-semibold text-[#5C506B] dark:text-[#C5B9DA] tabular-nums">Tot: ' + esc(item.total) + "</p>" +
+                  (item.diffText ? '<p class="text-[10px] font-extrabold mt-1 text-[#0F766E] dark:text-[#6EE7B7]">' + esc(item.diffText) + "</p>" : "") +
+                "</button>"
+              );
+            }).join("") +
+          "</div>" +
+        "</div>"
+      : "";
+
+    var initialSched = getActiveScheduleData();
+    var hasMonthlySwitch = Boolean(report.yearlyRows && report.monthlyRows);
+    var scheduleHtml = initialSched.rows.length
+      ? '<details id="fcResultSchedDetails" class="fc-schedule-card group">' +
+          '<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-2 min-h-[36px]">' +
+            '<div>' +
+              '<span id="fcResultSchedHeading" class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + esc(initialSched.title) + " (" + initialSched.rows.length + ")</span>" +
+              '<p class="text-[11px] font-semibold text-[#5C506B] dark:text-[#C5B9DA]">Tap to expand full table</p>' +
+            "</div>" +
+            '<span class="w-8 h-8 rounded-full bg-[var(--oneora-bg)] inline-flex items-center justify-center text-xs font-extrabold transition-transform group-open:rotate-180">▾</span>' +
+          "</summary>" +
+          '<div class="mt-3 pt-3 border-t border-[var(--oneora-border)] space-y-3">' +
+            (hasMonthlySwitch
+              ? '<div class="flex items-center gap-1.5">' +
+                  '<button type="button" data-fc-sched-mode="yearly" class="pastel-pill-tab is-active">Yearly (' + report.yearlyRows.length + ")</button>" +
+                  '<button type="button" data-fc-sched-mode="monthly" class="pastel-pill-tab">Monthly (' + report.monthlyRows.length + ")</button>" +
+                "</div>"
+              : "") +
+            '<div id="fcResultSchedTableWrap">' + buildScheduleTableHtml(initialSched.headers, initialSched.rows) + "</div>" +
+          "</div>" +
+        "</details>"
+      : "";
+
+    host.innerHTML =
+      '<div id="fcFullResultOverlay" class="fc-result-overlay" role="dialog" aria-modal="true" aria-label="' + esc(report.title || "Result") + '">' +
+        '<div id="fcFullResultSheet" class="fc-result-sheet">' +
+          '<div class="fc-result-scroll">' +
+            '<div class="fc-result-hero theme-' + esc(report.theme || "indigo") + '">' +
+              '<div class="relative z-10 flex items-start gap-3">' +
+                '<button type="button" id="fcResCloseBtn" aria-label="Back to Calculator" title="Back to Calculator" class="fc-result-close-btn">' +
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>' +
+                "</button>" +
+                '<div class="min-w-0 flex-1 pt-0.5">' +
+                  '<p class="text-[11px] font-extrabold uppercase tracking-wider opacity-90">' + esc(report.badgeText || "RESULT") + " · " + esc(report.dateText || todayKey()) + "</p>" +
+                  '<h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">' + esc(report.title || "Calculation Result") + "</h2>" +
+                  '<p class="text-xs sm:text-sm font-semibold opacity-90 mt-0.5">' + esc(report.subtitle || "") + "</p>" +
+                "</div>" +
+              "</div>" +
+              '<div class="relative z-10 mt-4 pt-3 border-t border-white/20 flex flex-wrap items-end justify-between gap-2">' +
+                '<div>' +
+                  '<p class="text-[11px] font-extrabold uppercase tracking-wider opacity-85">' + esc(report.heroLabel) + "</p>" +
+                  '<p class="text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight mt-0.5">' + esc(report.heroValue) + "</p>" +
+                "</div>" +
+                (report.heroSubValue ? '<p class="text-xs sm:text-sm font-extrabold opacity-95 tabular-nums">' + esc(report.heroSubValue) + "</p>" : "") +
+              "</div>" +
+            "</div>" +
+
+            donutHtml +
+
+            '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">' + cardsHtml + "</div>" +
+
+            (report.noteText
+              ? '<div class="rounded-[18px] px-4 py-3 bg-[#DCFCE7] dark:bg-[#1B362E] text-[#14532D] dark:text-[#A7F3D0] text-xs font-extrabold">' + esc(report.noteText) + "</div>"
+              : "") +
+
+            compareHtml +
+            scheduleHtml +
+
+            '<p class="text-center text-[11px] font-bold text-[#7D7090] dark:text-[#9D8FB8] pt-1 pb-2">ONEORA · 100% Offline Financial Report</p>' +
+          "</div>" +
+
+          '<div class="fc-result-actions-bar">' +
+            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+              '<button type="button" id="fcResShareJpgBtn" class="py-3 px-3 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[46px] shadow-sm">Share as JPG</button>' +
+              '<button type="button" id="fcResSharePdfBtn" class="py-3 px-3 rounded-full bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-extrabold min-h-[46px] shadow-sm">Share as PDF</button>' +
+              '<button type="button" id="fcResSaveBtn" class="py-3 px-3 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[46px]">Save</button>' +
+              '<button type="button" id="fcResRecalcBtn" class="py-3 px-3 rounded-full bg-white dark:bg-[#2D2347] text-[#2B2236] dark:text-[#F5EEFF] border border-[var(--oneora-border)] text-xs font-extrabold min-h-[46px]">Recalculate</button>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+
+    if (document.body) document.body.style.overflow = "hidden";
+
+    // Animate SVG donut arc on open
+    var donutArc = document.getElementById("fcResultDonutArc");
+    if (donutArc) {
+      requestAnimationFrame(function() {
+        requestAnimationFrame(function() {
+          donutArc.style.strokeDashoffset = targetDashOffset.toFixed(2);
+        });
+      });
+    }
+
+    if (global.OneoraNav) {
+      global.OneoraNav.push("fc:result", closeResultSheet, {
+        kind: "result",
+        checkVisible: function() {
+          return Boolean(document.getElementById("fcFullResultOverlay"));
+        }
+      });
+    }
+
+    var closeBtn = document.getElementById("fcResCloseBtn");
+    var recalcBtn = document.getElementById("fcResRecalcBtn");
+    var overlayEl = document.getElementById("fcFullResultOverlay");
+
+    if (overlayEl) {
+      overlayEl.addEventListener("click", function(ev) {
+        if (ev.target === overlayEl) {
+          closeResultSheet();
+        }
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function() {
+        haptic(8);
+        closeResultSheet();
+      });
+    }
+    if (recalcBtn) {
+      recalcBtn.addEventListener("click", function() {
+        haptic(8);
+        closeResultSheet();
+        if (typeof context.onRecalculate === "function") {
+          context.onRecalculate();
+        }
+      });
+    }
+
+    // Yearly / Monthly table switch inside Result Sheet
+    host.querySelectorAll("[data-fc-sched-mode]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var nextMode = btn.getAttribute("data-fc-sched-mode") || "yearly";
+        if (nextMode === schedMode) return;
+        schedMode = nextMode;
+        haptic(6);
+        host.querySelectorAll("[data-fc-sched-mode]").forEach(function(b) {
+          b.classList.toggle("is-active", b.getAttribute("data-fc-sched-mode") === schedMode);
+        });
+        var activeData = getActiveScheduleData();
+        var headEl = document.getElementById("fcResultSchedHeading");
+        var tblWrap = document.getElementById("fcResultSchedTableWrap");
+        if (headEl) headEl.textContent = activeData.title + " (" + activeData.rows.length + ")";
+        if (tblWrap) tblWrap.innerHTML = buildScheduleTableHtml(activeData.headers, activeData.rows);
+      });
+    });
+
+    // Compare tenure tap-to-switch (EMI)
+    host.querySelectorAll("[data-fc-compare-idx]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var idx = Number(btn.getAttribute("data-fc-compare-idx"));
+        var chosen = report.compareTenures && report.compareTenures[idx];
+        if (!chosen || chosen.active) return;
+        haptic(8);
+        if (typeof context.onSelectTenure === "function") {
+          context.onSelectTenure(chosen);
+        }
+      });
+    });
+
+    var saveBtn = document.getElementById("fcResSaveBtn");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function() {
+        if (report.historyItem) {
+          saveResultToHistory(report.historyItem);
+          saveBtn.textContent = "Saved ✓";
+        }
+      });
+    }
+
+    var jpgBtn = document.getElementById("fcResShareJpgBtn");
+    if (jpgBtn) {
+      jpgBtn.addEventListener("click", function() {
+        haptic(10);
+        var origLabel = jpgBtn.textContent;
+        jpgBtn.disabled = true;
+        jpgBtn.textContent = "Creating JPG...";
+        var activeSched = getActiveScheduleData();
+        var payload = Object.assign({}, report, {
+          scheduleTitle: activeSched.title,
+          scheduleHeaders: activeSched.headers,
+          scheduleRows: activeSched.rows
+        });
+        generateReportBlob("buildJpg", payload)
+          .then(function(blob) {
+            var fname = "ONEORA_" + String(report.calcId || "CALC").toUpperCase() + "_" + todayKey() + ".jpg";
+            return deliverSharedBlob(blob, fname, "image/jpeg", "ONEORA — " + report.title);
+          })
+          .catch(function(err) {
+            notifyToast("JPG Failed", err && err.message ? err.message : "Could not generate JPG.", "error");
+          })
+          .finally(function() {
+            jpgBtn.disabled = false;
+            jpgBtn.textContent = origLabel;
+          });
+      });
+    }
+
+    var pdfBtn = document.getElementById("fcResSharePdfBtn");
+    if (pdfBtn) {
+      pdfBtn.addEventListener("click", function() {
+        haptic(10);
+        var origLabel = pdfBtn.textContent;
+        pdfBtn.disabled = true;
+        pdfBtn.textContent = "Building PDF...";
+        var activeSched = getActiveScheduleData();
+        var payload = Object.assign({}, report, {
+          scheduleTitle: activeSched.title,
+          scheduleHeaders: activeSched.headers,
+          scheduleRows: activeSched.rows
+        });
+        generateReportBlob("buildPdf", payload)
+          .then(function(blob) {
+            var fname = "ONEORA_" + String(report.calcId || "CALC").toUpperCase() + "_" + todayKey() + ".pdf";
+            return deliverSharedBlob(blob, fname, "application/pdf", "ONEORA — " + report.title);
+          })
+          .catch(function(err) {
+            notifyToast("PDF Failed", err && err.message ? err.message : "Could not generate PDF.", "error");
+          })
+          .finally(function() {
+            pdfBtn.disabled = false;
+            pdfBtn.textContent = origLabel;
+          });
+      });
+    }
+  }
+
   async function openSharePdfSheet(res) {
     if (!res) return;
+    if (res.report) {
+      openCalcResultSheet(res.report, res.ctx || {});
+      return;
+    }
     var host = getModalHost();
     host.innerHTML =
       '<div class="fixed inset-0 z-[112] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true">' +
@@ -251,6 +1205,15 @@
     var cb = document.getElementById("fcModalCloseBtn");
     if (bd) bd.addEventListener("click", closeModal);
     if (cb) cb.addEventListener("click", closeModal);
+    if (global.OneoraNav) {
+      global.OneoraNav.push("fc:modal", closeModal, {
+        kind: "modal",
+        checkVisible: function() {
+          var h = document.getElementById(MODAL_HOST_ID);
+          return Boolean(h && h.firstElementChild);
+        }
+      });
+    }
 
     var copyBtn = document.getElementById("fcSheetCopyBtn");
     var shareBtn = document.getElementById("fcSheetShareBtn");
@@ -309,19 +1272,7 @@
           var bytes = await pdfDoc.save();
           var blob = new Blob([bytes], { type: "application/pdf" });
           var fname = "ONEORA_" + res.calcId.toUpperCase() + "_" + todayKey() + ".pdf";
-          if (global.utils && typeof global.utils.downloadBlob === "function") {
-            global.utils.downloadBlob(blob, fname);
-          } else {
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement("a");
-            a.href = url;
-            a.download = fname;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
-          }
-          notifyToast("PDF Saved", fname + " downloaded.", "success");
+          await deliverSharedBlob(blob, fname, "application/pdf", "ONEORA — " + res.title);
         } catch (err) {
           notifyToast("PDF Failed", err && err.message ? err.message : "Could not build PDF.", "error");
         } finally {
@@ -347,11 +1298,20 @@
     var totalInvested = lumpsum;
     var currentMonthly = monthly;
     var schedule = [];
+    var monthlySchedule = [];
+    var monthCounter = 0;
 
     for (var yr = 1; yr <= years; yr++) {
       for (var m = 1; m <= 12; m++) {
+        monthCounter += 1;
         totalValue = (totalValue + currentMonthly) * (1 + monthlyRate);
         totalInvested += currentMonthly;
+        monthlySchedule.push({
+          month: monthCounter,
+          invested: Math.round(totalInvested),
+          gain: Math.round(totalValue - totalInvested),
+          value: Math.round(totalValue)
+        });
       }
       var gain = totalValue - totalInvested;
       schedule.push({
@@ -372,28 +1332,38 @@
       total: Math.round(totalValue),
       realValue: Math.round(realValue),
       years: years,
-      schedule: schedule
+      schedule: schedule,
+      monthlySchedule: monthlySchedule
     };
   }
 
-  function renderSipPanel() {
+  function renderSipPanel(lockedMode) {
+    var modeLocked = lockedMode === "sip" || lockedMode === "lumpsum";
+    if (modeLocked) state.sipMode = lockedMode;
+    var headingTitle = state.sipMode === "lumpsum"
+      ? "Lumpsum Calculator"
+      : state.sipMode === "sip"
+        ? "SIP Calculator"
+        : "SIP + Lumpsum Calculator";
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
               '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">Wealth Planner · এসআইপি ও লাম্পসাম</p>' +
-              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">SIP + Lumpsum Calculator</h3>' +
+              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' + headingTitle + "</h3>" +
             "</div>" +
-            '<div class="flex items-center gap-1.5">' +
-              [
-                { id: "sip", label: "SIP" },
-                { id: "lumpsum", label: "Lumpsum" },
-                { id: "combined", label: "SIP + Lump" }
-              ].map(function(m) {
-                return '<button type="button" data-fc-sip-mode="' + m.id + '" class="pastel-pill-tab ' + (state.sipMode === m.id ? "is-active" : "") + '">' + m.label + "</button>";
-              }).join("") +
-            "</div>" +
+            (!modeLocked
+              ? '<div class="flex items-center gap-1.5">' +
+                  [
+                    { id: "sip", label: "SIP" },
+                    { id: "lumpsum", label: "Lumpsum" },
+                    { id: "combined", label: "SIP + Lump" }
+                  ].map(function(m) {
+                    return '<button type="button" data-fc-sip-mode="' + m.id + '" class="pastel-pill-tab ' + (state.sipMode === m.id ? "is-active" : "") + '">' + m.label + "</button>";
+                  }).join("") +
+                "</div>"
+              : "") +
           "</div>" +
 
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
@@ -586,11 +1556,11 @@
     var baseTotalPayment = emi * months;
     var baseTotalInterest = Math.max(0, baseTotalPayment - principal);
 
-    // Simulate amortization with optional monthly prepayment
     var balance = principal;
     var actualMonths = 0;
     var actualInterest = 0;
     var yearly = [];
+    var monthly = [];
     var curYearP = 0;
     var curYearI = 0;
 
@@ -605,6 +1575,13 @@
       actualInterest += interestForMonth;
       curYearP += totalP;
       curYearI += interestForMonth;
+
+      monthly.push({
+        month: actualMonths,
+        principalPaid: Math.round(totalP),
+        interestPaid: Math.round(interestForMonth),
+        balanceLeft: Math.round(balance)
+      });
 
       if (actualMonths % 12 === 0 || balance <= 0.5) {
         yearly.push({
@@ -627,8 +1604,62 @@
       totalPayment: Math.round(principal + actualInterest),
       interestSaved: Math.max(0, Math.round(baseTotalInterest - actualInterest)),
       monthsSaved: Math.max(0, months - actualMonths),
-      yearly: yearly
+      yearly: yearly,
+      monthly: monthly
     };
+  }
+
+  function computeEmiComparison(params) {
+    var unit = params.tenureUnit === "months" ? "months" : "years";
+    var baseVal = Math.max(1, Math.round(Number(params.tenure || (unit === "months" ? 60 : 5))));
+    var candidates = [];
+
+    if (unit === "years") {
+      var lowY = baseVal <= 2 ? 1 : (baseVal <= 5 ? Math.max(1, baseVal - 2) : Math.max(1, Math.round(baseVal * 0.6)));
+      var highY = baseVal <= 2 ? 5 : (baseVal <= 5 ? baseVal + 3 : Math.min(40, Math.round(baseVal * 1.4)));
+      if (lowY === baseVal) lowY = Math.max(1, baseVal - 1);
+      if (highY === baseVal || highY === lowY) highY = baseVal + 2;
+      candidates = [lowY, baseVal, highY];
+    } else {
+      var lowM = baseVal >= 24 ? Math.max(6, Math.round((baseVal * 0.6) / 6) * 6) : Math.max(3, Math.floor(baseVal / 2));
+      var highM = baseVal >= 24 ? Math.min(480, Math.round((baseVal * 1.5) / 6) * 6) : (baseVal + Math.max(6, Math.round(baseVal * 0.5)));
+      if (lowM === baseVal) lowM = Math.max(3, baseVal - 6);
+      if (highM === baseVal || highM === lowM) highM = baseVal + 12;
+      candidates = [lowM, baseVal, highM];
+    }
+
+    candidates.sort(function(a, b) { return a - b; });
+    if (candidates[1] === candidates[0]) candidates[1] = candidates[0] + 1;
+    if (candidates[2] <= candidates[1]) candidates[2] = candidates[1] + (unit === "years" ? 2 : 12);
+
+    var selectedRes = computeEmi(params);
+    return candidates.map(function(val) {
+      var r = val === baseVal
+        ? selectedRes
+        : computeEmi({
+            principal: params.principal,
+            rate: params.rate,
+            tenure: val,
+            tenureUnit: unit,
+            extraMonthly: params.extraMonthly
+          });
+      var isAct = val === baseVal;
+      var diff = selectedRes.totalInterest - r.totalInterest;
+      var diffText = isAct
+        ? "Current Choice"
+        : (diff > 0 ? "Save " + fmtINR(diff) + " int." : "+" + fmtINR(Math.abs(diff)) + " int.");
+      return {
+        label: unit === "years" ? (val + (val === 1 ? " Yr" : " Yrs")) : (val + " Mo"),
+        tenureVal: val,
+        tenureUnit: unit,
+        months: r.months,
+        emi: fmtINR(r.emi),
+        interest: fmtINR(r.totalInterest),
+        total: fmtINR(r.totalPayment),
+        active: isAct,
+        diffText: diffText
+      };
+    });
   }
 
   function renderEmiPanel() {
@@ -684,24 +1715,26 @@
     );
   }
 
-  /* -------------------- 4. GST & DISCOUNT CALCULATOR -------------------- */
+  /* -------------------- 4. GST & 5. DISCOUNT CALCULATORS -------------------- */
 
-  function renderGstPanel() {
+  function renderGstPanel(modeOverride) {
+    var mode = modeOverride || (state.activeCalc === "discount" ? "discount" : state.gstSubMode || "gst");
+    var isDiscount = mode === "discount";
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
-              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">Shop &amp; Billing · জিএসটি ও ছাড়</p>' +
-              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">GST &amp; Discount Calculator</h3>' +
-            "</div>" +
-            '<div class="flex items-center gap-1.5">' +
-              '<button type="button" data-fc-gst-sub="gst" class="pastel-pill-tab ' + (state.gstSubMode === "gst" ? "is-active" : "") + '">GST · জিএসটি</button>' +
-              '<button type="button" data-fc-gst-sub="discount" class="pastel-pill-tab ' + (state.gstSubMode === "discount" ? "is-active" : "") + '">Discount · ডিসকাউন্ট</button>' +
+              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">' +
+                (isDiscount ? "Shop &amp; Offer Billing · ডিসকাউন্ট" : "Shop &amp; Billing · জিএসটি") +
+              "</p>" +
+              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' +
+                (isDiscount ? "Discount Calculator" : "GST Calculator (CGST / SGST / IGST)") +
+              "</h3>" +
             "</div>" +
           "</div>" +
 
-          (state.gstSubMode === "gst"
+          (!isDiscount
             ? '<div class="space-y-3.5">' +
                 '<div class="grid grid-cols-2 gap-2">' +
                   '<button type="button" data-fc-gst-dir="add" class="py-2.5 px-3 rounded-[18px] text-xs font-extrabold min-h-[44px] border-2 ' +
@@ -833,19 +1866,22 @@
     };
   }
 
-  function renderTradingPanel(store) {
+  function renderTradingPanel(store, lockedMode) {
     var savedFlat = store.prefs && store.prefs.brokerageFlat != null ? store.prefs.brokerageFlat : 20;
+    var modeLocked = lockedMode === "brokerage" || lockedMode === "rr";
+    if (modeLocked) state.tradingSubMode = lockedMode;
+    var isBrokerage = state.tradingSubMode === "brokerage";
     return (
       '<div class="space-y-4">' +
         '<div class="pastel-stage3-card p-5 space-y-4">' +
-          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">' +
             '<div>' +
-              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">NSE / BSE F&amp;O · ব্রোকারেজ ও রিস্ক</p>' +
-              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Option / Scalping &amp; Risk-Reward</h3>' +
-            "</div>" +
-            '<div class="flex items-center gap-1.5">' +
-              '<button type="button" data-fc-tr-sub="brokerage" class="pastel-pill-tab ' + (state.tradingSubMode === "brokerage" ? "is-active" : "") + '">Brokerage · চার্জ</button>' +
-              '<button type="button" data-fc-tr-sub="rr" class="pastel-pill-tab ' + (state.tradingSubMode === "rr" ? "is-active" : "") + '">Risk-Reward · রিস্ক</button>' +
+              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">' +
+                (isBrokerage ? "NSE / BSE F&amp;O · ব্রোকারেজ" : "Scalping &amp; Sizing · রিস্ক-রিওয়ার্ড") +
+              "</p>" +
+              '<h3 class="text-base sm:text-lg font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">' +
+                (isBrokerage ? "Option Brokerage Calculator" : "Risk-Reward Calculator") +
+              "</h3>" +
             "</div>" +
           "</div>" +
 
@@ -933,7 +1969,7 @@
       '<div class="grid grid-cols-3 gap-2 pt-2">' +
         '<button type="button" id="' + prefix + 'SaveBtn" class="py-2.5 px-3 rounded-full bg-[#FFE7C2] dark:bg-[#3D2E1D] text-[#5C3400] dark:text-[#FDE68A] text-xs font-extrabold min-h-[44px]">Save · সেভ</button>' +
         '<button type="button" id="' + prefix + 'CopyBtn" class="py-2.5 px-3 rounded-full bg-[var(--oneora-bg)] text-[#2B2236] dark:text-[#F5EEFF] text-xs font-extrabold min-h-[44px]">Copy · কপি</button>' +
-        '<button type="button" id="' + prefix + 'ShareBtn" class="py-2.5 px-3 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">PDF / Share</button>' +
+        '<button type="button" id="' + prefix + 'ShareBtn" class="py-2.5 px-3 rounded-full bg-[#5B3FD0] hover:bg-[#4A30B8] text-white text-xs font-extrabold min-h-[44px]">Full Report · Share</button>' +
       "</div>"
     );
   }
@@ -948,9 +1984,238 @@
     if (shBtn) shBtn.addEventListener("click", function() { openSharePdfSheet(resultObj); });
   }
 
+  /* -------------------- Stage 4 Unified Report Builders -------------------- */
+
+  function buildSipReport(params, res, historyItem) {
+    var isLump = params.mode === "lumpsum";
+    var isSipOnly = params.mode === "sip";
+    var invPct = res.total > 0 ? (res.invested / res.total) * 100 : 100;
+    var cards = [];
+    if (!isLump) cards.push({ label: "Monthly SIP", value: fmtINR(params.monthly), tone: "lavender" });
+    if (!isSipOnly) cards.push({ label: "Lumpsum Invested", value: fmtINR(params.lumpsum), tone: "sky" });
+    cards.push({ label: "Expected Return", value: params.rate + "% p.a. · " + res.years + " Yrs", tone: "cream" });
+    cards.push({ label: "Total Invested", value: fmtINR(res.invested), tone: "lavender" });
+    cards.push({ label: "Est. Returns", value: fmtINR(res.gain), tone: "mint" });
+    cards.push({ label: "Maturity Value", value: fmtINR(res.total), tone: "cream" });
+
+    var yRows = res.schedule.map(function(row) {
+      return ["Yr " + row.year, fmtINR(row.invested), fmtINR(row.gain), fmtINR(row.value)];
+    });
+    var mRows = (res.monthlySchedule || []).map(function(row) {
+      return ["Mo " + row.month, fmtINR(row.invested), fmtINR(row.gain), fmtINR(row.value)];
+    });
+
+    return {
+      calcId: isLump ? "lumpsum" : "sip",
+      theme: "emerald",
+      badgeText: isLump ? "LUMPSUM INVESTMENT" : (isSipOnly ? "SIP WEALTH PLAN" : "SIP + LUMPSUM PLAN"),
+      title: isLump ? "Lumpsum Investment Plan" : (isSipOnly ? "SIP Wealth Estimate" : "SIP + Lumpsum Plan"),
+      subtitle: res.years + " Years @ " + params.rate + "% p.a." + (params.stepUp > 0 && !isLump ? " · Step-Up " + params.stepUp + "%/yr" : ""),
+      dateText: todayKey(),
+      heroLabel: "Total Corpus Value",
+      heroValue: fmtINR(res.total),
+      heroSubValue: "Gain: " + fmtINR(res.gain),
+      donut: {
+        title: "Invested vs Wealth Gain",
+        centerSub: "Invested",
+        leftLabel: "Total Invested",
+        leftValue: fmtINR(res.invested),
+        leftPct: invPct,
+        leftColor: "#0F766E",
+        rightLabel: "Wealth Gain",
+        rightValue: fmtINR(res.gain),
+        rightColor: "#10B981"
+      },
+      cards: cards,
+      noteText: params.adjustInflation ? ("Inflation-Adjusted Real Value (" + params.inflation + "%): " + fmtINR(res.realValue)) : "",
+      scheduleTitle: "Yearly Growth Schedule",
+      yearlyTitle: "Yearly Growth Schedule",
+      yearlyHeaders: ["Year", "Invested", "Gain", "Total Value"],
+      yearlyRows: yRows,
+      monthlyTitle: "Monthly Growth Schedule",
+      monthlyHeaders: ["Month", "Invested", "Gain", "Total Value"],
+      monthlyRows: mRows,
+      scheduleHeaders: ["Year", "Invested", "Gain", "Total Value"],
+      scheduleRows: yRows,
+      historyItem: historyItem
+    };
+  }
+
+  function buildGoldReport(params, res, purity, historyItem) {
+    var totalCost = Math.max(1, res.grandTotal);
+    var basePct = (res.baseGold / totalCost) * 100;
+    var chargesAmt = res.makingAmt + res.wastageAmt + res.gstAmt;
+
+    var cards = [
+      { label: "Weight & Purity", value: res.grams + " g · " + String(purity).split(" ")[0], tone: "cream" },
+      { label: "Gold Rate", value: fmtINR(res.ratePerGram) + " / g", tone: "sky" },
+      { label: "Base Gold Value", value: fmtINR(res.baseGold), tone: "lavender" },
+      { label: "Making Charges", value: fmtINR(res.makingAmt), tone: "rose" },
+      { label: "GST (" + params.gstPct + "%)", value: fmtINR(res.gstAmt), tone: "lavender" },
+      { label: "Net Payable", value: fmtINR(res.netPayable), tone: "mint" }
+    ];
+
+    var rows = [
+      ["Base Gold Value", res.grams + "g × " + fmtINR(res.ratePerGram) + "/g", fmtINR(res.baseGold)],
+      ["Making Charges", params.makingMode === "pct" ? params.making + "%" : (params.makingMode === "pergram" ? fmtINR(params.making) + "/g" : "Flat"), fmtINR(res.makingAmt)],
+      ["GST", params.gstPct + "%", fmtINR(res.gstAmt)]
+    ];
+    if (res.exchangeDed > 0) {
+      rows.push(["Old Gold Exchange", "Deduction", "-" + fmtINR(res.exchangeDed)]);
+    }
+    rows.push(["Net Payable Total", fmtINR(res.effectivePerGram) + "/g eff.", fmtINR(res.netPayable)]);
+
+    return {
+      calcId: "gold",
+      theme: "amber",
+      badgeText: "GOLD JEWELLERY REPORT",
+      title: "Gold Price Estimate",
+      subtitle: res.grams + " g · " + purity + " · " + fmtINR(res.ratePerGram) + "/g",
+      dateText: todayKey(),
+      heroLabel: "Final Net Payable",
+      heroValue: fmtINR(res.netPayable),
+      heroSubValue: "Effective: " + fmtINR(res.effectivePerGram) + "/g",
+      donut: {
+        title: "Gold Value vs Making & GST",
+        centerSub: "Base Gold",
+        leftLabel: "Base Gold Value",
+        leftValue: fmtINR(res.baseGold),
+        leftPct: basePct,
+        leftColor: "#D97706",
+        rightLabel: "Making + GST",
+        rightValue: fmtINR(chargesAmt),
+        rightColor: "#5B3FD0"
+      },
+      cards: cards,
+      noteText: res.exchangeDed > 0 ? ("Old Gold Exchange Deduction Applied: -" + fmtINR(res.exchangeDed)) : "",
+      scheduleTitle: "Jewellery Bill Breakdown",
+      scheduleHeaders: ["Component", "Details", "Amount"],
+      scheduleRows: rows,
+      historyItem: historyItem
+    };
+  }
+
+  function buildEmiReport(params, res, historyItem) {
+    var pPct = res.totalPayment > 0 ? (res.principal / res.totalPayment) * 100 : 100;
+    var tenureText = params.tenureUnit === "years"
+      ? (params.tenure + (Number(params.tenure) === 1 ? " Year" : " Years") + " (" + res.months + " mo)")
+      : (res.months + " Months");
+
+    var cards = [
+      { label: "Loan Amount", value: fmtINR(res.principal), tone: "lavender" },
+      { label: "Interest Rate", value: params.rate + "% p.a.", tone: "sky" },
+      { label: "Loan Tenure", value: tenureText, tone: "cream" },
+      { label: "Total Interest", value: fmtINR(res.totalInterest), tone: "rose" },
+      { label: "Total Payable", value: fmtINR(res.totalPayment), tone: "mint" }
+    ];
+    if (res.interestSaved > 0) {
+      cards.push({ label: "Interest Saved", value: fmtINR(res.interestSaved), tone: "mint" });
+    }
+
+    var yRows = res.yearly.map(function(row) {
+      return ["Yr " + row.year, fmtINR(row.principalPaid), fmtINR(row.interestPaid), fmtINR(row.balanceLeft)];
+    });
+    var mRows = (res.monthly || []).map(function(row) {
+      return ["Mo " + row.month, fmtINR(row.principalPaid), fmtINR(row.interestPaid), fmtINR(row.balanceLeft)];
+    });
+
+    return {
+      calcId: "emi",
+      theme: "indigo",
+      badgeText: "LOAN & EMI REPORT",
+      title: "Loan & EMI Breakdown",
+      subtitle: fmtINR(res.principal) + " @ " + params.rate + "% p.a. · " + tenureText,
+      dateText: todayKey(),
+      heroLabel: "Monthly EMI",
+      heroValue: fmtINR(res.emi),
+      heroSubValue: "Total: " + fmtINR(res.totalPayment),
+      donut: {
+        title: "Principal vs Total Interest",
+        centerSub: "Principal",
+        leftLabel: "Principal Amount",
+        leftValue: fmtINR(res.principal),
+        leftPct: pPct,
+        leftColor: "#5B3FD0",
+        rightLabel: "Total Interest",
+        rightValue: fmtINR(res.totalInterest),
+        rightColor: "#E11D48"
+      },
+      cards: cards,
+      noteText: res.interestSaved > 0
+        ? ("Prepayment saves " + fmtINR(res.interestSaved) + " in interest & finishes " + res.monthsSaved + " month(s) early!")
+        : "",
+      compareTenures: computeEmiComparison(params),
+      scheduleTitle: "Yearly Amortization Schedule",
+      yearlyTitle: "Yearly Amortization Schedule",
+      yearlyHeaders: ["Year", "Principal", "Interest", "Balance"],
+      yearlyRows: yRows,
+      monthlyTitle: "Monthly Amortization Schedule",
+      monthlyHeaders: ["Month", "Principal", "Interest", "Balance"],
+      monthlyRows: mRows,
+      scheduleHeaders: ["Year", "Principal", "Interest", "Balance"],
+      scheduleRows: yRows,
+      historyItem: historyItem
+    };
+  }
+
+  function buildGstReport(gstData, historyItem) {
+    var basePct = gstData.finalAmt > 0 ? (gstData.baseAmt / gstData.finalAmt) * 100 : 100;
+    var cards = [
+      { label: "Base / Net Price", value: fmtINR(gstData.baseAmt, false, 2), tone: "lavender" },
+      { label: "GST Slab & Qty", value: gstData.pct + "% · Qty " + gstData.qty, tone: "sky" },
+      { label: "Total GST", value: fmtINR(gstData.gstAmt, false, 2), tone: "rose" },
+      { label: "Grand Total", value: fmtINR(gstData.finalAmt, false, 2), tone: "mint" }
+    ];
+    if (gstData.taxType === "intra") {
+      cards.push({ label: "CGST (" + (gstData.pct / 2) + "%)", value: fmtINR(gstData.halfTax, false, 2), tone: "cream" });
+      cards.push({ label: "SGST (" + (gstData.pct / 2) + "%)", value: fmtINR(gstData.halfTax, false, 2), tone: "cream" });
+    } else {
+      cards.push({ label: "IGST (" + gstData.pct + "%)", value: fmtINR(gstData.gstAmt, false, 2), tone: "cream" });
+    }
+
+    var rows = [
+      ["Net Base Value", "Qty " + gstData.qty, fmtINR(gstData.baseAmt, false, 2)]
+    ];
+    if (gstData.taxType === "intra") {
+      rows.push(["CGST", (gstData.pct / 2) + "%", fmtINR(gstData.halfTax, false, 2)]);
+      rows.push(["SGST", (gstData.pct / 2) + "%", fmtINR(gstData.halfTax, false, 2)]);
+    } else {
+      rows.push(["IGST", gstData.pct + "%", fmtINR(gstData.gstAmt, false, 2)]);
+    }
+    rows.push(["Grand Total", gstData.direction === "add" ? "Excl. GST Added" : "Incl. GST Split", fmtINR(gstData.finalAmt, false, 2)]);
+
+    return {
+      calcId: "gst",
+      theme: "blue",
+      badgeText: "INDIAN GST BILLING",
+      title: "GST Tax Breakdown",
+      subtitle: (gstData.direction === "add" ? "Add GST (+)" : "Remove GST (-)") + " @ " + gstData.pct + "% · " + (gstData.taxType === "intra" ? "CGST + SGST" : "IGST"),
+      dateText: todayKey(),
+      heroLabel: "Grand Total Payable",
+      heroValue: fmtINR(gstData.finalAmt, false, 2),
+      heroSubValue: "GST: " + fmtINR(gstData.gstAmt, false, 2),
+      donut: {
+        title: "Net Value vs GST Tax",
+        centerSub: "Net Price",
+        leftLabel: "Net Amount",
+        leftValue: fmtINR(gstData.baseAmt, false, 2),
+        leftPct: basePct,
+        leftColor: "#2563EB",
+        rightLabel: "Total GST",
+        rightValue: fmtINR(gstData.gstAmt, false, 2),
+        rightColor: "#9333EA"
+      },
+      cards: cards,
+      scheduleTitle: "Tax Breakdown Table",
+      scheduleHeaders: ["Component", "Rate / Info", "Amount"],
+      scheduleRows: rows,
+      historyItem: historyItem
+    };
+  }
+
   /* -------------------- Compute + Render Each Output Box -------------------- */
 
-  function runSipCalculation(root) {
+  function runSipCalculation(root, showResultSheet) {
     var box = root.querySelector("#fcSipResultBox");
     if (!box) return;
     var mEl = root.querySelector("#fcSipMonthly");
@@ -1020,7 +2285,7 @@
       "</div>";
 
     var summaryLines = [
-      "SIP + Lumpsum Wealth Estimate (" + res.years + " Years @ " + params.rate + "% p.a.)",
+      (params.mode === "lumpsum" ? "Lumpsum" : "SIP + Lumpsum") + " Wealth Estimate (" + res.years + " Years @ " + params.rate + "% p.a.)",
       "Monthly SIP: " + fmtINR(params.monthly) + (params.stepUp > 0 ? " (Step-Up " + params.stepUp + "%/yr)" : ""),
       "Lumpsum: " + fmtINR(params.lumpsum),
       "Total Invested: " + fmtINR(res.invested),
@@ -1029,16 +2294,28 @@
     ];
     if (params.adjustInflation) summaryLines.push("Inflation-Adjusted (" + params.inflation + "%): " + fmtINR(res.realValue));
 
-    bindResultActions(root, "fcSip", {
-      calcId: "sip",
-      title: "SIP + Lumpsum Plan",
+    var historyItem = {
+      calcId: params.mode === "lumpsum" ? "lumpsum" : "sip",
+      title: params.mode === "lumpsum" ? "Lumpsum Plan" : "SIP + Lumpsum Plan",
       headline: "Total Value: " + fmtINR(res.total) + " (Gain: " + fmtINR(res.gain) + ")",
       copyText: summaryLines.join("\n"),
       pdfLines: summaryLines
-    });
+    };
+    var report = buildSipReport(params, res, historyItem);
+    var ctx = {
+      onRecalculate: function() {
+        var inp = root.querySelector("#fcSipMonthly") || root.querySelector("#fcSipLump");
+        if (inp) inp.focus();
+      }
+    };
+    historyItem.report = report;
+    historyItem.ctx = ctx;
+
+    bindResultActions(root, "fcSip", historyItem);
+    if (showResultSheet) openCalcResultSheet(report, ctx);
   }
 
-  function runGoldCalculation(root) {
+  function runGoldCalculation(root, showResultSheet) {
     var box = root.querySelector("#fcGoldResultBox");
     if (!box) return;
     var purity = (root.querySelector("#fcGoldPurity") || {}).value || "22K";
@@ -1053,14 +2330,13 @@
     var gstPct = Number((root.querySelector("#fcGoldGst") || {}).value || 3);
     var exchangeAmt = Number((root.querySelector("#fcGoldExchange") || {}).value || 0);
 
-    // Remember user's local gold rate offline
     if (rate > 0) {
       var st = loadStore();
       st.prefs.goldRate22k10g = rateBasis === "10g" ? rate : Math.round(rate * 10);
       saveStore(st);
     }
 
-    var res = computeGold({
+    var params = {
       rate: rate,
       rateBasis: rateBasis,
       unit: state.goldUnit,
@@ -1072,7 +2348,8 @@
       making: making,
       gstPct: gstPct,
       exchangeAmt: exchangeAmt
-    });
+    };
+    var res = computeGold(params);
 
     box.innerHTML =
       '<div class="pastel-stage3-card p-5 space-y-4 animate-fade-in">' +
@@ -1109,16 +2386,28 @@
       "Net Payable: " + fmtINR(res.netPayable) + " (Effective " + fmtINR(res.effectivePerGram) + "/g)"
     ];
 
-    bindResultActions(root, "fcGold", {
+    var historyItem = {
       calcId: "gold",
       title: "Gold Price Estimate",
       headline: "Payable: " + fmtINR(res.netPayable) + " (" + res.grams + " g · " + purity + ")",
       copyText: lines.join("\n"),
       pdfLines: lines
-    });
+    };
+    var report = buildGoldReport(params, res, purity, historyItem);
+    var ctx = {
+      onRecalculate: function() {
+        var inp = root.querySelector("#fcGoldRate") || root.querySelector("#fcGoldGrams");
+        if (inp) inp.focus();
+      }
+    };
+    historyItem.report = report;
+    historyItem.ctx = ctx;
+
+    bindResultActions(root, "fcGold", historyItem);
+    if (showResultSheet) openCalcResultSheet(report, ctx);
   }
 
-  function runEmiCalculation(root) {
+  function runEmiCalculation(root, showResultSheet) {
     var box = root.querySelector("#fcEmiResultBox");
     if (!box) return;
     var principal = Number((root.querySelector("#fcEmiAmt") || {}).value || 0);
@@ -1126,13 +2415,14 @@
     var tenure = Number((root.querySelector("#fcEmiTenure") || {}).value || 1);
     var extraMonthly = Number((root.querySelector("#fcEmiPrepay") || {}).value || 0);
 
-    var res = computeEmi({
+    var params = {
       principal: principal,
       rate: rate,
       tenure: tenure,
       tenureUnit: state.emiTenureUnit,
       extraMonthly: extraMonthly
-    });
+    };
+    var res = computeEmi(params);
 
     var pPct = res.totalPayment > 0 ? (res.principal / res.totalPayment) * 100 : 100;
     var rowsHtml = res.yearly.map(function(row) {
@@ -1188,16 +2478,33 @@
     ];
     if (res.interestSaved > 0) lines.push("Prepayment Savings: " + fmtINR(res.interestSaved) + " (" + res.monthsSaved + " months saved)");
 
-    bindResultActions(root, "fcEmi", {
+    var historyItem = {
       calcId: "emi",
       title: "Loan & EMI Breakdown",
       headline: "Monthly EMI: " + fmtINR(res.emi) + " | Total: " + fmtINR(res.totalPayment),
       copyText: lines.join("\n"),
       pdfLines: lines
-    });
+    };
+    var report = buildEmiReport(params, res, historyItem);
+    var ctx = {
+      onRecalculate: function() {
+        var inp = root.querySelector("#fcEmiAmt");
+        if (inp) inp.focus();
+      },
+      onSelectTenure: function(chosen) {
+        var tEl = root.querySelector("#fcEmiTenure");
+        if (tEl) tEl.value = String(chosen.tenureVal);
+        runEmiCalculation(root, true);
+      }
+    };
+    historyItem.report = report;
+    historyItem.ctx = ctx;
+
+    bindResultActions(root, "fcEmi", historyItem);
+    if (showResultSheet) openCalcResultSheet(report, ctx);
   }
 
-  function runGstCalculation(root) {
+  function runGstCalculation(root, showResultSheet) {
     var box = root.querySelector("#fcGstResultBox");
     if (!box) return;
 
@@ -1256,13 +2563,34 @@
         "Grand Total: " + fmtINR(finalAmt, false, 2)
       ];
 
-      bindResultActions(root, "fcGst", {
+      var historyItem = {
         calcId: "gst",
         title: "GST Calculation",
         headline: "Grand Total: " + fmtINR(finalAmt, false, 2) + " (GST: " + fmtINR(gstAmt, false, 2) + ")",
         copyText: lines.join("\n"),
         pdfLines: lines
-      });
+      };
+      var report = buildGstReport({
+        baseAmt: baseAmt,
+        gstAmt: gstAmt,
+        finalAmt: finalAmt,
+        halfTax: halfTax,
+        pct: pct,
+        qty: qty,
+        direction: state.gstDirection,
+        taxType: state.gstTaxType
+      }, historyItem);
+      var ctx = {
+        onRecalculate: function() {
+          var inp = root.querySelector("#fcGstAmt");
+          if (inp) inp.focus();
+        }
+      };
+      historyItem.report = report;
+      historyItem.ctx = ctx;
+
+      bindResultActions(root, "fcGst", historyItem);
+      if (showResultSheet) openCalcResultSheet(report, ctx);
       return;
     }
 
@@ -1483,83 +2811,161 @@
     );
   }
 
-  /* -------------------- Main Renderer -------------------- */
+  var CALC_ICONS = {
+    emi: '<rect width="18" height="14" x="3" y="5" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/>',
+    sip: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    lumpsum: '<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    gold: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    gst: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M9 14l6-6"/>',
+    discount: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
+    brokerage: '<path d="M3 3v18h18"/><path d="M8 14v-4"/><path d="M12 17V7"/><path d="M16 15v-5"/><path d="M20 11V5"/>',
+    rr: '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>'
+  };
+
+  function renderFinHubHtml(store) {
+    return (
+      '<div class="space-y-4">' +
+        '<div class="pastel-cat-header p-5 sm:p-6 flex items-center justify-between gap-3">' +
+          '<div class="min-w-0">' +
+            '<h2 class="text-[22px] sm:text-[26px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">Finance Calculators</h2>' +
+            '<p class="text-[13px] text-[#4B3F5C] dark:text-[#D5CBE8] mt-1">Pick a calculator to open its dedicated screen.</p>' +
+          "</div>" +
+          '<button type="button" id="fcToggleHistBtn" class="px-4 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 text-[#2B2236] dark:text-[#F5EEFF] border border-black/5 dark:border-white/10 text-xs font-extrabold min-h-[44px] shrink-0">' +
+            (state.showHistory ? "Hide Saved" : "Saved (" + store.history.length + ")") +
+          "</button>" +
+        "</div>" +
+        renderHistoryPanel(store) +
+        '<div class="oneora-tile-hub-grid is-wide-desktop">' +
+          CALC_TABS.map(function(t) {
+            return (
+              '<button type="button" data-fc-tab="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<span class="oneora-tile-hub-icon" style="--tile-grad:' + t.grad + '">' +
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + (CALC_ICONS[t.id] || CALC_ICONS.emi) + "</svg>" +
+                "</span>" +
+                '<div class="min-w-0 w-full">' +
+                  '<div class="oneora-tile-hub-title">' + esc(t.label) + "</div>" +
+                  '<div class="oneora-tile-hub-desc">' + esc(t.desc) + "</div>" +
+                "</div>" +
+              "</button>"
+            );
+          }).join("") +
+        "</div>" +
+      "</div>"
+    );
+  }
 
   function render(container, subCalc, opts) {
     var options = opts || {};
     var root = container || document.getElementById("oneoraFinCalcRoot");
     if (!root) return;
 
-    if (subCalc && CALC_TABS.some(function(t) { return t.id === subCalc; })) {
-      state.activeCalc = subCalc;
+    var singlePanelOnly = Boolean(options.singlePanelOnly);
+    if (singlePanelOnly) {
+      if (activeSingleMount && activeSingleMount !== root) {
+        activeSingleMount.innerHTML = "";
+      }
+      activeSingleMount = root;
+    } else if (!container || container.id === "oneoraFinCalcRoot") {
+      if (activeSingleMount && activeSingleMount !== root) {
+        activeSingleMount.innerHTML = "";
+      }
+      activeSingleMount = null;
+    }
+
+    var resolved = subCalc;
+    if (resolved === "trading") resolved = "brokerage";
+    if (resolved === "hub") {
+      state.activeCalc = "hub";
+      state.enteredFromHub = false;
+    } else if (resolved && CALC_TABS.some(function(t) { return t.id === resolved; })) {
+      state.activeCalc = resolved;
+      state.enteredFromHub = Boolean(options.fromHub);
+    } else if (!subCalc && !singlePanelOnly && !options._preserveActive) {
+      state.activeCalc = "hub";
+      state.enteredFromHub = false;
+    }
+
+    if (state.activeCalc === "discount") {
+      state.gstSubMode = "discount";
+    } else if (state.activeCalc === "gst") {
+      state.gstSubMode = "gst";
+    } else if (state.activeCalc === "sip") {
+      state.sipMode = "sip";
+    } else if (state.activeCalc === "lumpsum") {
+      state.sipMode = "lumpsum";
+    } else if (state.activeCalc === "brokerage") {
+      state.tradingSubMode = "brokerage";
+    } else if (state.activeCalc === "rr") {
+      state.tradingSubMode = "rr";
     }
 
     var store = loadStore();
-    var isEmbedded = Boolean(options.embedded);
 
-    var headerHtml = isEmbedded
-      ? '<div class="pastel-stage3-card p-4 flex flex-wrap items-center justify-between gap-2">' +
-          '<div class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar">' +
-            CALC_TABS.map(function(t) {
-              return '<button type="button" data-fc-tab="' + t.id + '" class="pastel-pill-tab ' + (state.activeCalc === t.id ? "is-active" : "") + '">' + esc(t.label) + "</button>";
-            }).join("") +
-          "</div>" +
-          '<button type="button" id="fcToggleHistBtn" class="px-3.5 py-2 rounded-full bg-[var(--oneora-bg)] text-xs font-extrabold min-h-[44px]">' +
+    if (!singlePanelOnly && state.activeCalc === "hub") {
+      root.innerHTML = '<div class="space-y-4" data-pastel-cat="lifemoney">' + renderFinHubHtml(store) + "</div>";
+      bindEvents(root, options);
+      return;
+    }
+
+    var backHeaderHtml = "";
+    if (!singlePanelOnly) {
+      var tabMeta = CALC_TABS.find(function(t) { return t.id === state.activeCalc; });
+      backHeaderHtml =
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" data-fc-back-hub="1" class="oneora-subscreen-back">' +
+            '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>All Calculators</span>' +
+          "</button>" +
+          '<button type="button" id="fcToggleHistBtn" class="px-3.5 py-2 rounded-full bg-[var(--oneora-surface)] border border-[var(--oneora-border)] text-xs font-extrabold min-h-[40px]">' +
             (state.showHistory ? "Hide Saved" : "Saved (" + store.history.length + ")") +
           "</button>" +
-        "</div>"
-      : '<div class="pastel-cat-header p-5 sm:p-6 space-y-4">' +
-          '<div class="flex flex-wrap items-start justify-between gap-3">' +
-            '<div class="flex items-start gap-3.5">' +
-              '<div class="pastel-icon-tile !w-12 !h-12 !rounded-2xl shrink-0">' +
-                '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="16" y2="18"/></svg>' +
-              "</div>" +
-              '<div>' +
-                '<p class="text-[11px] font-extrabold uppercase tracking-wider text-[#804800] dark:text-[#FCD34D]">Life &amp; Money · 100% Offline</p>' +
-                '<h2 class="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#2B2236] dark:text-[#F5EEFF] leading-tight">Finance Calculators · আর্থিক ক্যালকুলেটর</h2>' +
-              "</div>" +
-            "</div>" +
-            '<button type="button" id="fcToggleHistBtn" class="px-4 py-2 rounded-full bg-white/90 dark:bg-[#17131F]/80 text-[#2B2236] dark:text-[#F5EEFF] border border-black/5 dark:border-white/10 text-xs font-extrabold min-h-[44px]">' +
-              (state.showHistory ? "Hide Saved" : "Saved (" + store.history.length + ")") +
-            "</button>" +
-          "</div>" +
-          '<div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">' +
-            CALC_TABS.map(function(t) {
-              return '<button type="button" data-fc-tab="' + t.id + '" class="pastel-pill-tab ' + (state.activeCalc === t.id ? "is-active" : "") + '">' + esc(t.label) + " · " + esc(t.bn) + "</button>";
-            }).join("") +
-          "</div>" +
         "</div>";
+    }
 
     var panelHtml = "";
-    if (state.activeCalc === "sip") panelHtml = renderSipPanel();
+    if (state.activeCalc === "sip") panelHtml = renderSipPanel("sip");
+    else if (state.activeCalc === "lumpsum") panelHtml = renderSipPanel("lumpsum");
     else if (state.activeCalc === "gold") panelHtml = renderGoldPanel(store);
     else if (state.activeCalc === "emi") panelHtml = renderEmiPanel();
-    else if (state.activeCalc === "gst") panelHtml = renderGstPanel();
-    else panelHtml = renderTradingPanel(store);
+    else if (state.activeCalc === "gst") panelHtml = renderGstPanel("gst");
+    else if (state.activeCalc === "discount") panelHtml = renderGstPanel("discount");
+    else if (state.activeCalc === "rr") panelHtml = renderTradingPanel(store, "rr");
+    else panelHtml = renderTradingPanel(store, "brokerage");
 
     root.innerHTML =
       '<div class="space-y-4" data-pastel-cat="lifemoney">' +
-        headerHtml +
-        renderHistoryPanel(store) +
+        backHeaderHtml +
+        (!singlePanelOnly ? renderHistoryPanel(store) : "") +
         panelHtml +
       "</div>";
 
     bindEvents(root, options);
 
     // Auto-compute initial preview for instant delight
-    if (state.activeCalc === "sip") runSipCalculation(root);
+    if (state.activeCalc === "sip" || state.activeCalc === "lumpsum") runSipCalculation(root);
     else if (state.activeCalc === "gold") runGoldCalculation(root);
     else if (state.activeCalc === "emi") runEmiCalculation(root);
-    else if (state.activeCalc === "gst") runGstCalculation(root);
+    else if (state.activeCalc === "gst" || state.activeCalc === "discount") runGstCalculation(root);
     else runTradingCalculation(root);
   }
 
   function bindEvents(root, options) {
+    var backHubBtn = root.querySelector("[data-fc-back-hub]");
+    if (backHubBtn) {
+      backHubBtn.addEventListener("click", function() {
+        haptic(6);
+        if (global.OneoraNav && typeof global.OneoraNav.peek === "function") {
+          var top = global.OneoraNav.peek();
+          if (top && top.id === "sub:oneoraFinCalcTool" && global.OneoraNav.pop()) return;
+        }
+        render(root, "hub");
+      });
+    }
     root.querySelectorAll("[data-fc-tab]").forEach(function(btn) {
       btn.addEventListener("click", function() {
-        state.activeCalc = btn.getAttribute("data-fc-tab") || "sip";
-        haptic(6);
-        render(root, null, options);
+        var nextId = btn.getAttribute("data-fc-tab") || "emi";
+        haptic(8);
+        render(root, nextId, Object.assign({}, options || {}, { fromHub: true }));
       });
     });
 
@@ -1567,7 +2973,7 @@
     if (histBtn) {
       histBtn.addEventListener("click", function() {
         state.showHistory = !state.showHistory;
-        render(root, null, options);
+        render(root, null, Object.assign({}, options || {}, { _skipSavedLookup: true }));
       });
     }
 
@@ -1578,7 +2984,7 @@
         st.history = [];
         saveStore(st);
         notifyToast("History Cleared", "Saved calculations removed.", "info");
-        render(root, null, options);
+        render(root, null, Object.assign({}, options || {}, { _skipSavedLookup: true }));
       });
     }
 
@@ -1608,7 +3014,7 @@
       });
     });
     var sipBtn = root.querySelector("#fcSipCalcBtn");
-    if (sipBtn) sipBtn.addEventListener("click", function() { haptic(8); runSipCalculation(root); });
+    if (sipBtn) sipBtn.addEventListener("click", function() { haptic(8); runSipCalculation(root, true); });
 
     // Gold events
     root.querySelectorAll("[data-fc-gold-unit]").forEach(function(btn) {
@@ -1632,7 +3038,7 @@
       });
     }
     var goldBtn = root.querySelector("#fcGoldCalcBtn");
-    if (goldBtn) goldBtn.addEventListener("click", function() { haptic(8); runGoldCalculation(root); });
+    if (goldBtn) goldBtn.addEventListener("click", function() { haptic(8); runGoldCalculation(root, true); });
 
     // EMI events
     root.querySelectorAll("[data-fc-emi-unit]").forEach(function(btn) {
@@ -1649,7 +3055,7 @@
       });
     });
     var emiBtn = root.querySelector("#fcEmiCalcBtn");
-    if (emiBtn) emiBtn.addEventListener("click", function() { haptic(8); runEmiCalculation(root); });
+    if (emiBtn) emiBtn.addEventListener("click", function() { haptic(8); runEmiCalculation(root, true); });
 
     // GST & Discount events
     root.querySelectorAll("[data-fc-gst-sub]").forEach(function(btn) {
@@ -1678,15 +3084,15 @@
       });
     });
     var gstBtn = root.querySelector("#fcGstCalcBtn");
-    if (gstBtn) gstBtn.addEventListener("click", function() { haptic(8); runGstCalculation(root); });
+    if (gstBtn) gstBtn.addEventListener("click", function() { haptic(8); runGstCalculation(root, true); });
     var discBtn = root.querySelector("#fcDiscCalcBtn");
     if (discBtn) discBtn.addEventListener("click", function() { haptic(8); runGstCalculation(root); });
 
-    // Trading events
+    // Trading events (single panel switches handled via hub tiles)
     root.querySelectorAll("[data-fc-tr-sub]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         state.tradingSubMode = btn.getAttribute("data-fc-tr-sub") || "brokerage";
-        render(root, null, options);
+        render(root, null, Object.assign({}, options || {}, { _skipSavedLookup: true }));
       });
     });
     root.querySelectorAll("[data-fc-lot-preset]").forEach(function(btn) {
@@ -1702,12 +3108,219 @@
     if (rrBtn) rrBtn.addEventListener("click", function() { haptic(8); runTradingCalculation(root); });
   }
 
+  function openEmiResult(params) {
+    var p = params || {};
+    var norm = {
+      principal: Math.max(0, Number(p.principal || 500000)),
+      rate: Math.max(0, Number(p.rate || 9.5)),
+      tenure: Math.max(1, Number(p.tenure || 60)),
+      tenureUnit: p.tenureUnit === "years" ? "years" : "months",
+      extraMonthly: Math.max(0, Number(p.extraMonthly || 0))
+    };
+    var res = computeEmi(norm);
+    var lines = [
+      "Loan EMI Calculation (" + fmtINR(res.principal) + " @ " + norm.rate + "% for " + res.months + " months)",
+      "Monthly EMI: " + fmtINR(res.emi),
+      "Total Interest Payable: " + fmtINR(res.totalInterest),
+      "Total Payment (Principal + Interest): " + fmtINR(res.totalPayment)
+    ];
+    var historyItem = {
+      calcId: "emi",
+      title: "Loan & EMI Breakdown",
+      headline: "Monthly EMI: " + fmtINR(res.emi) + " | Total: " + fmtINR(res.totalPayment),
+      copyText: lines.join("\n"),
+      pdfLines: lines
+    };
+    var report = buildEmiReport(norm, res, historyItem);
+    openCalcResultSheet(report, {
+      onRecalculate: function() {
+        var el = document.getElementById("emiPrincipal") || document.getElementById("fcEmiAmt");
+        if (el) el.focus();
+      },
+      onSelectTenure: function(chosen) {
+        var next = Object.assign({}, norm, { tenure: chosen.tenureVal, tenureUnit: chosen.tenureUnit });
+        var nInput = document.getElementById("emiMonths");
+        if (nInput && chosen.tenureUnit === "months") {
+          nInput.value = String(chosen.tenureVal);
+          nInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        openEmiResult(next);
+      }
+    });
+  }
+
+  function openGstResult(params) {
+    var p = params || {};
+    var unitAmt = Math.max(0, Number(p.amount || 0));
+    var pct = Math.max(0, Number(p.pct || 18));
+    var qty = Math.max(1, Number(p.qty || 1));
+    var direction = p.direction === "remove" ? "remove" : "add";
+    var taxType = p.taxType === "inter" ? "inter" : "intra";
+    var rawTotal = unitAmt * qty;
+    var baseAmt = direction === "add" ? rawTotal : rawTotal / (1 + pct / 100);
+    var gstAmt = direction === "add" ? rawTotal * pct / 100 : (rawTotal - baseAmt);
+    var finalAmt = direction === "add" ? baseAmt + gstAmt : rawTotal;
+    var halfTax = gstAmt / 2;
+    var lines = [
+      "GST Calculation (" + (direction === "add" ? "Add GST" : "Remove GST") + " @ " + pct + "% × Qty " + qty + ")",
+      "Base Amount: " + fmtINR(baseAmt, false, 2),
+      taxType === "intra"
+        ? "CGST (" + (pct / 2) + "%): " + fmtINR(halfTax, false, 2) + " | SGST (" + (pct / 2) + "%): " + fmtINR(halfTax, false, 2)
+        : "IGST (" + pct + "%): " + fmtINR(gstAmt, false, 2),
+      "Total GST: " + fmtINR(gstAmt, false, 2),
+      "Grand Total: " + fmtINR(finalAmt, false, 2)
+    ];
+    var historyItem = {
+      calcId: "gst",
+      title: "GST Calculation",
+      headline: "Grand Total: " + fmtINR(finalAmt, false, 2) + " (GST: " + fmtINR(gstAmt, false, 2) + ")",
+      copyText: lines.join("\n"),
+      pdfLines: lines
+    };
+    var report = buildGstReport({
+      baseAmt: baseAmt,
+      gstAmt: gstAmt,
+      finalAmt: finalAmt,
+      halfTax: halfTax,
+      pct: pct,
+      qty: qty,
+      direction: direction,
+      taxType: taxType
+    }, historyItem);
+    openCalcResultSheet(report, {
+      onRecalculate: function() {
+        var el = document.getElementById("gstAmountInput") || document.getElementById("fcGstAmt");
+        if (el) el.focus();
+      }
+    });
+  }
+
+  function openLoanCompareResult(params) {
+    var p = params || {};
+    var normA = {
+      principal: Math.max(0, Number(p.principalA != null ? p.principalA : 1000000)),
+      rate: Math.max(0, Number(p.rateA != null ? p.rateA : 8.8)),
+      tenure: Math.max(1, Number(p.monthsA != null ? p.monthsA : 120)),
+      tenureUnit: "months",
+      extraMonthly: 0
+    };
+    var normB = {
+      principal: Math.max(0, Number(p.principalB != null ? p.principalB : 1000000)),
+      rate: Math.max(0, Number(p.rateB != null ? p.rateB : 9.6)),
+      tenure: Math.max(1, Number(p.monthsB != null ? p.monthsB : 120)),
+      tenureUnit: "months",
+      extraMonthly: 0
+    };
+    var resA = computeEmi(normA);
+    var resB = computeEmi(normB);
+    var intDiff = Math.abs(resA.totalInterest - resB.totalInterest);
+    var emiDiff = Math.abs(resA.emi - resB.emi);
+    var betterLabel = resA.totalPayment < resB.totalPayment ? "Loan A" : (resB.totalPayment < resA.totalPayment ? "Loan B" : "Equal Cost");
+    var summaryLine = resA.totalPayment === resB.totalPayment
+      ? "Both loans have the exact same total interest & cost."
+      : (betterLabel + " saves " + fmtINR(intDiff) + " in total interest (EMI diff " + fmtINR(emiDiff) + "/mo).");
+
+    var lines = [
+      "Loan Comparison Report",
+      "Loan A: " + fmtINR(resA.principal) + " @ " + normA.rate + "% for " + resA.months + " mo -> EMI " + fmtINR(resA.emi) + " | Interest " + fmtINR(resA.totalInterest) + " | Total " + fmtINR(resA.totalPayment),
+      "Loan B: " + fmtINR(resB.principal) + " @ " + normB.rate + "% for " + resB.months + " mo -> EMI " + fmtINR(resB.emi) + " | Interest " + fmtINR(resB.totalInterest) + " | Total " + fmtINR(resB.totalPayment),
+      summaryLine
+    ];
+    var historyItem = {
+      calcId: "loancompare",
+      title: "Loan Comparison",
+      headline: summaryLine,
+      copyText: lines.join("\n"),
+      pdfLines: lines
+    };
+    var betterRes = resA.totalPayment <= resB.totalPayment ? resA : resB;
+    var pPct = betterRes.totalPayment > 0 ? (betterRes.principal / betterRes.totalPayment) * 100 : 100;
+    var report = {
+      calcId: "loancompare",
+      theme: "indigo",
+      badgeText: "LOAN COMPARISON",
+      title: "Loan A vs Loan B",
+      subtitle: summaryLine,
+      dateText: todayKey(),
+      heroLabel: "Interest Savings (" + betterLabel + ")",
+      heroValue: fmtINR(intDiff),
+      heroSubValue: "Monthly EMI diff: " + fmtINR(emiDiff),
+      donut: {
+        title: betterLabel + " Principal vs Interest",
+        centerSub: "Principal",
+        leftLabel: "Principal",
+        leftValue: fmtINR(betterRes.principal),
+        leftPct: pPct,
+        leftColor: "#5B3FD0",
+        rightLabel: "Total Interest",
+        rightValue: fmtINR(betterRes.totalInterest),
+        rightColor: "#F59E0B"
+      },
+      cards: [
+        { label: "Loan A EMI", value: fmtINR(resA.emi), tone: "lavender" },
+        { label: "Loan B EMI", value: fmtINR(resB.emi), tone: "mint" },
+        { label: "Loan A Interest", value: fmtINR(resA.totalInterest), tone: "cream" },
+        { label: "Loan B Interest", value: fmtINR(resB.totalInterest), tone: "rose" },
+        { label: "Loan A Total", value: fmtINR(resA.totalPayment), tone: "lavender" },
+        { label: "Loan B Total", value: fmtINR(resB.totalPayment), tone: "mint" }
+      ],
+      noteText: summaryLine,
+      scheduleTitle: "Side-by-Side Comparison",
+      scheduleHeaders: ["Metric", "Loan A", "Loan B"],
+      scheduleRows: [
+        ["Principal", fmtINR(resA.principal), fmtINR(resB.principal)],
+        ["Rate (% p.a.)", normA.rate + "%", normB.rate + "%"],
+        ["Tenure", resA.months + " mo", resB.months + " mo"],
+        ["Monthly EMI", fmtINR(resA.emi), fmtINR(resB.emi)],
+        ["Total Interest", fmtINR(resA.totalInterest), fmtINR(resB.totalInterest)],
+        ["Total Payable", fmtINR(resA.totalPayment), fmtINR(resB.totalPayment)]
+      ],
+      historyItem: historyItem
+    };
+    openCalcResultSheet(report, {
+      onRecalculate: function() {
+        var el = document.getElementById("loanCmpAmtA");
+        if (el) el.focus();
+      }
+    });
+  }
+
+  var DIRECT_CALC_SCREENS = {
+    emi: "calcEmiScreen",
+    sip: "calcSipScreen",
+    lumpsum: "calcLumpsumScreen",
+    gold: "calcGoldScreen",
+    gst: "calcGstScreen",
+    discount: "calcDiscountScreen",
+    brokerage: "calcBrokerageScreen",
+    trading: "calcBrokerageScreen",
+    rr: "calcRiskRewardScreen",
+    loancompare: "calcLoanCompareScreen"
+  };
+
   global.OneoraFinCalc = {
     render: render,
+    openEmiResult: openEmiResult,
+    openGstResult: openGstResult,
+    openLoanCompareResult: openLoanCompareResult,
+    showResultSheet: openCalcResultSheet,
+    isSubOpen: function() {
+      return state.activeCalc !== "hub" && !activeSingleMount;
+    },
+    backToHub: function() {
+      if (activeSingleMount || state.activeCalc === "hub") return false;
+      render(null, "hub");
+      return true;
+    },
     open: function(calcId) {
       if (calcId) state.activeCalc = calcId;
-      if (typeof global.openPdfBondhuTool === "function") {
-        global.openPdfBondhuTool("oneoraFinCalcTool", { sub: state.activeCalc });
+      var targetScreen = calcId && DIRECT_CALC_SCREENS[calcId];
+      if (targetScreen && document.getElementById(targetScreen) && typeof global.openOneoraTool === "function") {
+        global.openOneoraTool(targetScreen);
+        return;
+      }
+      if (typeof global.openOneoraTool === "function") {
+        global.openOneoraTool("oneoraFinCalcTool", { sub: state.activeCalc });
       } else {
         render(null, state.activeCalc);
       }

@@ -1016,8 +1016,15 @@
       document.body.style.overflow = "hidden";
       setBarsVisible(true);
       applyReadingTheme(readingTheme);
+      if (global.OneoraNav) {
+        global.OneoraNav.push("viewer:urOverlay", closeOverlay, {
+          kind: "viewer",
+          checkVisible: function() { return !overlay.classList.contains("hidden"); }
+        });
+      }
     }
     function closeOverlay() {
+      if (global.OneoraNav) global.OneoraNav.remove("viewer:urOverlay");
       clearAllPdfSlots();
       overlay.classList.add("hidden");
       overlay.classList.remove("flex");
@@ -3633,7 +3640,7 @@
       btn.addEventListener("click", function() {
         var target = btn.getAttribute("data-reader-jump");
         closeOverlay();
-        if (target && typeof global.openPdfBondhuTool === "function") global.openPdfBondhuTool(target);
+        if (target && typeof global.openOneoraTool === "function") global.openOneoraTool(target);
       });
     });
     if (searchToggleBtn && searchBar) {
@@ -4143,8 +4150,8 @@
       saveVaultBtn.addEventListener("click", function() {
         if (moreMenu) moreMenu.classList.add("hidden");
         if (!activeBytes) return;
-        if (typeof global.saveBlobToPdfBondhuVault === "function") {
-          global.saveBlobToPdfBondhuVault(activeBytes.slice().buffer, activeFileName, activeMime, "Personal");
+        if (typeof global.saveBlobToOneoraVault === "function") {
+          global.saveBlobToOneoraVault(activeBytes.slice().buffer, activeFileName, activeMime, "Personal");
         } else if (global.utils && global.utils.downloadBlob) {
           global.utils.downloadBlob(new Blob([activeBytes], { type: activeMime }), activeFileName);
         }
@@ -4195,7 +4202,15 @@
         }
       });
     }
+    var _lastExternalUrl = "";
+    var _lastExternalAt = 0;
     global.openExternalDocFromAndroid = function(localUrl, displayName, mimeType) {
+      var now = Date.now();
+      if (localUrl && localUrl === _lastExternalUrl && (now - _lastExternalAt < 1500)) {
+        return Promise.resolve();
+      }
+      _lastExternalUrl = localUrl || "";
+      _lastExternalAt = now;
       return fetch(localUrl, { cache: "no-store" }).then(function(resp) {
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         var hdr = resp.headers.get("content-type") || "";

@@ -112,7 +112,8 @@
   // =========================================================================
   // MODULE STATE
   // =========================================================================
-  var activeSub = "photo";
+  var MEASURE_SUBS = ["photo", "height", "ruler", "volume", "units"];
+  var activeSub = "hub";
   var mounted = false;
 
   // 1. Photo Ruler state
@@ -2297,7 +2298,7 @@
 
     var landCard = (unitState.category === "area" || unitState.group === "misc")
       ? '<button type="button" id="measureOpenLandConvBtn" class="w-full p-3.5 rounded-2xl bg-[#FFF1A8]/70 dark:bg-[#3A3219] border border-[var(--oneora-border)] flex items-center justify-between gap-3 text-left min-h-[52px]">' +
-          '<div><div class="text-xs font-extrabold text-[#6E5000] dark:text-[#FFE88E]">Indian Land Converter (Bigha · Katha · Shatak / Decimal)</div><div class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA]">Available in India Essentials with 4-side Amin plot valuation</div></div>' +
+          '<div><div class="text-xs font-extrabold text-[#6E5000] dark:text-[#FFE88E]">Indian Land Converter (Bigha · Katha · Shatak / Decimal)</div><div class="text-[11px] text-[#5C506B] dark:text-[#C5B9DA]">Available in Bharat Desk with 4-side Amin plot valuation</div></div>' +
           '<span class="text-sm font-extrabold">→</span>' +
         '</button>'
       : '';
@@ -2360,6 +2361,44 @@
   // =========================================================================
   // MAIN SHELL RENDER & LIFECYCLE
   // =========================================================================
+  var MEASURE_TILES = [
+    {
+      id: "photo",
+      title: "Photo Ruler",
+      desc: "Measure items in a photo using a reference object.",
+      bg: "#EFEAFF", fg: "#5B3FD0",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>'
+    },
+    {
+      id: "height",
+      title: "Height & Distance",
+      desc: "Estimate height and distance from camera tilt.",
+      bg: "#D6E8FF", fg: "#1A4B8C",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M6 20V4l12 16"/></svg>'
+    },
+    {
+      id: "ruler",
+      title: "Ruler & Level",
+      desc: "Calibrated screen ruler and spirit bubble level.",
+      bg: "#CFF3E2", fg: "#115E42",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 8v4"/><path d="M10 8v2.5"/><path d="M14 8v4"/><path d="M18 8v2.5"/></svg>'
+    },
+    {
+      id: "volume",
+      title: "Volume & Paint",
+      desc: "Calculate box, tank, and room paint capacity.",
+      bg: "#FFE7C2", fg: "#804800",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>'
+    },
+    {
+      id: "units",
+      title: "All Unit Converter",
+      desc: "Length, weight, cooking, currency & shoe sizes.",
+      bg: "#CFF5FA", fg: "#0C667E",
+      icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m17 3 4 4-4 4"/><path d="M3 7h18"/><path d="m7 21-4-4 4-4"/><path d="M21 17H3"/></svg>'
+    }
+  ];
+
   function renderSubPanel() {
     if (activeSub !== "height") stopHeightResources();
     if (activeSub !== "ruler") stopLevelSensors();
@@ -2374,45 +2413,63 @@
   function render(sub) {
     var root = document.getElementById("oneoraMeasureRoot");
     if (!root) return;
-    if (sub && ["photo", "height", "ruler", "volume", "units"].indexOf(sub) >= 0) {
+    if (sub === "hub") {
+      activeSub = "hub";
+    } else if (sub && MEASURE_SUBS.indexOf(sub) >= 0) {
       activeSub = sub;
+    } else if (!mounted) {
+      activeSub = "hub";
     }
 
-    var tabs = [
-      { id: "photo", label: tr("measureTabPhoto", "Photo Ruler") },
-      { id: "height", label: tr("measureTabHeight", "Height & Dist") },
-      { id: "ruler", label: tr("measureTabRuler", "Ruler & Level") },
-      { id: "volume", label: tr("measureTabVolume", "Volume") },
-      { id: "units", label: tr("measureTabUnits", "Unit Converter") }
-    ];
+    if (activeSub === "hub") {
+      stopHeightResources();
+      stopLevelSensors();
+      root.innerHTML =
+        '<div class="oneora-tile-hub-grid is-wide-desktop pb-6">' +
+          MEASURE_TILES.map(function(t) {
+            return (
+              '<button type="button" data-measure-tile="' + t.id + '" class="oneora-tile-hub-card">' +
+                '<div class="oneora-tile-hub-icon" style="background:' + t.bg + ';color:' + t.fg + '">' + t.icon + '</div>' +
+                '<div class="oneora-tile-hub-title">' + escHtml(t.title) + '</div>' +
+                '<div class="oneora-tile-hub-desc">' + escHtml(t.desc) + '</div>' +
+              '</button>'
+            );
+          }).join("") +
+        '</div>';
 
+      root.querySelectorAll("[data-measure-tile]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          var next = btn.getAttribute("data-measure-tile");
+          if (next) {
+            haptic("light");
+            render(next);
+          }
+        });
+      });
+      mounted = true;
+      return;
+    }
+
+    var meta = MEASURE_TILES.find(function(t) { return t.id === activeSub; }) || MEASURE_TILES[0];
     root.innerHTML =
       '<div class="space-y-4 pb-6">' +
-        '<div class="p-3.5 rounded-2xl bg-[#CFF5FA]/70 dark:bg-[#183640]/90 border border-[#0C667E]/20 flex items-start gap-2.5">' +
-          '<span class="text-base leading-none mt-0.5" aria-hidden="true">ℹ️</span>' +
-          '<div class="text-xs leading-relaxed text-[#2B2236] dark:text-[#F5EEFF]">' +
-            '<strong>' + escHtml(tr("measureNotArcoreTitle", "Camera & Sensor Based · Not ARCore")) + '</strong> — ' +
-            escHtml(tr("measureNotArcoreDesc", "Measurements use reference-object calibration and phone tilt/accelerometer sensors rather than ARCore depth tracking. Calibrate carefully for best accuracy.")) +
-          '</div>' +
+        '<div class="oneora-subscreen-bar">' +
+          '<button type="button" id="measureBackHubBtn" class="oneora-subscreen-back">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>' +
+            '<span>Measure Lab</span>' +
+          '</button>' +
+          '<h3 class="text-[17px] font-extrabold text-[var(--oneora-text)] truncate">' + escHtml(meta.title) + '</h3>' +
         '</div>' +
-
-        '<div id="measureMainTabs" role="tablist" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">' +
-          tabs.map(function(t) {
-            var active = activeSub === t.id;
-            return '<button type="button" role="tab" aria-selected="' + (active ? "true" : "false") + '" data-measure-tab="' + t.id + '" class="min-h-[44px] px-4 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap border transition ' + (active ? 'bg-[#5B3FD0] text-white border-[#5B3FD0] shadow-sm' : 'bg-[var(--oneora-surface)] text-[#2B2236] dark:text-[#F5EEFF] border-[var(--oneora-border)]') + '">' + escHtml(t.label) + '</button>';
-          }).join("") +
-        '</div>' +
-
         '<div id="measureSubPanel"></div>' +
       '</div>';
 
-    root.querySelectorAll("[data-measure-tab]").forEach(function(btn) {
-      btn.addEventListener("click", function() {
-        activeSub = btn.getAttribute("data-measure-tab");
-        haptic(8);
-        render(activeSub);
+    var backBtn = document.getElementById("measureBackHubBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", function() {
+        haptic("light");
+        render("hub");
       });
-    });
+    }
 
     renderSubPanel();
     mounted = true;
@@ -2435,6 +2492,8 @@
 
   global.OneoraMeasure = {
     render: render,
+    isSubOpen: function() { return activeSub !== "hub"; },
+    backToHub: function() { activeSub = "hub"; render("hub"); },
     stopAll: function() {
       stopHeightResources();
       stopLevelSensors();

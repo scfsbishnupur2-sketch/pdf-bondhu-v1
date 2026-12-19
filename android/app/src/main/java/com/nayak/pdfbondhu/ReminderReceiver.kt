@@ -23,6 +23,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "ONEORA Reminder"
         val body = intent.getStringExtra(EXTRA_BODY) ?: "Scheduled reminder from ONEORA"
         val repeat = intent.getStringExtra(EXTRA_REPEAT) ?: "none"
+        val noteId = intent.getStringExtra(EXTRA_NOTE_ID) ?: ""
+        val scheduledMs = intent.getLongExtra(EXTRA_TRIGGER_MS, System.currentTimeMillis())
 
         val wakeLock = runCatching {
             val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -33,11 +35,21 @@ class ReminderReceiver : BroadcastReceiver() {
         }.getOrNull()
 
         try {
-            showNotification(context, id, title, body)
+            if (intent.action == snoozeAction(context)) {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                runCatching { manager.cancel(id.hashCode()) }
+                val snoozeAt = System.currentTimeMillis() + 15 * 60_000L
+                val isBaseRepeating = repeat.lowercase() != "none"
+                val snoozeId = if (isBaseRepeating) "${id}__snooze" else id
+                scheduleReminder(context, snoozeId, title, body, snoozeAt, "none", noteId)
+                return
+            }
 
-            val nextTrigger = computeNextRepeatTrigger(repeat)
+            showNotification(context, id, title, body, noteId, repeat)
+
+            val nextTrigger = computeNextRepeatTrigger(repeat, scheduledMs)
             if (nextTrigger != null) {
-                scheduleReminder(context, id, title, body, nextTrigger, repeat)
+                scheduleReminder(context, id, title, body, nextTrigger, repeat, noteId)
             } else {
                 removeStoredReminder(context, id)
             }
@@ -55,8 +67,11 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_TITLE = "reminder_title"
         const val EXTRA_BODY = "reminder_body"
         const val EXTRA_REPEAT = "reminder_repeat"
+        const val EXTRA_NOTE_ID = "reminder_note_id"
+        const val EXTRA_TRIGGER_MS = "reminder_trigger_ms"
 
         private fun reminderAction(context: Context): String = "${context.packageName}.ACTION_REMINDER"
+        private fun snoozeAction(context: Context): String = "${context.packageName}.ACTION_SNOOZE_REMINDER"
         private fun shortcutAction(context: Context): String = "${context.packageName}.ACTION_SHORTCUT"
 
         fun ensureNotificationChannel(context: Context) {
@@ -72,7 +87,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 "ONEORA Reminders & Alarms",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Daily planner, medicine, bill, and document expiry reminders"
+                description = "Notes, daily digest, medicine, bill, and document expiry reminders"
                 enableLights(true)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 350L, 180L, 350L)
@@ -92,15 +107,30 @@ class ReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        fun showNotification(context: Context, id: String, title: String, body: String) {
+        fun showNotification(
+            context: Context,
+            id: String,
+            title: String,
+            body: String,
+            noteId: String = "",
+            repeat: String = "none"
+        ) {
             ensureNotificationChannel(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
+            val targetTool = when {
+                noteId == "__digest__" -> "oneoraDigest"
+                noteId.isNotBlank() -> "oneoraNote"
+                else -> "oneoraPlannerTab"
+            }
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 action = shortcutAction(context)
-                putExtra("shortcut_tool", "oneoraPlannerTab")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("shortcut_tool", targetTool)
+                if (noteId.isNotBlank()) {
+                    putExtra("shortcut_note_id", noteId)
+                }
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val contentPending = PendingIntent.getActivity(
                 context,
@@ -109,24 +139,40 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            val snoozeIntent = Intent(context, ReminderReceiver::class.java).apply {
+                action = snoozeAction(context)
+                data = Uri.parse("oneora://snooze/${Uri.encode(id)}")
+                putExtra(EXTRA_ID, id)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_BODY, body)
+                putExtra(EXTRA_REPEAT, repeat)
+                if (noteId.isNotBlank()) putExtra(EXTRA_NOTE_ID, noteId)
+            }
+            val snoozePending = PendingIntent.getBroadcast(
+                context,
+                (id.hashCode() xor 0x3C3C),
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_bell)
                 .setColor(0xFF5B3FD0.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setSound(soundUri)
                 .setVibrate(longArrayOf(0L, 350L, 180L, 350L))
                 .setAutoCancel(true)
                 .setContentIntent(contentPending)
-                .build()
+                .addAction(R.drawable.ic_notification_bell, "Snooze 15m", snoozePending)
 
             runCatching {
-                manager.notify(id.hashCode(), notification)
+                manager.notify(id.hashCode(), builder.build())
             }
         }
 
@@ -156,7 +202,9 @@ class ReminderReceiver : BroadcastReceiver() {
             id: String,
             title: String = "",
             body: String = "",
-            repeat: String = "none"
+            repeat: String = "none",
+            noteId: String = "",
+            triggerAtMillis: Long = 0L
         ): Intent {
             return Intent(context, ReminderReceiver::class.java).apply {
                 action = reminderAction(context)
@@ -165,6 +213,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (title.isNotEmpty()) putExtra(EXTRA_TITLE, title)
                 if (body.isNotEmpty()) putExtra(EXTRA_BODY, body)
                 putExtra(EXTRA_REPEAT, repeat)
+                if (noteId.isNotEmpty()) putExtra(EXTRA_NOTE_ID, noteId)
+                if (triggerAtMillis > 0L) putExtra(EXTRA_TRIGGER_MS, triggerAtMillis)
             }
         }
 
@@ -174,14 +224,15 @@ class ReminderReceiver : BroadcastReceiver() {
             title: String,
             body: String,
             triggerAtMillis: Long,
-            repeat: String
+            repeat: String,
+            noteId: String = ""
         ) {
             ensureNotificationChannel(context)
             val now = System.currentTimeMillis()
             val safeTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            val alarmIntent = buildAlarmIntent(context, id, title, body, repeat)
+            val alarmIntent = buildAlarmIntent(context, id, title, body, repeat, noteId, safeTrigger)
             val pending = PendingIntent.getBroadcast(
                 context,
                 id.hashCode(),
@@ -189,10 +240,16 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val targetTool = when {
+                noteId == "__digest__" -> "oneoraDigest"
+                noteId.isNotBlank() -> "oneoraNote"
+                else -> "oneoraPlannerTab"
+            }
             val showIntent = Intent(context, MainActivity::class.java).apply {
                 action = shortcutAction(context)
-                putExtra("shortcut_tool", "oneoraPlannerTab")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("shortcut_tool", targetTool)
+                if (noteId.isNotBlank()) putExtra("shortcut_note_id", noteId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val showPending = PendingIntent.getActivity(
                 context,
@@ -235,6 +292,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 .put("body", body)
                 .put("triggerAtMillis", safeTrigger)
                 .put("repeat", repeat)
+                .put("noteId", noteId)
                 .toString()
             prefs.edit().putString(id, record).apply()
         }
@@ -267,12 +325,13 @@ class ReminderReceiver : BroadcastReceiver() {
                     val body = obj.optString("body", "Scheduled reminder from ONEORA")
                     val trigger = obj.optLong("triggerAtMillis", 0L)
                     val repeat = obj.optString("repeat", "none")
+                    val noteId = obj.optString("noteId", "")
                     if (trigger > now) {
-                        scheduleReminder(context, id, title, body, trigger, repeat)
+                        scheduleReminder(context, id, title, body, trigger, repeat, noteId)
                     } else {
-                        val next = computeNextRepeatTrigger(repeat)
+                        val next = computeNextRepeatTrigger(repeat, trigger)
                         if (next != null) {
-                            scheduleReminder(context, id, title, body, next, repeat)
+                            scheduleReminder(context, id, title, body, next, repeat, noteId)
                         } else {
                             prefs.edit().remove(key).apply()
                         }
@@ -288,27 +347,24 @@ class ReminderReceiver : BroadcastReceiver() {
                 .apply()
         }
 
-        private fun computeNextRepeatTrigger(repeat: String): Long? {
-            val cal = Calendar.getInstance()
-            return when (repeat.lowercase()) {
-                "daily" -> {
-                    cal.add(Calendar.DAY_OF_YEAR, 1)
-                    cal.timeInMillis
-                }
-                "weekly" -> {
-                    cal.add(Calendar.WEEK_OF_YEAR, 1)
-                    cal.timeInMillis
-                }
-                "monthly" -> {
-                    cal.add(Calendar.MONTH, 1)
-                    cal.timeInMillis
-                }
-                "yearly" -> {
-                    cal.add(Calendar.YEAR, 1)
-                    cal.timeInMillis
-                }
-                else -> null
+        private fun computeNextRepeatTrigger(repeat: String, baseTriggerMillis: Long = System.currentTimeMillis()): Long? {
+            val field = when (repeat.lowercase()) {
+                "daily" -> Calendar.DAY_OF_YEAR
+                "weekly" -> Calendar.WEEK_OF_YEAR
+                "monthly" -> Calendar.MONTH
+                "yearly" -> Calendar.YEAR
+                else -> return null
             }
+            val now = System.currentTimeMillis()
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = if (baseTriggerMillis > 0L) baseTriggerMillis else now
+            }
+            var guard = 0
+            while (cal.timeInMillis <= now + 10_000L && guard < 1000) {
+                cal.add(field, 1)
+                guard++
+            }
+            return cal.timeInMillis
         }
     }
 }
