@@ -1134,13 +1134,72 @@
 
   var vhTabRestored = false;
 
+  var lettersLibPromise = null;
+
+  function loadLettersLib() {
+    if (global.OneoraLettersLib) return Promise.resolve(global.OneoraLettersLib);
+    if (lettersLibPromise) return lettersLibPromise;
+    lettersLibPromise = new Promise(function(resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "./oneora-letters-lib.js";
+      s.async = true;
+      s.onload = function() {
+        if (global.OneoraLettersLib) resolve(global.OneoraLettersLib);
+        else reject(new Error("Letters library failed to initialize"));
+      };
+      s.onerror = function() {
+        lettersLibPromise = null;
+        reject(new Error("Could not load Letters & Applications library"));
+      };
+      (document.head || document.documentElement).appendChild(s);
+    });
+    return lettersLibPromise;
+  }
+
+  function mountLettersLibrary(targetEl) {
+    if (!targetEl) return;
+    if (global.OneoraLettersLib && typeof global.OneoraLettersLib.mount === "function") {
+      global.OneoraLettersLib.mount(targetEl);
+      return;
+    }
+    targetEl.innerHTML =
+      '<div class="oneora-letters-wrap" data-pastel-cat="india">' +
+        '<div class="oneora-letters-loading">' +
+          '<div class="oneora-letters-spinner" aria-hidden="true"></div>' +
+          '<p>Loading Letters &amp; Applications...</p>' +
+        '</div>' +
+      '</div>';
+    loadLettersLib()
+      .then(function(lib) {
+        if (state.activeTab === "letter_drafts" && targetEl.isConnected) {
+          lib.mount(targetEl);
+        }
+      })
+      .catch(function() {
+        if (targetEl.isConnected) {
+          targetEl.innerHTML =
+            '<div class="oneora-letters-wrap" data-pastel-cat="india">' +
+              '<div class="oneora-letters-empty">' +
+                '<p class="oneora-letters-empty-title">Could not load template library</p>' +
+                '<button type="button" id="vhRetryLettersBtn" class="oneora-letters-reset-btn">Retry</button>' +
+              '</div>' +
+            '</div>';
+          var retryBtn = targetEl.querySelector("#vhRetryLettersBtn");
+          if (retryBtn) retryBtn.addEventListener("click", function() { mountLettersLibrary(targetEl); });
+        }
+      });
+  }
+
   function renderBody(root) {
     var bodyPanel = root.querySelector("#vhBodyPanel");
     if (!bodyPanel) return;
+    if (state.activeTab === "letter_drafts") {
+      mountLettersLibrary(bodyPanel);
+      return;
+    }
     var store = loadStore();
     var bodyHtml = "";
     if (state.activeTab === "voice_notes") bodyHtml = renderVoicePanel(store);
-    else if (state.activeTab === "letter_drafts") bodyHtml = renderLetterPanel(store);
     else bodyHtml = renderRemindersPanel();
     bodyPanel.innerHTML = bodyHtml;
     bindEvents(root);
@@ -1165,6 +1224,9 @@
 
     if (state.activeTab === "hub") {
       stopSpeechRecognition();
+      if (global.OneoraLettersLib && typeof global.OneoraLettersLib.unmount === "function") {
+        global.OneoraLettersLib.unmount();
+      }
       root.innerHTML =
         '<div class="oneora-tile-hub-grid is-wide-desktop pb-6">' +
           HELPER_TILES.map(function(t) {
@@ -1189,10 +1251,16 @@
       return;
     }
 
+    if (state.activeTab === "letter_drafts") {
+      stopSpeechRecognition();
+      root.innerHTML = '<div id="vhBodyPanel" class="pb-8" data-pastel-cat="india"></div>';
+      mountLettersLibrary(root.querySelector("#vhBodyPanel"));
+      return;
+    }
+
     var store = loadStore();
     var bodyHtml = "";
     if (state.activeTab === "voice_notes") bodyHtml = renderVoicePanel(store);
-    else if (state.activeTab === "letter_drafts") bodyHtml = renderLetterPanel(store);
     else bodyHtml = renderRemindersPanel();
 
     var meta = HELPER_TILES.find(function(t) { return t.id === state.activeTab; }) || HELPER_TILES[0];
@@ -1561,7 +1629,12 @@
 
   document.addEventListener("oneora:sectionchange", function(ev) {
     var sec = ev && ev.detail ? ev.detail.sectionId : "";
-    if (sec !== "oneoraVoiceHelperTool") stopSpeechRecognition();
+    if (sec !== "oneoraVoiceHelperTool") {
+      stopSpeechRecognition();
+      if (global.OneoraLettersLib && typeof global.OneoraLettersLib.unmount === "function") {
+        global.OneoraLettersLib.unmount();
+      }
+    }
   });
 
   global.OneoraVoiceHelper = {

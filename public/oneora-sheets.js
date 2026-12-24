@@ -127,6 +127,9 @@
     }
 
     clearInlineStyles(sheetEl, panel, backdrop);
+    sheetEl.style.visibility = "";
+    sheetEl.style.pointerEvents = "";
+    sheetEl.removeAttribute("aria-hidden");
     sheetEl.classList.remove("hidden");
     sheetEl.classList.add("flex", "oneora-sheet-managed");
     registerSheetWithNav(sheetEl, opts);
@@ -225,6 +228,9 @@
       clearInlineStyles(sheetEl, panel, backdrop);
       sheetEl.classList.add("hidden");
       sheetEl.classList.remove("flex");
+      sheetEl.style.visibility = "hidden";
+      sheetEl.style.pointerEvents = "none";
+      sheetEl.setAttribute("aria-hidden", "true");
       if (typeof onAfterClose === "function") onAfterClose();
       return;
     }
@@ -247,6 +253,9 @@
         clearInlineStyles(sheetEl, panel, backdrop);
         sheetEl.classList.add("hidden");
         sheetEl.classList.remove("flex");
+        sheetEl.style.visibility = "hidden";
+        sheetEl.style.pointerEvents = "none";
+        sheetEl.setAttribute("aria-hidden", "true");
         if (typeof onAfterClose === "function") onAfterClose();
       } finally {
         sheetEl._oneoraInCloseCall = false;
@@ -353,7 +362,7 @@
 
       if (backdrop && dy >= 0) {
         var progress = Math.min(1, dy / (panelHeight * 1.1));
-        backdrop.style.opacity = String(Math.max(0.12, 1 - progress * 0.88).toFixed(3));
+        backdrop.style.opacity = String(Math.max(0.45, 1 - progress * 0.55).toFixed(3));
       }
 
       var threshold = Math.min(136, panelHeight * 0.34);
@@ -458,6 +467,9 @@
       var obs = new MutationObserver(function () {
         var isHidden = sheetEl.classList.contains("hidden");
         if (wasHidden && !isHidden && !sheetEl.classList.contains("oneora-sheet-open") && !sheetEl.classList.contains("oneora-sheet-closing")) {
+          sheetEl.style.visibility = "";
+          sheetEl.style.pointerEvents = "";
+          sheetEl.removeAttribute("aria-hidden");
           var panel = findPanel(sheetEl);
           var backdrop = findBackdropLayer(sheetEl, panel);
           registerSheetWithNav(sheetEl, options || {});

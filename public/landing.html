@@ -1492,7 +1492,7 @@
             return;
           }
           gridEl.innerHTML = list.map(function (t) {
-            var directUrl = '/app?tool=' + encodeURIComponent(t.toolId) + (t.sub ? '&sub=' + encodeURIComponent(t.sub) : '');
+            var directUrl = '/app#tool=' + encodeURIComponent(t.slug);
             var seoUrl = '/tools/' + encodeURIComponent(t.slug) + '/';
             var tag = t.offline ? (t.phonePreferred ? 'Offline · Phone best' : 'Offline') : 'Needs internet';
             return (

@@ -97,7 +97,9 @@
     <script src="./oneora-utilities-safety.js" defer></script>
     <script src="./oneora-measure.js" defer></script>
     <script src="./oneora-sensors.js" defer></script>
+    <script src="./oneora-gps-pro.js" defer></script>
     <script src="./oneora-camtools.js" defer></script>
+    <script src="./oneora-games-plus.js" defer></script>
     <script src="./oneora-games.js" defer></script>
     <script src="./oneora-health.js" defer></script>
     <script src="./oneora-size-boost.js" defer></script>
@@ -109,6 +111,7 @@
     <script src="./oneora-smarthub.js" defer></script>
     <script src="./oneora-onboarding.js" defer></script>
     <script src="./oneora-permissions.js" defer></script>
+    <script src="./oneora-feature-reel.js" defer></script>
     <script src="./oneora-profile.js" defer></script>
 
     <style>
@@ -172,7 +175,8 @@
         var el = document.getElementById('oneoraSplash');
         if (!el) return;
         var q = window.location.search || '';
-        var deepLink = /(?:^|[?&])(shortcut|shared|open|tool|cat)=/.test(q);
+        var h = window.location.hash || '';
+        var deepLink = /(?:^|[?&])(shortcut|shared|open|tool|cat)=/.test(q) || /(?:^|[#&])tool=/.test(h);
         var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         function hide() {
           if (!el || el.dataset.done === '1') return;
@@ -665,6 +669,9 @@
             </button>
           </div>
 
+          <!-- Stage 6: 10-Second Slow-Motion Feature Reel Showcase -->
+          <div id="oneoraFeatureReelHost" class="oneora-feature-reel-host"></div>
+
           <!-- Safe Ad Slot 1: Home Bottom (Hidden when ADS_ENABLED=false or before CMP consent) -->
           <div id="homeAdSlotContainer" data-oneora-ad-slot="home" class="oneora-ad-slot hidden no-print"></div>
         </section>
@@ -672,40 +679,41 @@
         <!-- ================================================================
              STAGE 3 · PREMIUM CATEGORY SCREEN (Colour Header, Sticky Search, Popular Row & Purpose Sections)
              ================================================================ -->
-        <section id="pastelCategoryScreen" data-pastel-cat="pdf" class="tab-content hidden flex-col max-w-3xl lg:max-w-4xl mx-auto space-y-4">
-          <div id="pastelCatHeader" class="pastel-cat-header is-sticky-header space-y-3">
-            <!-- Always-visible top bar (expands cleanly with compact title on scroll) -->
-            <div class="flex items-center justify-between gap-2.5 relative z-[1]">
-              <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <button type="button" id="pastelCatBackBtn" aria-label="Back to Home" class="pastel-back-circle">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <div class="pastel-cat-compact-bar flex items-center gap-2 min-w-0">
-                  <span id="pastelCatCompactIcon" class="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#17131F]/80 flex items-center justify-center shrink-0 text-[var(--cat-accent)] shadow-xs" aria-hidden="true"></span>
-                  <span id="pastelCatCompactTitle" class="text-sm sm:text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">PDF Studio</span>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2 shrink-0">
-                <span id="pastelCatCountText" class="text-xs font-extrabold tabular-nums text-[var(--cat-accent)] px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-[#17131F]/55">0 tools</span>
-                <!-- Segmented Grid / List Control (remembered in localStorage) -->
-                <div id="pastelCatViewSegment" data-active-view="grid" role="group" aria-label="Layout view" class="oneora-seg-control">
-                  <span id="pastelCatSegmentThumb" class="oneora-seg-thumb" aria-hidden="true"></span>
-                  <button type="button" data-cat-view="grid" aria-label="Grid view" aria-pressed="true" title="Grid view" class="oneora-seg-btn is-active">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                    <span class="hidden sm:inline">Grid</span>
-                  </button>
-                  <button type="button" data-cat-view="list" aria-label="List view" aria-pressed="false" title="List view" class="oneora-seg-btn">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
-                    <span class="hidden sm:inline">List</span>
-                  </button>
-                </div>
-                <button type="button" id="pastelCatViewToggleBtn" aria-label="Switch view" aria-pressed="false" class="hidden" aria-hidden="true">
-                  <svg id="pastelCatIconGrid" class="hidden" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                  <svg id="pastelCatIconList" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
-                </button>
+        <section id="pastelCategoryScreen" data-pastel-cat="pdf" class="tab-content hidden flex-col max-w-3xl lg:max-w-4xl mx-auto space-y-3">
+          <!-- Fixed-height Sticky Compact Bar (zero layout height change on scroll) -->
+          <div id="pastelCatStickyBar" class="pastel-cat-sticky-bar flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <button type="button" id="pastelCatBackBtn" aria-label="Back to Home" class="pastel-back-circle">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <div class="pastel-cat-compact-bar flex items-center gap-2 min-w-0">
+                <span id="pastelCatCompactIcon" class="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#17131F]/80 flex items-center justify-center shrink-0 text-[var(--cat-accent)] shadow-xs" aria-hidden="true"></span>
+                <span id="pastelCatCompactTitle" class="text-sm sm:text-base font-extrabold text-[#2B2236] dark:text-[#F5EEFF] truncate">PDF Studio</span>
               </div>
             </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span id="pastelCatCountText" class="text-xs font-extrabold tabular-nums text-[var(--cat-accent)] px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#17131F]/65">0 tools</span>
+              <!-- Segmented Grid / List Control (remembered in localStorage) -->
+              <div id="pastelCatViewSegment" data-active-view="grid" role="group" aria-label="Layout view" class="oneora-seg-control">
+                <span id="pastelCatSegmentThumb" class="oneora-seg-thumb" aria-hidden="true"></span>
+                <button type="button" data-cat-view="grid" aria-label="Grid view" aria-pressed="true" title="Grid view" class="oneora-seg-btn is-active">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                  <span class="hidden sm:inline">Grid</span>
+                </button>
+                <button type="button" data-cat-view="list" aria-label="List view" aria-pressed="false" title="List view" class="oneora-seg-btn">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+                  <span class="hidden sm:inline">List</span>
+                </button>
+              </div>
+              <button type="button" id="pastelCatViewToggleBtn" aria-label="Switch view" aria-pressed="false" class="hidden" aria-hidden="true">
+                <svg id="pastelCatIconGrid" class="hidden" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <svg id="pastelCatIconList" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="pastelCatHeader" class="pastel-cat-header space-y-3">
 
             <!-- Collapsible Large Colour Hero Row with Big Glass Icon & Count -->
             <div class="pastel-cat-hero-block relative z-[1]">
@@ -732,23 +740,13 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
-
-            <!-- Interactive Filter Controls (Single Accent Colour per Category) -->
-            <div id="pastelCatFilterChips" role="tablist" aria-label="Filter tools" class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 relative z-[1]">
-              <button type="button" role="tab" aria-selected="true" data-cat-filter="all" data-i18n="catFilterAll" class="pastel-cat-filter-chip is-active">All</button>
-              <button type="button" role="tab" aria-selected="false" data-cat-filter="popular" data-i18n="catFilterPopular" class="pastel-cat-filter-chip">Popular</button>
-              <button type="button" role="tab" aria-selected="false" data-cat-filter="pinned" data-i18n="catFilterPinned" class="pastel-cat-filter-chip">Pinned</button>
-              <button type="button" role="tab" aria-selected="false" data-cat-filter="offline" data-i18n="catFilterOffline" class="pastel-cat-filter-chip">Offline</button>
-              <button type="button" role="tab" aria-selected="false" data-cat-filter="online" data-i18n="catFilterOnline" class="pastel-cat-filter-chip col-span-2 sm:col-span-1">Needs internet</button>
-            </div>
           </div>
 
-          <!-- Horizontal Popular Row inside Category Screen -->
-          <div id="pastelCatPopularSection" class="space-y-2.5 hidden">
+          <!-- Horizontal Popular Row inside Category Screen (shown only with 3+ popular tools, no count bubble) -->
+          <div id="pastelCatPopularSection" class="space-y-2 hidden">
             <div class="oneora-cat-section-head">
               <span class="oneora-cat-accent-bar" aria-hidden="true"></span>
               <h3 class="oneora-cat-section-title" data-i18n="catPopularHeading">Popular</h3>
-              <span id="pastelCatPopularCount" class="oneora-cat-section-count tabular-nums">0</span>
             </div>
             <div id="pastelCatPopularRow" class="oneora-fav-carousel hide-scrollbar pb-1.5"></div>
           </div>
@@ -2834,7 +2832,7 @@
           </div>
 
           <!-- Rename File Modal -->
-          <div id="myFilesRenameModal" class="hidden fixed inset-0 z-[74] items-center justify-center bg-[#2B2236]/45 dark:bg-black/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="myFilesRenameTitle">
+          <div id="myFilesRenameModal" class="hidden fixed inset-0 z-[74] items-center justify-center oneora-solid-scrim p-4" role="dialog" aria-modal="true" aria-labelledby="myFilesRenameTitle">
             <div class="w-full max-w-sm bg-white dark:bg-[#221C2E] rounded-[28px] border border-[var(--oneora-border)] p-5 shadow-2xl space-y-4">
               <h3 id="myFilesRenameTitle" class="text-[17px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">Rename File</h3>
               <input type="text" id="myFilesRenameInput" class="pastel-pill-input w-full text-sm font-bold" placeholder="Enter new file name" />
@@ -2846,7 +2844,7 @@
           </div>
 
           <!-- Inline Preview Modal (Images, Text, Reports) -->
-          <div id="myFilesPreviewModal" class="hidden fixed inset-0 z-[73] items-end sm:items-center justify-center bg-[#2B2236]/50 dark:bg-black/75 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="myFilesPreviewTitle">
+          <div id="myFilesPreviewModal" class="hidden fixed inset-0 z-[73] items-end sm:items-center justify-center oneora-solid-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="myFilesPreviewTitle">
             <div class="w-full max-w-xl bg-white dark:bg-[#221C2E] rounded-t-[30px] sm:rounded-[30px] border border-[var(--oneora-border)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
               <div class="flex items-center justify-between gap-3 shrink-0">
                 <div class="min-w-0">
@@ -3153,7 +3151,7 @@
 
           <!-- Document Expiry "Add reminder" Bottom Sheet -->
           <div id="vaultExpirySheet" class="hidden fixed inset-0 z-[65] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="vaultExpirySheetTitle">
-            <div id="vaultExpirySheetBackdrop" class="absolute inset-0 bg-[#2B2236]/45 dark:bg-black/65 backdrop-blur-xs"></div>
+            <div id="vaultExpirySheetBackdrop" class="absolute inset-0 oneora-solid-scrim"></div>
             <div class="relative z-10 w-full max-w-md bg-white dark:bg-[#221C2E] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4">
               <div class="w-10 h-1.5 rounded-full bg-[#2B2236]/15 dark:bg-[#F5EEFF]/20 mx-auto sm:hidden"></div>
               <div class="flex items-center justify-between gap-3">
@@ -3204,7 +3202,7 @@
           </div>
 
           <!-- PDF Metadata Inspector & Editor Modal inside Document Center -->
-          <div id="vaultPdfMetaModal" class="hidden fixed inset-0 z-[70] items-end sm:items-center justify-center bg-[#2B2236]/45 dark:bg-black/70 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="vaultPdfMetaTitle">
+          <div id="vaultPdfMetaModal" class="hidden fixed inset-0 z-[70] items-end sm:items-center justify-center oneora-solid-scrim p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="vaultPdfMetaTitle">
             <div class="w-full max-w-lg bg-white dark:bg-[#221C2E] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
               <div class="w-10 h-1.5 rounded-full bg-[#2B2236]/15 dark:bg-[#F5EEFF]/20 mx-auto sm:hidden"></div>
               <div class="flex items-start justify-between gap-3">
@@ -5617,7 +5615,7 @@
       </aside>
 
       <!-- Display Settings Bottom Sheet (4 Reading Themes + Brightness + Orientation Lock) -->
-      <div id="urDisplaySheet" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-3">
+      <div id="urDisplaySheet" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center oneora-solid-scrim p-3">
         <div class="w-full max-w-md rounded-[30px] bg-white dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] p-5 space-y-4 shadow-2xl">
           <div class="flex items-center justify-between">
             <h3 class="text-base font-extrabold">Reading Display</h3>
@@ -5812,7 +5810,7 @@
 
     <!-- Profile Bottom Sheet: Rate & Review (BOTH Play Store & Private Feedback ALWAYS shown for all ratings 1-5) -->
     <div id="oneoraRateSheet" class="hidden fixed inset-0 z-[112] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="oneoraRateSheetHeadline">
-      <div id="oneoraRateSheetBackdrop" class="absolute inset-0 bg-[#2B2236]/45 dark:bg-black/70 backdrop-blur-xs"></div>
+      <div id="oneoraRateSheetBackdrop" class="absolute inset-0 oneora-solid-scrim"></div>
       <div class="relative z-10 w-full max-w-md bg-white dark:bg-[#221C2E] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4">
         <div class="w-10 h-1.5 rounded-full bg-[#2B2236]/15 dark:bg-[#F5EEFF]/20 mx-auto sm:hidden"></div>
         <div class="flex items-start justify-between gap-3">
@@ -5860,7 +5858,7 @@
 
     <!-- Smart Once-Only Play Store Review Prompt (Triggered ONLY after 3+ completed tasks; Never on app start; Maybe later = 14 days) -->
     <div id="oneoraReviewPromptModal" class="hidden fixed inset-0 z-[113] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="oneoraReviewPromptTitle">
-      <div id="oneoraReviewPromptBackdrop" class="absolute inset-0 bg-[#2B2236]/45 dark:bg-black/70 backdrop-blur-xs"></div>
+      <div id="oneoraReviewPromptBackdrop" class="absolute inset-0 oneora-solid-scrim"></div>
       <div class="relative z-10 w-full max-w-md bg-white dark:bg-[#221C2E] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl text-center space-y-4">
         <div class="w-14 h-14 rounded-[22px] bg-[#FFF1A8] dark:bg-[#3A3219] text-[#A16207] dark:text-[#FDE68A] mx-auto flex items-center justify-center text-2xl shadow-sm">★</div>
         <div class="space-y-1">
@@ -5877,7 +5875,7 @@
 
     <!-- What's New Changelog Bottom Sheet -->
     <div id="oneoraChangelogSheet" class="hidden fixed inset-0 z-[112] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="oneoraChangelogTitle">
-      <div id="oneoraChangelogBackdrop" class="absolute inset-0 bg-[#2B2236]/45 dark:bg-black/70 backdrop-blur-xs"></div>
+      <div id="oneoraChangelogBackdrop" class="absolute inset-0 oneora-solid-scrim"></div>
       <div class="relative z-10 w-full max-w-md bg-white dark:bg-[#221C2E] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
         <div class="w-10 h-1.5 rounded-full bg-[#2B2236]/15 dark:bg-[#F5EEFF]/20 mx-auto sm:hidden"></div>
         <div class="flex items-center justify-between gap-3">
@@ -6164,7 +6162,7 @@
 
     <!-- Settings > Diagnostics Modal (Device Capabilities & Last 20 Local Errors) -->
     <div id="oneoraDiagnosticsModal" class="hidden fixed inset-0 z-[114] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="oneoraDiagTitle">
-      <div id="oneoraDiagBackdrop" class="absolute inset-0 bg-[#2B2236]/50 dark:bg-black/75"></div>
+      <div id="oneoraDiagBackdrop" class="absolute inset-0 oneora-solid-scrim"></div>
       <div class="relative z-10 w-full max-w-lg bg-white dark:bg-[#221C2E] text-[#2B2236] dark:text-[#F5EEFF] rounded-t-[32px] sm:rounded-[32px] border border-[var(--oneora-border)] p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[86vh] overflow-y-auto">
         <div class="flex items-center justify-between gap-3">
           <div>

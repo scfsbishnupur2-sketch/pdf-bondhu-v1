@@ -1086,10 +1086,7 @@ export function getSeoToolBySlug(slug: string): OneoraSeoTool | undefined {
 }
 
 export function getToolAppUrl(tool: OneoraSeoTool): string {
-  const qs = new URLSearchParams();
-  qs.set('tool', tool.toolId);
-  if (tool.sub) qs.set('sub', tool.sub);
-  return `/app?${qs.toString()}`;
+  return `/app#tool=${encodeURIComponent(tool.slug)}`;
 }
 
 function escHtml(input: string): string {

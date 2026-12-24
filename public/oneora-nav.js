@@ -13,6 +13,9 @@
   var SWIPE_MIN_DX = 68;
 
   var layers = [];
+  if (typeof global.history !== "undefined" && "scrollRestoration" in global.history) {
+    try { global.history.scrollRestoration = "manual"; } catch (e) {}
+  }
   var isPopping = false;
   var lastExitBackMs = 0;
   var isHomeChecker = null;

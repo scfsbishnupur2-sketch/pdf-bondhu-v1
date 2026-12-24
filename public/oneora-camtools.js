@@ -726,15 +726,18 @@
     };
   }
 
-  function buildMapTileUrl(tile, style) {
-    if (style === "satellite") {
-      return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + tile.z + "/" + tile.y + "/" + tile.x;
+  function buildMapTileUrl(tile) {
+    // Stage 4: NEVER load unconfigured Carto/Esri tiles that return "API KEY REQUIRED".
+    // Real map tiles load ONLY when MAP_TILE_URL / proxy provider is explicitly configured.
+    if (global.OneoraGpsPro && typeof global.OneoraGpsPro.getTileUrl === "function") {
+      return global.OneoraGpsPro.getTileUrl(tile) || "";
     }
-    return "https://a.basemaps.cartocdn.com/rastertiles/voyager/" + tile.z + "/" + tile.x + "/" + tile.y + ".png";
+    return "";
   }
 
   function loadMapThumbnail(lat, lon) {
     if (!gpsState.showMapThumb || lat == null || lon == null || !navigator.onLine) {
+      gpsState.mapTileUrl = "";
       gpsState.mapTileReady = false;
       updateGpsOverlay();
       return;
@@ -743,6 +746,23 @@
     gpsState.mapPinFracX = tile.fracX;
     gpsState.mapPinFracY = tile.fracY;
     var url = buildMapTileUrl(tile, gpsState.mapStyle);
+    if (!url) {
+      gpsState.mapTileUrl = "";
+      gpsState.mapTileImg = null;
+      gpsState.mapTileReady = false;
+      updateGpsOverlay();
+      return;
+    }
+    var cached = global.OneoraGpsPro && typeof global.OneoraGpsPro.getCachedTile === "function"
+      ? global.OneoraGpsPro.getCachedTile(url)
+      : null;
+    if (cached) {
+      gpsState.mapTileUrl = url;
+      gpsState.mapTileImg = cached;
+      gpsState.mapTileReady = true;
+      updateGpsOverlay();
+      return;
+    }
     if (url === gpsState.mapTileUrl && gpsState.mapTileReady) {
       updateGpsOverlay();
       return;
@@ -754,6 +774,9 @@
     img.crossOrigin = "anonymous";
     img.onload = function() {
       if (gpsState.mapTileUrl !== url) return;
+      if (global.OneoraGpsPro && typeof global.OneoraGpsPro.cacheTile === "function") {
+        global.OneoraGpsPro.cacheTile(url, img);
+      }
       gpsState.mapTileImg = img;
       gpsState.mapTileReady = true;
       updateGpsOverlay();
@@ -1624,9 +1647,38 @@
       }
     }
 
+    var pro = global.OneoraGpsPro;
+    var projectName = m.project || (pro ? pro.getActiveProjectName() : "Default Project");
+    var preset = pro ? pro.getPreset(projectName) : null;
+    var plusCode = (hasFix && pro) ? pro.encodePlusCode(nLat, nLon, 10) : "";
+    var tzStr = pro ? pro.getTimeZoneShort() : "";
+    var sensors = pro ? pro.readHardwareSensors() : { magUt: null, pressureHpa: null };
+    var weatherStr = (hasFix && pro && preset && preset.showWeather) ? pro.getCachedWeatherString(nLat, nLon) : "";
+    var photoNumber = m.photoNumber || (preset ? preset.nextNumber : 1);
+    var personName = m.person !== undefined ? String(m.person || "") : (preset ? String(preset.person || "") : "");
+    var effectiveTpl = m.template || (preset ? preset.template : template);
+    if (effectiveTpl === "field") effectiveTpl = "report";
+    var effectiveTheme = m.theme || (preset ? preset.theme : "dark");
+    var effectiveNote = note || (preset && preset.keepSameNote ? String(preset.note || "") : "");
+    var effectiveSize = m.stampSize || (preset ? preset.stampSize : stampSize);
+    var effectivePos = m.position || (preset ? preset.position : position);
+    var coordFmt = preset ? preset.coordFormat : "dec";
+    if (coordFmt === "dms" && dmsStr) decStr = dmsStr;
+    else if (coordFmt === "both" && dmsStr) decStr = decStr + "  ·  " + dmsStr;
+
     return {
       capturedAt: now.getTime(),
       dateStr: dateStr,
+      tzStr: tzStr,
+      plusCode: plusCode,
+      project: projectName,
+      person: personName,
+      photoNumber: photoNumber,
+      weatherStr: weatherStr,
+      magUt: sensors.magUt,
+      pressureHpa: sensors.pressureHpa,
+      preset: preset,
+      theme: effectiveTheme,
       hasFix: hasFix,
       lat: nLat,
       lon: nLon,
@@ -1650,10 +1702,10 @@
       headline: headline,
       address: extraAddress,
       fullAddress: rawAddr,
-      note: note,
-      template: template,
-      position: position,
-      stampSize: stampSize,
+      note: effectiveNote,
+      template: effectiveTpl,
+      position: effectivePos,
+      stampSize: effectiveSize,
       mapStyle: mapStyle,
       showAddress: showAddr,
       showMapThumb: showMapThumb,
@@ -1808,9 +1860,9 @@
 
     var pinLeft = (gpsState.mapPinFracX * 100).toFixed(1) + "%";
     var pinTop = (gpsState.mapPinFracY * 100).toFixed(1) + "%";
-    var mapAttr = gpsState.mapStyle === "satellite" ? "Esri" : "©OSM";
-    var isOnlineNow = !(navigator && navigator.onLine === false);
+    var mapAttr = gpsState.mapStyle === "satellite" ? "Esri" : "Map";
     var thumbHtml = "";
+    var activeTheme = s.theme || "dark";
     if (gpsState.showMapThumb && gpsState.mapTileReady && gpsState.mapTileUrl) {
       thumbHtml =
         '<div class="w-[72px] h-[72px] sm:w-[84px] sm:h-[84px] rounded-xl overflow-hidden border border-white/30 shrink-0 relative bg-slate-900 shadow-inner">' +
@@ -1818,74 +1870,90 @@
           '<span style="left:' + pinLeft + ';top:' + pinTop + ';" class="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"><span class="block w-3 h-3 rounded-full bg-[#E11D48] border-2 border-white shadow-md"></span></span>' +
           '<span class="absolute bottom-0 right-0 px-1 text-[7px] font-bold bg-black/65 text-white/85">' + mapAttr + '</span>' +
         '</div>';
-    } else if (gpsState.showMapThumb && isOnlineNow && s.hasFix) {
-      thumbHtml =
-        '<div class="w-[72px] h-[72px] sm:w-[84px] sm:h-[84px] rounded-xl border border-white/25 shrink-0 bg-slate-900/90 relative overflow-hidden flex flex-col items-center justify-center text-[9px] text-white/80 text-center p-1">' +
-          '<div class="absolute inset-y-0 left-1/2 w-px bg-white/15"></div>' +
-          '<div class="absolute inset-x-0 top-1/2 h-px bg-white/15"></div>' +
-          '<span class="relative z-10 w-2.5 h-2.5 rounded-full bg-[#E11D48] border-2 border-white mb-1"></span>' +
-          '<span class="relative z-10 font-extrabold text-[8.5px]">' + escHtml(tr("gpsToggleMap", "Map")) + '</span>' +
-        '</div>';
+    } else if (global.OneoraGpsPro && typeof global.OneoraGpsPro.buildLocationCardHtml === "function") {
+      thumbHtml = global.OneoraGpsPro.buildLocationCardHtml(s, activeTheme, 74);
     }
 
-    var sizeScaleCls = gpsState.stampSize === "small"
+    var th = (global.OneoraGpsPro && global.OneoraGpsPro.getThemePalette(activeTheme)) || { bg: "rgba(12,16,28,0.86)", border: "rgba(255,255,255,0.2)", text: "#FFFFFF", accent: "#67E8F9", sub: "rgba(255,255,255,0.8)", note: "#FBBF24" };
+    var pr = s.preset || {};
+    var sizeScaleCls = s.stampSize === "small"
       ? " text-[10px] opacity-95"
-      : gpsState.stampSize === "large"
+      : s.stampSize === "large"
         ? " text-[12px]"
         : " text-[11px]";
     var nextClass = "";
     var nextHtml = "";
     var brandInlineChip = s.showBrand
-      ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/12 text-[8.5px] font-extrabold text-[#DCE4FF] shrink-0">' + buildOneoraBrandSvg(11) + '<span>ONEORA</span></span>'
+      ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/12 text-[8.5px] font-extrabold shrink-0" style="color:' + th.text + '">' + buildOneoraBrandSvg(11) + '<span>ONEORA</span></span>'
+      : '';
+    var numChip = (pr.showNumbering !== false && global.OneoraGpsPro)
+      ? '<span class="font-extrabold tabular-nums text-[10px]" style="color:' + th.accent + '">' + escHtml(global.OneoraGpsPro.formatPhotoNumber(s.photoNumber || 1)) + '</span>'
       : '';
 
-    if (gpsState.template === "minimal") {
-      nextClass = "oneora-gps-stamp-card ml-auto max-w-[92%] rounded-2xl text-white px-3.5 py-2.5 leading-snug pointer-events-none" + sizeScaleCls;
+    var styleAttr = ' style="background:' + th.bg + ';border:1px solid ' + th.border + ';color:' + th.text + ';"';
+
+    if (s.template === "minimal") {
+      nextClass = "ml-auto max-w-[92%] rounded-2xl px-3.5 py-2.5 leading-snug pointer-events-none shadow-lg" + sizeScaleCls;
       nextHtml =
-        '<div class="flex items-center justify-between gap-2 mb-0.5">' +
-          '<span class="font-extrabold text-[#67E8F9] truncate">' + escHtml(s.villageLine) + '</span>' +
-          brandInlineChip +
-        '</div>' +
-        (s.districtState ? '<div class="font-semibold text-white/90 text-[10.5px] truncate">' + escHtml(s.districtState) + '</div>' : '') +
-        (s.note ? '<div class="font-extrabold text-[#FBBF24] truncate">' + escHtml(s.note) + '</div>' : '') +
-        '<div class="font-bold tabular-nums text-white/95">' + escHtml(s.decStr) + '</div>' +
-        (gpsState.showTelemetry ? '<div class="text-white/75 tabular-nums text-[10px]">' + escHtml(tr("gpsAltShort", "Alt")) + ' ' + escHtml(s.altStr) + ' · ' + escHtml(s.hdgStr) + '</div>' : '') +
-        '<div class="text-white/75 tabular-nums text-[10px] mt-0.5">' + escHtml(s.dateStr) + '</div>';
-    } else if (gpsState.template === "field") {
-      nextClass = "w-full rounded-2xl bg-slate-950/90 border border-white/18 text-white p-3 leading-snug pointer-events-none shadow-lg" + sizeScaleCls;
+        '<div' + styleAttr + ' class="rounded-2xl px-3 py-2 space-y-0.5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="font-extrabold truncate" style="color:' + th.accent + '">' + escHtml(s.villageName || s.villageLine) + '</span>' +
+            brandInlineChip +
+          '</div>' +
+          (s.note ? '<div class="font-extrabold truncate" style="color:' + th.note + '">' + escHtml(s.note) + '</div>' : '') +
+          '<div class="font-bold tabular-nums">' + escHtml(s.decStr) + '</div>' +
+          (s.plusCode && pr.showPlusCode !== false ? '<div class="text-[9.5px] font-bold tabular-nums" style="color:' + th.sub + '">' + escHtml(s.plusCode) + '</div>' : '') +
+          '<div class="text-[10px] tabular-nums" style="color:' + th.sub + '">' + escHtml(s.dateStr + (s.tzStr && pr.showTz !== false ? " " + s.tzStr : "")) + '</div>' +
+        '</div>';
+    } else if (s.template === "compact") {
+      nextClass = "w-full rounded-2xl leading-snug pointer-events-none shadow-lg" + sizeScaleCls;
       nextHtml =
-        '<div class="flex items-center gap-3">' +
+        '<div' + styleAttr + ' class="rounded-xl px-3 py-2 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex items-center gap-1.5">' + numChip + '<span class="font-extrabold truncate">' + escHtml(s.villageName || s.villageLine) + '</span></div>' +
+            '<div class="text-[9.5px] tabular-nums truncate" style="color:' + th.sub + '">' + escHtml(s.decStr + (s.plusCode && pr.showPlusCode !== false ? " · " + s.plusCode : "")) + '</div>' +
+          '</div>' +
+          '<div class="text-right shrink-0">' +
+            brandInlineChip +
+            '<div class="text-[9px] tabular-nums mt-0.5" style="color:' + th.sub + '">' + escHtml(s.dateStr) + '</div>' +
+          '</div>' +
+        '</div>';
+    } else if (s.template === "report" || s.template === "field") {
+      nextClass = "w-full rounded-2xl leading-snug pointer-events-none shadow-lg" + sizeScaleCls;
+      nextHtml =
+        '<div' + styleAttr + ' class="rounded-2xl p-3 flex items-center gap-3">' +
           thumbHtml +
           '<div class="min-w-0 flex-1 space-y-0.5">' +
             '<div class="flex items-center justify-between gap-2">' +
-              '<span class="font-extrabold text-xs text-[#38BDF8] truncate">' + escHtml(s.note || tr("gpsTplField", "Field Survey")) + '</span>' +
+              '<span class="font-extrabold text-[11px] truncate" style="color:' + th.accent + '">' + escHtml((pr.showProject !== false ? s.project : "") + (pr.showNumbering !== false && global.OneoraGpsPro ? " " + global.OneoraGpsPro.formatPhotoNumber(s.photoNumber || 1) : "")) + '</span>' +
               brandInlineChip +
             '</div>' +
-            '<div class="font-extrabold text-white text-[11.5px] truncate">' + escHtml(s.villageLine) + '</div>' +
-            (s.districtState ? '<div class="text-[10.5px] font-bold text-[#DCE4FF] truncate">' + escHtml(s.districtState) + '</div>' : '') +
-            (s.address ? '<div class="text-[10px] font-medium text-white/80 line-clamp-1">' + escHtml(s.address) + '</div>' : '') +
-            '<div class="font-extrabold tabular-nums text-white">' + escHtml(s.decStr) + '</div>' +
-            '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(s.dmsStr) + '</div>' +
-            (gpsState.showTelemetry ? '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(tr("gpsAltShort", "Alt")) + ' ' + escHtml(s.altStr) + ' · ' + escHtml(tr("gpsAccShort", "Acc")) + ' ' + escHtml(s.accStr) + ' · ' + escHtml(s.hdgStr) + '</div>' : '') +
-            '<div class="text-[9.5px] tabular-nums text-white/75">' + escHtml(s.dateStr) + '</div>' +
+            '<div class="font-extrabold text-[11.5px] truncate">' + escHtml(s.villageLine) + '</div>' +
+            (s.districtState && pr.showShortAddr !== false ? '<div class="text-[10px] font-bold truncate" style="color:' + th.sub + '">' + escHtml(s.districtState) + '</div>' : '') +
+            (s.address && pr.showFullAddr ? '<div class="text-[9.5px] line-clamp-1" style="color:' + th.sub + '">' + escHtml(s.address) + '</div>' : '') +
+            (s.note && pr.showNote !== false ? '<div class="text-[10px] font-bold truncate" style="color:' + th.note + '">' + escHtml(s.note) + '</div>' : '') +
+            (s.person && pr.showPerson !== false ? '<div class="text-[9.5px] font-bold truncate" style="color:' + th.sub + '">' + escHtml(s.person) + '</div>' : '') +
+            '<div class="font-extrabold tabular-nums text-[10.5px]">' + escHtml(s.decStr) + '</div>' +
+            (s.plusCode && pr.showPlusCode !== false ? '<div class="text-[9.5px] font-bold tabular-nums" style="color:' + th.accent + '">Plus: ' + escHtml(s.plusCode) + '</div>' : '') +
+            '<div class="text-[9.5px] tabular-nums" style="color:' + th.sub + '">' + escHtml(s.dateStr + (s.tzStr && pr.showTz !== false ? " " + s.tzStr : "") + (s.weatherStr ? " · " + s.weatherStr : "")) + '</div>' +
           '</div>' +
         '</div>';
     } else {
-      nextClass = "oneora-gps-stamp-card w-full rounded-2xl text-white p-2.5 sm:p-3 leading-snug pointer-events-none" + sizeScaleCls;
+      nextClass = "w-full rounded-2xl leading-snug pointer-events-none shadow-lg" + sizeScaleCls;
       nextHtml =
-        '<div class="flex items-center gap-2.5">' +
+        '<div' + styleAttr + ' class="rounded-2xl p-2.5 sm:p-3 flex items-center gap-2.5">' +
           thumbHtml +
           '<div class="min-w-0 flex-1 space-y-0.5">' +
             '<div class="flex items-center justify-between gap-2">' +
-              '<span class="font-extrabold text-[11.5px] text-white truncate">' + escHtml(s.villageLine) + '</span>' +
+              '<div class="flex items-center gap-1.5 min-w-0">' + numChip + '<span class="font-extrabold text-[11.5px] truncate">' + escHtml(s.villageLine) + '</span></div>' +
               brandInlineChip +
             '</div>' +
-            (s.districtState ? '<div class="text-[10.5px] font-bold text-[#93C5FD] truncate">' + escHtml(s.districtState) + '</div>' : '') +
-            (s.note ? '<div class="text-[10.5px] font-bold text-[#FBBF24] truncate">' + escHtml(s.note) + '</div>' : '') +
-            (s.address ? '<div class="text-[10px] font-medium text-white/85 line-clamp-1">' + escHtml(s.address) + '</div>' : '') +
-            '<div class="font-extrabold tabular-nums text-[10.5px] text-white">' + escHtml(s.decStr) + '</div>' +
-            (gpsState.showTelemetry ? '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(tr("gpsAltShort", "Alt")) + ' ' + escHtml(s.altStr) + ' · ' + escHtml(s.hdgStr) + ' · ' + escHtml(s.accStr) + '</div>' : '') +
-            '<div class="text-[9.5px] tabular-nums text-white/80">' + escHtml(s.dateStr) + '</div>' +
+            (s.districtState && pr.showShortAddr !== false ? '<div class="text-[10px] font-bold truncate" style="color:' + th.accent + '">' + escHtml(s.districtState) + '</div>' : '') +
+            (s.note && pr.showNote !== false ? '<div class="text-[10px] font-bold truncate" style="color:' + th.note + '">' + escHtml(s.note) + '</div>' : '') +
+            (s.person && pr.showPerson !== false ? '<div class="text-[9.5px] font-bold truncate" style="color:' + th.sub + '">' + escHtml(s.person) + '</div>' : '') +
+            '<div class="font-extrabold tabular-nums text-[10.5px]">' + escHtml(s.decStr) + '</div>' +
+            (s.plusCode && pr.showPlusCode !== false ? '<div class="text-[9.5px] font-bold tabular-nums" style="color:' + th.sub + '">' + escHtml(s.plusCode) + '</div>' : '') +
+            '<div class="text-[9.5px] tabular-nums" style="color:' + th.sub + '">' + escHtml(s.dateStr + (s.tzStr && pr.showTz !== false ? " " + s.tzStr : "") + (s.weatherStr ? " · " + s.weatherStr : "")) + '</div>' +
           '</div>' +
         '</div>';
     }
@@ -1898,51 +1966,69 @@
 
   function burnGpsStampOntoSource(sourceEl, srcW, srcH, mirrorX, burnOpts) {
     var opts = burnOpts && typeof burnOpts === "object" ? burnOpts : {};
-    var isLowRam = Boolean(global.OneoraCapabilities && global.OneoraCapabilities.isLowRam);
-    var safeMaxEdge = isLowRam ? 4096 : 8192;
-    var downScale = Math.min(1, safeMaxEdge / Math.max(srcW, srcH));
-    var w = Math.max(320, Math.round(srcW * downScale));
-    var h = Math.max(320, Math.round(srcH * downScale));
+    var pro = global.OneoraGpsPro;
+    // Stage 4: Full high-res output — NEVER below 2400px long edge, capped at 4000px.
+    // Graceful downscale ladder runs ONLY if memory allocation fails on low-RAM phones.
+    var natLong = Math.max(srcW || 1, srcH || 1);
+    var targetLong = Math.min(4000, Math.max(2400, natLong));
+    var ladder = [targetLong, 3200, 2400, 1600];
+    var w = Math.max(320, Math.round(srcW * (targetLong / natLong)));
+    var h = Math.max(320, Math.round(srcH * (targetLong / natLong)));
+    var canvas = null;
+    var ctx = null;
+    for (var li = 0; li < ladder.length; li++) {
+      var tryLong = Math.min(targetLong, ladder[li]);
+      var tryScale = tryLong / natLong;
+      var tw = Math.max(320, Math.round(srcW * tryScale));
+      var th = Math.max(320, Math.round(srcH * tryScale));
+      try {
+        var cTry = document.createElement("canvas");
+        cTry.width = tw;
+        cTry.height = th;
+        var ctxTry = cTry.getContext("2d");
+        if (!ctxTry) throw new Error("2D context unavailable");
+        ctxTry.save();
+        if (mirrorX && !opts.reuseOriginalDataUrl) {
+          ctxTry.translate(tw, 0);
+          ctxTry.scale(-1, 1);
+        }
+        ctxTry.drawImage(sourceEl, 0, 0, tw, th);
+        ctxTry.restore();
+        canvas = cTry;
+        ctx = ctxTry;
+        w = tw;
+        h = th;
+        break;
+      } catch (memErr) {
+        if (li === ladder.length - 1) throw memErr;
+      }
+    }
 
-    // Preserve unstamped full-resolution original for clean "Update location / Edit stamp"
+    // Preserve unstamped high-resolution original for clean "Update location / Edit stamp" & post-capture sheet
     var origDataUrl = opts.reuseOriginalDataUrl || "";
     if (!origDataUrl) {
-      var origCanvas = document.createElement("canvas");
-      origCanvas.width = w;
-      origCanvas.height = h;
-      var oCtx = origCanvas.getContext("2d");
-      oCtx.save();
-      if (mirrorX) {
-        oCtx.translate(w, 0);
-        oCtx.scale(-1, 1);
+      try {
+        origDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      } catch (e) {
+        origDataUrl = "";
       }
-      oCtx.drawImage(sourceEl, 0, 0, w, h);
-      oCtx.restore();
-      origDataUrl = origCanvas.toDataURL("image/jpeg", 0.96);
-      origCanvas.width = 0;
-      origCanvas.height = 0;
     }
 
-    var canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    var ctx = canvas.getContext("2d");
-    ctx.save();
-    if (mirrorX && !opts.reuseOriginalDataUrl) {
-      ctx.translate(w, 0);
-      ctx.scale(-1, 1);
+    var metaIn = opts.metaOverride ? Object.assign({}, opts.metaOverride) : {};
+    if (typeof opts.updateCaptureIndex !== "number" && pro && metaIn.photoNumber == null) {
+      metaIn.photoNumber = pro.consumeNextPhotoNumber(metaIn.project || pro.getActiveProjectName());
     }
-    ctx.drawImage(sourceEl, 0, 0, w, h);
-    ctx.restore();
-
-    var s = getGpsStampLines(true, opts.metaOverride || null);
+    var s = getGpsStampLines(true, metaIn);
+    var pr = s.preset || {};
+    var themePal = pro ? pro.getThemePalette(s.theme) : { bg: "rgba(12,16,28,0.86)", border: "rgba(255,255,255,0.20)", text: "#FFFFFF", accent: "#67E8F9", sub: "rgba(255,255,255,0.82)", note: "#FBBF24" };
     var sizeMul = s.stampSize === "small" ? 0.80 : s.stampSize === "large" ? 1.24 : 1.0;
-    var baseScale = Math.max(0.65, Math.min(w, h) / 720);
+    var baseScale = Math.max(0.9, Math.min(w, h) / 720);
     var scale = baseScale * sizeMul;
     var pad = Math.round(20 * scale);
     var isTop = s.position === "top";
     var fontFam = getCanvasFontFamily();
-    var canDrawThumb = Boolean(s.hasFix && s.showMapThumb && gpsState.mapTileReady && gpsState.mapTileImg && (!opts.metaOverride || (opts.metaOverride.lat === gpsState.lat && opts.metaOverride.lon === gpsState.lon)));
+    var hasConfiguredTile = Boolean(s.hasFix && s.showMapThumb && gpsState.mapTileReady && gpsState.mapTileImg && (!opts.metaOverride || (opts.metaOverride.lat === gpsState.lat && opts.metaOverride.lon === gpsState.lon)));
+    var canDrawThumb = Boolean(hasConfiguredTile || (s.template !== "compact" && s.template !== "minimal" && pro));
 
     function wrapTextLines(text, maxW, maxLines) {
       if (!text) return [];
@@ -1964,37 +2050,30 @@
     }
 
     function drawMiniMap(mx, my, size) {
-      ctx.save();
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(mx, my, size, size, Math.round(14 * scale));
-      else ctx.rect(mx, my, size, size);
-      ctx.clip();
-      if (gpsState.mapTileReady && gpsState.mapTileImg) {
+      if (hasConfiguredTile) {
+        ctx.save();
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(mx, my, size, size, Math.round(14 * scale));
+        else ctx.rect(mx, my, size, size);
+        ctx.clip();
         try {
           ctx.drawImage(gpsState.mapTileImg, mx, my, size, size);
         } catch (e) {
-          ctx.fillStyle = "#1E293B";
-          ctx.fillRect(mx, my, size, size);
+          if (pro) pro.drawLocationCardCanvas(ctx, mx, my, size, s, s.theme, scale, fontFam);
         }
+        var px = mx + size * gpsState.mapPinFracX;
+        var py = my + size * gpsState.mapPinFracY;
+        ctx.fillStyle = "#E11D48";
+        ctx.beginPath();
+        ctx.arc(px, py, Math.round(6.5 * scale), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+        ctx.stroke();
+        ctx.restore();
+      } else if (pro && typeof pro.drawLocationCardCanvas === "function") {
+        pro.drawLocationCardCanvas(ctx, mx, my, size, s, s.theme, scale, fontFam);
       }
-      var px = mx + size * (gpsState.mapTileReady ? gpsState.mapPinFracX : 0.5);
-      var py = my + size * (gpsState.mapTileReady ? gpsState.mapPinFracY : 0.5);
-      ctx.fillStyle = "#E11D48";
-      ctx.beginPath();
-      ctx.arc(px, py, Math.round(6.5 * scale), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
-      ctx.stroke();
-
-      ctx.fillStyle = "rgba(0,0,0,0.62)";
-      var attrW = Math.round(38 * scale);
-      var attrH = Math.round(14 * scale);
-      ctx.fillRect(mx + size - attrW, my + size - attrH, attrW, attrH);
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.font = "700 " + Math.round(9.5 * scale) + "px " + fontFam;
-      ctx.fillText(s.mapStyle === "satellite" ? "Esri" : "©OSM", mx + size - attrW + Math.round(4 * scale), my + size - Math.round(3 * scale));
-      ctx.restore();
     }
 
     // Reserve clean clearance when ONEORA brand corner tag sits on the same edge as the stamp bar
@@ -2010,25 +2089,25 @@
     var stampRect = { x: 0, y: 0, w: w, h: 0 };
 
     if (s.template === "minimal") {
-      var boxW = Math.min(w - pad * 2, Math.round(520 * scale));
+      var boxW = Math.min(w - pad * 2, Math.round(540 * scale));
       var lines = [];
-      lines.push({ txt: s.villageLine, color: "#67E8F9", bold: true, sz: 19.5 });
-      if (s.districtState) lines.push({ txt: s.districtState, color: "#FFFFFF", bold: true, sz: 17 });
-      if (s.note) lines.push({ txt: s.note, color: "#FBBF24", bold: true, sz: 17 });
-      if (s.decStr) lines.push({ txt: s.decStr, color: "#FFFFFF", bold: true, sz: 18 });
-      if (s.showTelemetry && s.hasFix) lines.push({ txt: tr("gpsAltShort", "Alt") + " " + s.altStr + " · " + s.hdgStr + " · " + s.accStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15.5 });
-      lines.push({ txt: s.dateStr, color: "rgba(255,255,255,0.80)", bold: false, sz: 15 });
+      if (pr.showVillage !== false) lines.push({ txt: s.villageLine, color: themePal.accent, bold: true, sz: 19.5 });
+      if (s.districtState && pr.showShortAddr !== false) lines.push({ txt: s.districtState, color: themePal.text, bold: true, sz: 17 });
+      if (s.note && pr.showNote !== false) lines.push({ txt: s.note, color: themePal.note, bold: true, sz: 17 });
+      if (s.decStr && pr.showCoords !== false) lines.push({ txt: s.decStr, color: themePal.text, bold: true, sz: 18 });
+      if (s.plusCode && pr.showPlusCode !== false) lines.push({ txt: "Plus: " + s.plusCode, color: themePal.sub, bold: false, sz: 15.5 });
+      if (pr.showDateTime !== false) lines.push({ txt: s.dateStr + (s.tzStr && pr.showTz !== false ? " " + s.tzStr : ""), color: themePal.sub, bold: false, sz: 15 });
       var lineStepMin = Math.round(25 * scale);
-      var boxH = Math.round(lines.length * lineStepMin + 26 * scale);
-      var bx = w - boxW - pad;
+      var boxH = Math.round(Math.max(1, lines.length) * lineStepMin + 26 * scale);
+      var bx = s.position === "bottom-left" ? pad : (w - boxW - pad);
       var by = isTop ? stampEdgeGap : (h - boxH - stampEdgeGap);
       stampRect = { x: bx, y: by, w: boxW, h: boxH };
-      ctx.fillStyle = "rgba(12, 15, 24, 0.82)";
+      ctx.fillStyle = themePal.bg;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, Math.round(18 * scale));
       else ctx.rect(bx, by, boxW, boxH);
       ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.strokeStyle = themePal.border;
       ctx.lineWidth = Math.max(1, scale);
       ctx.stroke();
       var ty = by + Math.round(30 * scale);
@@ -2038,43 +2117,74 @@
         ctx.fillText(lines[i].txt, bx + Math.round(18 * scale), ty, boxW - Math.round(36 * scale));
         ty += lineStepMin;
       }
+    } else if (s.template === "compact") {
+      var cBarW = w - pad * 2;
+      var cBarH = Math.round(78 * scale);
+      var cBarX = pad;
+      var cBarY = isTop ? stampEdgeGap : (h - cBarH - stampEdgeGap);
+      stampRect = { x: cBarX, y: cBarY, w: cBarW, h: cBarH };
+      ctx.fillStyle = themePal.bg;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cBarX, cBarY, cBarW, cBarH, Math.round(16 * scale));
+      else ctx.rect(cBarX, cBarY, cBarW, cBarH);
+      ctx.fill();
+      ctx.strokeStyle = themePal.border;
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.stroke();
+      var cLeft = (pr.showNumbering !== false && pro ? pro.formatPhotoNumber(s.photoNumber) + " · " : "") + (s.villageName || s.villageLine);
+      ctx.fillStyle = themePal.text;
+      ctx.font = "800 " + Math.round(19 * scale) + "px " + fontFam;
+      ctx.fillText(cLeft, cBarX + Math.round(18 * scale), cBarY + Math.round(32 * scale), cBarW * 0.65);
+      ctx.fillStyle = themePal.sub;
+      ctx.font = "600 " + Math.round(15 * scale) + "px " + fontFam;
+      ctx.fillText(s.decStr + (s.plusCode && pr.showPlusCode !== false ? "  ·  " + s.plusCode : ""), cBarX + Math.round(18 * scale), cBarY + Math.round(58 * scale), cBarW * 0.68);
+      ctx.textAlign = "right";
+      ctx.fillStyle = themePal.accent;
+      ctx.font = "700 " + Math.round(14.5 * scale) + "px " + fontFam;
+      ctx.fillText(s.dateStr, cBarX + cBarW - Math.round(18 * scale), cBarY + Math.round(48 * scale), cBarW * 0.28);
+      ctx.textAlign = "left";
     } else {
-      var isField = s.template === "field";
+      var isField = s.template === "report" || s.template === "field";
       var barX = isField ? 0 : pad;
       var barW = isField ? w : w - pad * 2;
-      var mapSize = Math.round((isField ? 128 : 124) * scale);
+      var mapSize = Math.round((isField ? 132 : 126) * scale);
       var textX = barX + Math.round(18 * scale) + (canDrawThumb ? (mapSize + Math.round(16 * scale)) : 0);
       var maxTxtW = barX + barW - textX - Math.round(18 * scale);
 
       var rows = [];
-      if (isField) {
-        rows.push({ txt: s.note || tr("gpsTplField", "Field Survey"), color: "#38BDF8", bold: true, sz: 19.5 });
-        rows.push({ txt: s.villageLine, color: "#FFFFFF", bold: true, sz: 19.5 });
-      } else {
-        rows.push({ txt: s.villageLine, color: "#FFFFFF", bold: true, sz: 20 });
+      if (pr.showProject !== false || (pr.showNumbering !== false && pro)) {
+        var hdrParts = [];
+        if (pr.showProject !== false && s.project) hdrParts.push(s.project);
+        if (pr.showNumbering !== false && pro) hdrParts.push(pro.formatPhotoNumber(s.photoNumber));
+        if (hdrParts.length) rows.push({ txt: hdrParts.join("  ·  "), color: themePal.accent, bold: true, sz: 17 });
       }
-      if (s.districtState) {
-        rows.push({ txt: s.districtState, color: "#93C5FD", bold: true, sz: 17 });
-      }
-      if (!isField && s.note) {
-        rows.push({ txt: s.note, color: "#FBBF24", bold: true, sz: 16.5 });
-      }
-      if (s.address) {
-        ctx.font = "600 " + Math.round(16 * scale) + "px " + fontFam;
+      if (pr.showVillage !== false) rows.push({ txt: s.villageLine, color: themePal.text, bold: true, sz: 20 });
+      if (s.districtState && pr.showShortAddr !== false) rows.push({ txt: s.districtState, color: themePal.accent, bold: true, sz: 16.5 });
+      if (s.note && pr.showNote !== false) rows.push({ txt: s.note, color: themePal.note, bold: true, sz: 16.5 });
+      if (s.person && pr.showPerson !== false) rows.push({ txt: (pro ? pro.t("inspectorLabel") : "Inspector") + ": " + s.person, color: themePal.sub, bold: true, sz: 15 });
+      if (s.address && pr.showFullAddr) {
+        ctx.font = "600 " + Math.round(15.5 * scale) + "px " + fontFam;
         var addrWrapped = wrapTextLines(s.address, maxTxtW, 1);
         for (var a = 0; a < addrWrapped.length; a++) {
-          rows.push({ txt: addrWrapped[a], color: "rgba(255,255,255,0.88)", bold: false, sz: 15.5 });
+          rows.push({ txt: addrWrapped[a], color: themePal.sub, bold: false, sz: 15 });
         }
       }
-      if (s.decStr) rows.push({ txt: s.decStr, color: "#FFFFFF", bold: true, sz: 18 });
-      if (isField && s.dmsStr) rows.push({ txt: "DMS: " + s.dmsStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15 });
+      if (s.decStr && pr.showCoords !== false) rows.push({ txt: s.decStr, color: themePal.text, bold: true, sz: 17.5 });
+      if (s.plusCode && pr.showPlusCode !== false) rows.push({ txt: "Plus Code: " + s.plusCode, color: themePal.accent, bold: true, sz: 15 });
+      var sensorParts = [];
       if (s.showTelemetry && s.hasFix) {
-        rows.push({ txt: tr("gpsAltShort", "Alt") + " " + s.altStr + " · " + s.hdgStr + " · " + tr("gpsAccShort", "Acc") + " " + s.accStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15.5 });
+        if (pr.showAltitude !== false) sensorParts.push(tr("gpsAltShort", "Alt") + " " + s.altStr);
+        if (pr.showAccuracy !== false) sensorParts.push(tr("gpsAccShort", "Acc") + " " + s.accStr);
+        if (pr.showCompass !== false) sensorParts.push(s.hdgStr);
       }
-      rows.push({ txt: s.dateStr, color: "rgba(255,255,255,0.82)", bold: false, sz: 15 });
+      if (pr.showMagField !== false && s.magUt != null) sensorParts.push("Mag " + s.magUt + "µT");
+      if (pr.showPressure !== false && s.pressureHpa != null) sensorParts.push(s.pressureHpa + " hPa");
+      if (s.weatherStr) sensorParts.push(s.weatherStr);
+      if (sensorParts.length) rows.push({ txt: sensorParts.join(" · "), color: themePal.sub, bold: false, sz: 14.5 });
+      if (pr.showDateTime !== false) rows.push({ txt: s.dateStr + (s.tzStr && pr.showTz !== false ? " " + s.tzStr : ""), color: themePal.sub, bold: false, sz: 14.5 });
 
-      var lineStep = Math.round(23.5 * scale);
-      var contentH = rows.length * lineStep + Math.round(28 * scale);
+      var lineStep = Math.round(23 * scale);
+      var contentH = Math.max(1, rows.length) * lineStep + Math.round(28 * scale);
       var barH = Math.max((canDrawThumb ? mapSize : 76 * scale) + Math.round(28 * scale), contentH);
       var barY = isField
         ? (isTop ? 0 : (h - barH))
@@ -2082,30 +2192,17 @@
       stampRect = { x: barX, y: barY, w: barW, h: barH };
 
       if (isField) {
-        var fadeExtra = Math.round(24 * scale);
-        var grad = isTop
-          ? ctx.createLinearGradient(0, 0, 0, barH + fadeExtra)
-          : ctx.createLinearGradient(0, barY - fadeExtra, 0, h);
-        if (isTop) {
-          grad.addColorStop(0, "rgba(10, 14, 28, 0.96)");
-          grad.addColorStop(0.78, "rgba(10, 14, 28, 0.88)");
-          grad.addColorStop(1, "rgba(10, 14, 28, 0)");
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, w, barH + fadeExtra);
-        } else {
-          grad.addColorStop(0, "rgba(10, 14, 28, 0)");
-          grad.addColorStop(0.22, "rgba(10, 14, 28, 0.88)");
-          grad.addColorStop(1, "rgba(10, 14, 28, 0.96)");
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, barY - fadeExtra, w, barH + fadeExtra);
-        }
+        ctx.fillStyle = themePal.bg;
+        ctx.fillRect(0, barY, w, barH);
+        ctx.fillStyle = themePal.accent;
+        ctx.fillRect(0, isTop ? barH - Math.max(2, Math.round(3 * scale)) : barY, w, Math.max(2, Math.round(3 * scale)));
       } else {
-        ctx.fillStyle = "rgba(12, 15, 24, 0.82)";
+        ctx.fillStyle = themePal.bg;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(barX, barY, barW, barH, Math.round(20 * scale));
         else ctx.rect(barX, barY, barW, barH);
         ctx.fill();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.strokeStyle = themePal.border;
         ctx.lineWidth = Math.max(1, scale);
         ctx.stroke();
       }
@@ -2114,7 +2211,7 @@
         drawMiniMap(barX + Math.round(16 * scale), barY + Math.round((barH - mapSize) / 2), mapSize);
       }
 
-      var startY = barY + Math.round((barH - (rows.length * lineStep)) / 2) + Math.round(18 * scale);
+      var startY = barY + Math.round((barH - (rows.length * lineStep)) / 2) + Math.round(17 * scale);
       for (var r = 0; r < rows.length; r++) {
         ctx.fillStyle = rows[r].color;
         ctx.font = (rows[r].bold ? "800 " : "600 ") + Math.round(rows[r].sz * scale) + "px " + fontFam;
@@ -2163,7 +2260,7 @@
       ctx.restore();
     }
 
-    var rawJpeg = canvas.toDataURL("image/jpeg", 0.93);
+    var rawJpeg = canvas.toDataURL("image/jpeg", 0.92);
     canvas.width = 0;
     canvas.height = 0;
     var capDate = new Date(s.capturedAt);
@@ -2175,6 +2272,7 @@
       note: s.note || s.villageName || s.headline || "ONEORA GPS Map Camera",
       date: capDate
     });
+    var outputBytes = pro ? pro.dataUrlByteSize(exifJpeg) : Math.round((exifJpeg.length * 3) / 4);
 
     var stamp = capDate.toISOString().replace(/[:.]/g, "-").slice(0, 19);
     var filename = (typeof opts.updateCaptureIndex === "number" && gpsState.captures[opts.updateCaptureIndex])
@@ -2197,6 +2295,10 @@
       fullAddress: s.fullAddress,
       manualPlace: s.manualPlace,
       note: s.note,
+      person: s.person,
+      project: s.project,
+      photoNumber: s.photoNumber,
+      theme: s.theme,
       template: s.template,
       position: s.position,
       stampSize: s.stampSize,
@@ -2213,6 +2315,10 @@
       id: (typeof opts.updateCaptureIndex === "number" && gpsState.captures[opts.updateCaptureIndex])
         ? gpsState.captures[opts.updateCaptureIndex].id
         : ("gpscap_" + Date.now() + "_" + Math.floor(Math.random() * 1000)),
+      project: s.project,
+      photoNumber: s.photoNumber,
+      plusCode: s.plusCode,
+      outputBytes: outputBytes,
       dataUrl: exifJpeg,
       origDataUrl: origDataUrl,
       width: w,
@@ -2223,6 +2329,10 @@
       address: s.villageName || s.districtState || s.fullAddress || "",
       meta: capMeta
     };
+
+    if (pro && typeof pro.saveCaptureToCollection === "function") {
+      pro.saveCaptureToCollection(newRec);
+    }
 
     if (typeof opts.updateCaptureIndex === "number" && gpsState.captures[opts.updateCaptureIndex]) {
       gpsState.captures[opts.updateCaptureIndex] = newRec;
@@ -2263,6 +2373,32 @@
     haptic("success");
     closeGpsCustomizeSheet();
     openGpsPhotoViewer(0);
+    // Stage 4: Ask for note, person name & project AFTER the photo is taken (with remembered values)
+    if (cap && global.OneoraGpsPro && typeof global.OneoraGpsPro.openPostCaptureSheet === "function") {
+      global.OneoraGpsPro.openPostCaptureSheet(cap, function(details) {
+        if (!cap.origDataUrl) return;
+        var nextMeta = Object.assign({}, cap.meta || {}, {
+          note: details.note,
+          person: details.person,
+          project: details.project
+        });
+        decodeDataUrlAsImage(cap.origDataUrl).then(function(origImg) {
+          var updated = burnGpsStampOntoSource(origImg, origImg.naturalWidth || cap.width, origImg.naturalHeight || cap.height, false, {
+            metaOverride: nextMeta,
+            reuseOriginalDataUrl: cap.origDataUrl,
+            updateCaptureIndex: 0,
+            skipAutoSave: true
+          });
+          var vImg = document.getElementById("oneoraGpsViewerImg");
+          var vMeta = document.getElementById("oneoraGpsViewerMeta");
+          if (vImg && updated) vImg.src = updated.dataUrl;
+          if (vMeta && updated && global.OneoraGpsPro) {
+            vMeta.textContent = global.OneoraGpsPro.formatResolutionAndSize(updated.width, updated.height, updated.outputBytes);
+          }
+          updateGpsOverlay();
+        }).catch(function() {});
+      });
+    }
     return cap;
   }
 
@@ -2960,7 +3096,12 @@
     var vRetake = document.getElementById("oneoraGpsViewerRetakeBtn");
     if (!viewer || !vImg) return;
     vImg.src = cap.dataUrl;
-    if (vMeta) vMeta.textContent = (cap.address ? cap.address + " · " : "") + cap.coordsStr;
+    if (vMeta) {
+      var resInfo = (global.OneoraGpsPro && typeof global.OneoraGpsPro.formatResolutionAndSize === "function")
+        ? global.OneoraGpsPro.formatResolutionAndSize(cap.width, cap.height, cap.outputBytes)
+        : (cap.width + " × " + cap.height);
+      vMeta.textContent = resInfo;
+    }
     if (vRetake) vRetake.textContent = gpsState.fullOpen ? tr("gpsViewerLiveCam", "Live Camera") : tr("gpsViewerRetake", "Take Another");
     viewer.classList.remove("hidden");
     viewer.classList.add("flex");
@@ -3667,8 +3808,10 @@
             '<button type="button" id="oneoraGpsInlineStampBtn" class="flex-1 min-w-0 min-h-[50px] px-4 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C35] text-xs sm:text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF] active:scale-95 transition">' + escHtml(tr("gpsStampGallery", "Stamp Gallery Photo")) + '</button>' +
           '</div>' +
 
-          '<div class="text-center pt-0.5">' +
-            '<button type="button" id="oneoraGpsOpenFullBtn" class="px-4 py-1.5 rounded-full text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:bg-[#E4D9FF]/45 dark:hover:bg-white/10 transition min-h-[38px]">' + escHtml(tr("gpsLiveCamBeta", "Live Camera (Beta) & Viewfinder")) + '</button>' +
+          '<div class="flex flex-wrap items-center justify-center gap-2 pt-0.5">' +
+            '<button type="button" id="oneoraGpsOpenProCustomizeBtn" class="px-3.5 py-1.5 rounded-full bg-[#EFE9FF] dark:bg-[#2F244D] text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] min-h-[38px]">' + escHtml(global.OneoraGpsPro ? global.OneoraGpsPro.t("customizeBtn") : "Customize Stamp") + '</button>' +
+            '<button type="button" id="oneoraGpsOpenCollectionsBtn" class="px-3.5 py-1.5 rounded-full border border-[var(--oneora-border)] bg-white dark:bg-[#221C35] text-xs font-extrabold text-[#2B2236] dark:text-[#F5EEFF] min-h-[38px]">' + escHtml(global.OneoraGpsPro ? global.OneoraGpsPro.t("collectionsBtn") : "Collections") + '</button>' +
+            '<button type="button" id="oneoraGpsOpenFullBtn" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold text-[#5B3FD0] dark:text-[#CBBBFF] hover:bg-[#E4D9FF]/45 dark:hover:bg-white/10 transition min-h-[38px]">' + escHtml(tr("gpsLiveCamBeta", "Live Camera (Beta) & Viewfinder")) + '</button>' +
           '</div>' +
         '</div>' +
 
@@ -3771,6 +3914,26 @@
     if (sysCamBtn) sysCamBtn.addEventListener("click", function() {
       haptic("medium");
       triggerGpsSystemCamera();
+    });
+
+    var proCustomBtn = document.getElementById("oneoraGpsOpenProCustomizeBtn");
+    if (proCustomBtn) proCustomBtn.addEventListener("click", function() {
+      haptic("light");
+      if (global.OneoraGpsPro && typeof global.OneoraGpsPro.openCustomizeSheet === "function") {
+        global.OneoraGpsPro.openCustomizeSheet(function(preset) {
+          gpsState.template = preset.template === "report" ? "field" : preset.template;
+          gpsState.stampSize = preset.stampSize;
+          gpsState.position = preset.position === "top" ? "top" : "bottom";
+          updateGpsOverlay();
+        });
+      }
+    });
+    var proColBtn = document.getElementById("oneoraGpsOpenCollectionsBtn");
+    if (proColBtn) proColBtn.addEventListener("click", function() {
+      haptic("light");
+      if (global.OneoraGpsPro && typeof global.OneoraGpsPro.openCollectionsSheet === "function") {
+        global.OneoraGpsPro.openCollectionsSheet();
+      }
     });
 
     var studioStatusBtn = document.getElementById("oneoraGpsStudioStatusBtn");

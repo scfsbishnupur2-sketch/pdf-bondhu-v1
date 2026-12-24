@@ -98,7 +98,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraSocialTool", sub: "social_img", cat: "image", name: "Social Image Compressor", desc: "Offline WhatsApp DP, Status, Instagram, YouTube & Facebook compressor", popular: true, keywords: "social image compressor resizer whatsapp dp status instagram post youtube thumbnail facebook cover ছবি" },
     { id: "oneoraSocialTool", sub: "ai_social", cat: "daily", hubChild: true, name: "AI Caption & Bio", desc: "Bengali/English/Banglish Captions, Profile Bios & Hashtags (Needs internet + offline templates)", popular: false, needsInternet: true, keywords: "ai caption bio hashtag generator instagram facebook whatsapp status youtube bengali banglish ক্যাপশন" },
     { id: "oneoraVoiceHelperTool", sub: "voice_notes", cat: "daily", name: "Voice Typing", desc: "Voice-to-Text in Bengali, English & Hindi — dictate notes & save offline", popular: true, keywords: "voice to text bengali bangla speech typing dictation mic notes audio ভয়েস বাংলা টাইপিং" },
-    { id: "oneoraVoiceHelperTool", sub: "letter_drafts", cat: "india", name: "Letter & Applications", desc: "Bengali & English School Leave, Bank KYC, Job & Civic Application Drafts + A4 PDF", popular: true, keywords: "letter application draft bengali dorkhasto leave bank kyc job complaint pdf দরখাস্ত চিঠি আবেদনপত্র" },
+    { id: "oneoraVoiceHelperTool", sub: "letter_drafts", cat: "india", name: "Letters & Applications", desc: "108 offline drafts in English, Bengali & Hindi — PDF & DOCX", popular: true, keywords: "letter application draft bengali hindi dorkhasto leave bank kyc job complaint pdf docx ration card certificate fir rti দরখাস্ত চিঠি আবেদনপত্র पत्र आवेदन" },
     { id: "oneoraVoiceHelperTool", sub: "quick_reminders", cat: "daily", hubChild: true, name: "Offline Reminders", desc: "Quick Medicine, Bill, EMI & Call Reminders — synced offline with Life Planner", popular: false, keywords: "reminder medicine bill emi alarm alert daily helper offline planner রিমাইন্ডার" },
     // Bharat Desk, Private Vault, Planner, Money, AI & Pro Extras
     { id: "oneoraUtilitiesSafetyTool", sub: "land_converter", cat: "india", name: "Land & Plot Area", desc: "Indian Land Converter (Bigha, Katha, Shatak/Decimal, Sq Ft) & 4-Side Amin Plot Valuation", popular: true, keywords: "land converter bigha katha shatak decimal chhatak acre plot area amin valuation jomi map wb assam bihar জমি বিঘা কাঠা শতক" },
@@ -133,7 +133,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     { id: "oneoraCamToolsTool", sub: "gpscam", cat: "smarttools", name: "GPS Map Camera", desc: "Burn lat/lon (Decimal & DMS), altitude, compass, address, mini map & GPS EXIF", popular: true, isNew: true, keywords: "gps map camera geotag stamp latitude longitude dms altitude exif photo location জিপিএস ম্যাপ ক্যামেরা" },
     { id: "oneoraCamToolsTool", sub: "color", cat: "smarttools", name: "Color Detector", desc: "Live camera or image color picker — HEX, RGB, HSL, CMYK, color name & palette", popular: true, keywords: "color detector picker hex rgb hsl cmyk palette swatch camera colour রঙ শনাক্তকারী" },
     { id: "oneoraCamToolsTool", sub: "motion", cat: "smarttools", name: "Motion Cam", desc: "Auto-capture movement with frame difference, sensitivity, gallery & wake lock", popular: false, keywords: "motion cam detector security camera auto capture frame diff timestamp মোশন ক্যামেরা" },
-    // Play Zone (11 Offline Games)
+    // Play Zone (17 Offline Games — 6 New Stage 5 Puzzles)
+    { id: "oneoraGamesTool", sub: "arrow_flow", cat: "games", name: "Arrow Flow", desc: "Slide clear arrows off the board in fewest moves · levels, hints & undo", popular: false, isNew: true, keywords: "arrow flow puzzle slide direction game offline তীর পাজল एरो गेम" },
+    { id: "oneoraGamesTool", sub: "block_fit", cat: "games", name: "Block Fit", desc: "Place pastel shapes on 8×8 grid to clear lines & chain combos", popular: false, isNew: true, keywords: "block fit puzzle grid combo lines game offline ব্লক ফিট ब्लॉक गेम" },
+    { id: "oneoraGamesTool", sub: "math_grid", cat: "games", name: "Math Grid", desc: "Equation crossword puzzle · 3 difficulties, hints & daily challenge", popular: false, isNew: true, keywords: "math grid crossword equations puzzle game offline অঙ্ক ধাঁধা मैथ ग्रिड" },
+    { id: "oneoraGamesTool", sub: "word_hunt", cat: "games", name: "Word Hunt", desc: "Daily themed word search in English, Bengali & Hindi", popular: false, isNew: true, keywords: "word hunt search english bengali hindi daily game offline শব্দ খোঁজা वर्ड हंट" },
+    { id: "oneoraGamesTool", sub: "sudoku", cat: "games", name: "Sudoku", desc: "Classic 9×9 logic · 4 levels, pencil notes, undo & hints", popular: false, isNew: true, keywords: "sudoku 9x9 puzzle notes hints offline সুডোকু सुडोकू" },
+    { id: "oneoraGamesTool", sub: "tile_merge", cat: "games", name: "Tile Merge", desc: "Slide pastel orbs to fuse matching tiers into radiant gems", popular: false, isNew: true, keywords: "tile merge orb gem puzzle slide game offline টাইল মার্জ टाइल मर्ज" },
     { id: "oneoraGamesTool", sub: "g2048", cat: "games", name: "2048", desc: "Classic 4×4 sliding tile puzzle with undo & local high score", popular: true, keywords: "2048 puzzle number tile game offline গেম" },
     { id: "oneoraGamesTool", sub: "tictactoe", cat: "games", name: "Tic Tac Toe", desc: "Play vs Friend or vs Computer (Casual & Unbeatable AI)", popular: true, keywords: "tic tac toe xo game friend computer ai offline" },
     { id: "oneoraGamesTool", sub: "rps", cat: "games", name: "Rock Paper Scissors", desc: "Fast offline showdown with win streak & best score", popular: false, keywords: "rock paper scissors rps game hand offline" },
@@ -183,7 +189,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   let allToolsScrollLockUntil = 0;
   let allToolsScrollTicking = false;
   let catScrollTicking = false;
+  let catHeaderCollapsed = false;
   let restoringNavState = false;
+  const screenScrollMap = new Map();
+  const activeFloatingLayers = new Set();
+  let activeEnterEl = null;
+  let activeEnterTimer = null;
+  let activeEnterHandler = null;
+  let activeExitHandler = null;
   function saveNavRestoreState(stateObj) {
     if (restoringNavState || !stateObj) return;
     try {
@@ -386,8 +399,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       { key: "socialWell", i18n: "secSocialWell", fallback: "Social & Wellness", keys: ["oneoraSocialTool:wa_direct", "oneoraSocialTool:social_img", "oneoraHealthTool:bmi"] }
     ],
     india: [
-      { key: "idCerts", i18n: "secIdCerts", fallback: "Identity & Certificates", keys: ["pdfSigVerify", "idCardMaker", "imgResize"] },
-      { key: "landLetters", i18n: "secLandLetters", fallback: "Land, Letters & Govt", keys: ["oneoraUtilitiesSafetyTool:land_converter", "oneoraVoiceHelperTool:letter_drafts", "indiaEssentials"] }
+      { key: "landLetters", i18n: "secLandLetters", fallback: "Land, Letters & Govt", keys: ["oneoraVoiceHelperTool:letter_drafts", "oneoraUtilitiesSafetyTool:land_converter", "indiaEssentials"] },
+      { key: "idCerts", i18n: "secIdCerts", fallback: "Identity & Certificates", keys: ["pdfSigVerify", "idCardMaker", "imgResize"] }
     ],
     vault: [
       { key: "storageSecrets", i18n: "secStorageSecrets", fallback: "Storage & Secrets", keys: ["documentCenter", "documentCenter:passwords"] },
@@ -454,43 +467,128 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
   }
 
+  function getScreenScrollKey(sectionId, catKey) {
+    if (sectionId === "pastelCategoryScreen") {
+      return "pastelCategoryScreen:" + (catKey || activePastelCat || "");
+    }
+    return String(sectionId || "");
+  }
+
+  function instantScrollTo(y) {
+    const top = Math.max(0, Math.round(Number(y) || 0));
+    try {
+      window.scrollTo({ top, left: 0, behavior: "instant" });
+    } catch (e) {
+      try {
+        window.scrollTo(0, top);
+      } catch (e2) {}
+    }
+    try {
+      if (document.documentElement && document.documentElement.scrollTop !== top) {
+        document.documentElement.scrollTop = top;
+      }
+      if (document.body && document.body.scrollTop !== top) {
+        document.body.scrollTop = top;
+      }
+    } catch (e) {}
+  }
+
+  function registerFloatingLayer(layer, maxMs) {
+    if (!layer) return;
+    activeFloatingLayers.add(layer);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      activeFloatingLayers.delete(layer);
+      if (layer._oneoraTimer) {
+        clearTimeout(layer._oneoraTimer);
+        layer._oneoraTimer = null;
+      }
+      layer.removeEventListener("transitionend", cleanup);
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+    };
+    layer._oneoraCleanup = cleanup;
+    layer.addEventListener("transitionend", cleanup, { once: true });
+    layer._oneoraTimer = setTimeout(cleanup, maxMs || 340);
+  }
+
+  function clearFloatingTransitionLayers() {
+    activeFloatingLayers.forEach((layer) => {
+      if (layer && typeof layer._oneoraCleanup === "function") {
+        layer._oneoraCleanup();
+      } else if (layer && layer.parentNode) {
+        layer.parentNode.removeChild(layer);
+      }
+    });
+    activeFloatingLayers.clear();
+    try {
+      document.querySelectorAll(".oneora-shared-ghost, .oneora-cat-flip-layer").forEach((el) => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+    } catch (e) {}
+  }
+
+  function stripScreenAnimClasses(el) {
+    if (!el) return;
+    el.classList.remove(
+      "oneora-screen-exiting",
+      "oneora-screen-exit-scale",
+      "oneora-screen-exit-back",
+      "oneora-screen-enter-forward",
+      "oneora-screen-enter-back",
+      "oneora-screen-enter-fade",
+      "oneora-screen-enter-expand",
+      "oneora-screen-enter-pop"
+    );
+  }
+
+  function resetScreenInlineStyles(el) {
+    if (!el) return;
+    el.style.top = "";
+    el.style.left = "";
+    el.style.width = "";
+    el.style.height = "";
+    el.style.opacity = "";
+    el.style.transform = "";
+    el.style.willChange = "";
+  }
+
+  function clearActiveEnterAnim() {
+    if (activeEnterTimer) {
+      clearTimeout(activeEnterTimer);
+      activeEnterTimer = null;
+    }
+    if (activeEnterEl) {
+      if (activeEnterHandler) {
+        activeEnterEl.removeEventListener("animationend", activeEnterHandler);
+      }
+      stripScreenAnimClasses(activeEnterEl);
+      resetScreenInlineStyles(activeEnterEl);
+      activeEnterEl = null;
+    }
+    activeEnterHandler = null;
+  }
+
   function clearActiveExitScreen() {
     if (activeExitTimer) {
       clearTimeout(activeExitTimer);
       activeExitTimer = null;
     }
     if (activeExitEl) {
-      activeExitEl.classList.remove("oneora-screen-exiting", "oneora-screen-exit-scale", "oneora-screen-exit-back");
-      activeExitEl.style.top = "";
-      activeExitEl.style.left = "";
-      activeExitEl.style.width = "";
-      activeExitEl.style.height = "";
+      if (activeExitHandler) {
+        activeExitEl.removeEventListener("transitionend", activeExitHandler);
+      }
+      stripScreenAnimClasses(activeExitEl);
+      resetScreenInlineStyles(activeExitEl);
       activeExitEl.classList.add("hidden");
-      activeExitEl.classList.remove("flex");
+      activeExitEl.classList.remove("flex", "flex-col");
+      activeExitEl.style.visibility = "hidden";
+      activeExitEl.style.pointerEvents = "none";
+      activeExitEl.setAttribute("aria-hidden", "true");
       activeExitEl = null;
     }
-  }
-
-  function animatePreviousScreenOut(prevSec, dir) {
-    if (!prevSec || isMotionSimplified()) return false;
-    try {
-      const rect = prevSec.getBoundingClientRect();
-      if (!rect || rect.width < 40 || rect.height < 40) return false;
-      clearActiveExitScreen();
-      activeExitEl = prevSec;
-      prevSec.style.top = `${Math.round(rect.top)}px`;
-      prevSec.style.left = `${Math.round(rect.left)}px`;
-      prevSec.style.width = `${Math.round(rect.width)}px`;
-      prevSec.classList.remove("hidden");
-      prevSec.classList.add("flex", "flex-col", "oneora-screen-exiting");
-      void prevSec.offsetWidth;
-      prevSec.classList.add(dir === "back" ? "oneora-screen-exit-back" : "oneora-screen-exit-scale");
-      activeExitTimer = setTimeout(clearActiveExitScreen, 440);
-      return true;
-    } catch (e) {
-      clearActiveExitScreen();
-      return false;
-    }
+    activeExitHandler = null;
   }
 
   function openSection(sectionId, options = {}) {
@@ -500,12 +598,29 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const prevToolId = activeToolId;
     const prevPastelCat = activePastelCat;
     const prevSec = prevToolId && prevToolId !== sectionId ? document.getElementById(prevToolId) : null;
+
+    if (prevToolId && prevToolId !== sectionId && prevSec && !prevSec.classList.contains("hidden")) {
+      const currentY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+      screenScrollMap.set(getScreenScrollKey(prevToolId, prevPastelCat), currentY);
+    }
+
     if (prevToolId === "documentCenter" && sectionId !== "documentCenter" && hasVaultPin()) {
       vaultUnlocked = false;
       activeVaultKey = null;
       vaultBioAutoPrompted = false;
     }
+
+    // Cancel any in-flight transitions and floating layers atomically so rapid taps never ghost
+    clearActiveEnterAnim();
     clearActiveExitScreen();
+    if (!options.keepFlipLayer) {
+      clearFloatingTransitionLayers();
+    }
+    if (sectionId !== "pastelCategoryScreen" && catSkeletonTimer) {
+      clearTimeout(catSkeletonTimer);
+      catSkeletonTimer = null;
+    }
+
     const topTabs = ["homeDashboard", "myFilesTab", "documentCenter", "profileSettingsTab"];
     const isTopTab = topTabs.includes(sectionId);
     const isCategoryScreen = sectionId === "pastelCategoryScreen";
@@ -517,47 +632,69 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       else if (isTopTab && topTabs.includes(prevToolId)) dir = "fade";
       else dir = "forward";
     }
+    const isBackNav = Boolean(options._fromNavPop || dir === "back" || dir === "back-pop");
 
-    const shouldExitPrev = Boolean(
-      prevSec &&
-      !prevSec.classList.contains("hidden") &&
-      options.transition !== "none" &&
-      (dir === "forward" || dir === "back" || dir === "expand" || dir === "back-pop")
-    );
-    const exitingPrev = shouldExitPrev ? animatePreviousScreenOut(prevSec, (dir === "back" || dir === "back-pop") ? "back" : "forward") : false;
-
+    // Strictly hide every non-target screen immediately (zero overlapping full screens)
     sections.forEach((sec) => {
-      if (exitingPrev && sec === prevSec) return;
+      if (sec === target) return;
+      stripScreenAnimClasses(sec);
+      resetScreenInlineStyles(sec);
       sec.classList.add("hidden");
-      sec.classList.remove(
-        "flex",
-        "oneora-screen-enter-forward",
-        "oneora-screen-enter-back",
-        "oneora-screen-enter-fade",
-        "oneora-screen-enter-expand",
-        "oneora-screen-enter-pop"
-      );
+      sec.classList.remove("flex", "flex-col");
+      sec.style.visibility = "hidden";
+      sec.style.pointerEvents = "none";
+      sec.setAttribute("aria-hidden", "true");
     });
+
+    // Reset target scroll and inline styles BEFORE revealing it
+    stripScreenAnimClasses(target);
+    resetScreenInlineStyles(target);
+    target.scrollTop = 0;
+    const nextCatKey = options.pastelCat || (isCategoryScreen ? activePastelCat : "");
+    const targetScrollY = isBackNav ? (screenScrollMap.get(getScreenScrollKey(sectionId, nextCatKey)) || 0) : 0;
+
+    // Position viewport before target becomes visible to avoid any jump
+    target.style.visibility = "";
+    target.style.pointerEvents = "";
+    target.removeAttribute("aria-hidden");
     target.classList.remove("hidden");
     target.classList.add("flex", "flex-col");
+    instantScrollTo(targetScrollY);
+
+    if (isCategoryScreen) {
+      const catStickyBar = document.getElementById("pastelCatStickyBar");
+      const catHeader = document.getElementById("pastelCatHeader");
+      catHeaderCollapsed = targetScrollY > 56;
+      if (catStickyBar) catStickyBar.classList.toggle("is-collapsed", catHeaderCollapsed);
+      if (catHeader) catHeader.classList.toggle("is-collapsed", catHeaderCollapsed);
+    } else {
+      const catStickyBar = document.getElementById("pastelCatStickyBar");
+      const catHeader = document.getElementById("pastelCatHeader");
+      catHeaderCollapsed = false;
+      if (catStickyBar) catStickyBar.classList.remove("is-collapsed");
+      if (catHeader) catHeader.classList.remove("is-collapsed");
+    }
+
     if (!isMotionSimplified() && options.transition !== "none" && prevToolId !== sectionId) {
       let cls = "oneora-screen-enter-forward";
       if (dir === "expand") cls = "oneora-screen-enter-expand";
       else if (dir === "back-pop") cls = "oneora-screen-enter-pop";
       else if (dir === "back") cls = "oneora-screen-enter-back";
       else if (dir === "fade") cls = "oneora-screen-enter-fade";
+      activeEnterEl = target;
+      target.style.willChange = "transform, opacity";
       target.classList.add(cls);
       const cleanupAnim = () => {
-        target.classList.remove(
-          "oneora-screen-enter-forward",
-          "oneora-screen-enter-back",
-          "oneora-screen-enter-fade",
-          "oneora-screen-enter-expand",
-          "oneora-screen-enter-pop"
-        );
+        if (activeEnterEl === target) {
+          clearActiveEnterAnim();
+        } else {
+          stripScreenAnimClasses(target);
+          resetScreenInlineStyles(target);
+        }
       };
+      activeEnterHandler = cleanupAnim;
       target.addEventListener("animationend", cleanupAnim, { once: true });
-      setTimeout(cleanupAnim, 540);
+      activeEnterTimer = setTimeout(cleanupAnim, 300);
     }
     activeToolId = sectionId;
     if (global.OneoraLoader && typeof global.OneoraLoader.loadMany === "function") {
@@ -892,9 +1029,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         originSection: toolOriginSection || ""
       });
     }
-    if (sectionId !== "pdfScanner") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
   }
   global.openOneoraTool = openSection;
   global.getOneoraToolCatalog = function() {
@@ -943,7 +1077,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           <div class="text-sm font-extrabold truncate">${escHtml(tool.name)}</div>
           <div class="text-xs opacity-75 truncate">${escHtml(tool.desc)}</div>
         </div>`;
+      clearFloatingTransitionLayers();
       document.body.appendChild(ghost);
+      registerFloatingLayer(ghost, 300);
       if (typeof openFn === "function") openFn();
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -959,11 +1095,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           ghost.style.opacity = "0";
         });
       });
-      const removeGhost = () => {
-        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
-      };
-      ghost.addEventListener("transitionend", removeGhost, { once: true });
-      setTimeout(removeGhost, 380);
     } catch (e) {
       if (typeof openFn === "function") openFn();
     }
@@ -996,6 +1127,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           <div class="text-xs opacity-75 truncate">${escHtml(origin.tool.desc)}</div>
         </div>`;
       document.body.appendChild(ghost);
+      registerFloatingLayer(ghost, 300);
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           const targetContainer = origin.originSection === "allToolsHub"
@@ -1020,11 +1152,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           ghost.style.opacity = "0";
         });
       });
-      const cleanup = () => {
-        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
-      };
-      ghost.addEventListener("transitionend", cleanup, { once: true });
-      setTimeout(cleanup, 380);
     } catch (e) {}
     lastToolOrigin = null;
   }
@@ -1038,14 +1165,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     });
   }
   function syncCategoryHeaderCollapse() {
+    const stickyBar = document.getElementById("pastelCatStickyBar");
     const header = document.getElementById("pastelCatHeader");
-    if (!header) return;
+    if (!stickyBar && !header) return;
     if (activeToolId !== "pastelCategoryScreen") {
-      header.classList.remove("is-collapsed");
+      catHeaderCollapsed = false;
+      if (stickyBar) stickyBar.classList.remove("is-collapsed");
+      if (header) header.classList.remove("is-collapsed");
       return;
     }
-    const shouldCollapse = (window.scrollY || window.pageYOffset || 0) > 42;
-    header.classList.toggle("is-collapsed", shouldCollapse);
+    const y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+    // Hysteresis prevents any boundary flicker while scrolling smoothly
+    if (!catHeaderCollapsed && y > 56) catHeaderCollapsed = true;
+    else if (catHeaderCollapsed && y < 28) catHeaderCollapsed = false;
+    if (stickyBar) stickyBar.classList.toggle("is-collapsed", catHeaderCollapsed);
+    if (header) header.classList.toggle("is-collapsed", catHeaderCollapsed);
   }
   function renderCategorySkeleton(catKey) {
     const listEl = document.getElementById("pastelCatToolsList");
@@ -1119,8 +1253,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         width: fromRect.width,
         height: fromRect.height
       };
+      clearFloatingTransitionLayers();
       const layer = buildCategoryFlipLayer(cfg, fromRect);
       document.body.appendChild(layer);
+      registerFloatingLayer(layer, 320);
       requestAnimationFrame(function() {
         requestAnimationFrame(function() {
           const destHeader = document.getElementById("pastelCatHeader") || document.getElementById("pastelCategoryScreen");
@@ -1135,11 +1271,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           layer.style.opacity = "0";
         });
       });
-      const cleanup = () => {
-        if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
-      };
-      layer.addEventListener("transitionend", cleanup, { once: true });
-      setTimeout(cleanup, 520);
       return true;
     } catch (e) {
       return false;
@@ -1158,6 +1289,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     try {
       const layer = buildCategoryFlipLayer(cfg, fromRect);
       document.body.appendChild(layer);
+      registerFloatingLayer(layer, 320);
       requestAnimationFrame(function() {
         requestAnimationFrame(function() {
           const homeCard = document.querySelector(`#pastelHomeCategoriesGrid [data-open-pastel-cat="${cfg.key}"]`);
@@ -1173,15 +1305,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           layer.style.opacity = "0";
           if (homeCard) {
             homeCard.classList.add("oneora-cat-card-landed");
-            setTimeout(() => homeCard.classList.remove("oneora-cat-card-landed"), 460);
+            setTimeout(() => homeCard.classList.remove("oneora-cat-card-landed"), 340);
           }
         });
       });
-      const cleanup = () => {
-        if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
-      };
-      layer.addEventListener("transitionend", cleanup, { once: true });
-      setTimeout(cleanup, 520);
     } catch (e) {}
   }
 
@@ -1229,23 +1356,41 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     syncCatViewToggleUi();
     syncCatFilterChipsUi("all");
     clearTimeout(catSkeletonTimer);
+    catSkeletonTimer = null;
     const shouldExpand = Boolean(sourceEl && !options.transition && !isMotionSimplified());
     if (shouldExpand) {
       playCategoryFlipExpand(sourceEl, cfg);
     }
+    const useSkeleton = !options.instant && !isMotionSimplified();
+    if (useSkeleton) {
+      // Paint lightweight skeleton before the screen animates so zero list layout runs mid-transition
+      renderCategorySkeleton(cfg.key);
+    }
     openSection("pastelCategoryScreen", {
       transition: options.transition || (shouldExpand ? "expand" : "forward"),
-      _fromNavPop: Boolean(options._fromNavPop)
+      _fromNavPop: Boolean(options._fromNavPop),
+      pastelCat: cfg.key,
+      keepFlipLayer: shouldExpand
     });
-    if (options.instant || isMotionSimplified()) {
+    if (!useSkeleton) {
       renderPastelCategoryList(cfg.key, "");
     } else {
-      renderCategorySkeleton(cfg.key);
-      catSkeletonTimer = setTimeout(() => {
-        if (activePastelCat === cfg.key) {
+      const catScreen = document.getElementById("pastelCategoryScreen");
+      let rendered = false;
+      const finishRender = () => {
+        if (rendered) return;
+        rendered = true;
+        if (catSkeletonTimer) {
+          clearTimeout(catSkeletonTimer);
+          catSkeletonTimer = null;
+        }
+        if (catScreen) catScreen.removeEventListener("animationend", finishRender);
+        if (activeToolId === "pastelCategoryScreen" && activePastelCat === cfg.key) {
           renderPastelCategoryList(cfg.key, "");
         }
-      }, 130);
+      };
+      if (catScreen) catScreen.addEventListener("animationend", finishRender, { once: true });
+      catSkeletonTimer = setTimeout(finishRender, 265);
     }
   }
   global.openPastelCategory = openPastelCategory;
@@ -1256,7 +1401,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const countEl = document.getElementById("pastelCatCountText");
     const popSec = document.getElementById("pastelCatPopularSection");
     const popRow = document.getElementById("pastelCatPopularRow");
-    const popCount = document.getElementById("pastelCatPopularCount");
     const clearSearchBtn = document.getElementById("pastelCatSearchClearBtn");
     if (!cfg || !listEl) return;
     const catLabel = tr("cat_" + cfg.key, cfg.label);
@@ -1270,24 +1414,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const mode = getCatViewMode();
     const q = String(query || "").trim().toLowerCase();
     if (clearSearchBtn) clearSearchBtn.classList.toggle("hidden", !q);
-    const favs = getFavourites();
     const allInCat = TOOL_CATALOG.filter((t) => cfg.match(t) && (q ? true : !t.hubChild));
     const filtered = allInCat.filter((t) => {
-      const key = getToolCatalogKey(t);
-      if (activeCatFilter === "popular" && !t.popular) return false;
-      if (activeCatFilter === "pinned" && !favs.includes(key)) return false;
-      if (activeCatFilter === "offline" && t.needsInternet) return false;
-      if (activeCatFilter === "online" && !t.needsInternet) return false;
       return !q || `${t.name} ${t.desc} ${t.keywords}`.toLowerCase().includes(q);
     });
     if (countEl) {
       countEl.textContent = formatToolCountLabel(filtered.length);
     }
-    const popularTools = !q && activeCatFilter === "all" ? allInCat.filter((t) => t.popular) : [];
+    const popularTools = !q ? allInCat.filter((t) => t.popular) : [];
     if (popSec && popRow) {
-      if (popularTools.length > 0) {
+      if (popularTools.length >= 3) {
         popSec.classList.remove("hidden");
-        if (popCount) popCount.textContent = String(popularTools.length);
         popRow.innerHTML = renderToolGrid(popularTools, {
           catKey: cfg.key,
           variant: "carousel",
@@ -1303,9 +1440,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     if (!filtered.length) {
       listEl.classList.remove("pastel-cat-sections-wrap", "pastel-cat-list");
       listEl.classList.add("pastel-cat-grid");
-      const emptyHintText = activeCatFilter === "pinned" && !q
-        ? tr("catEmptyPinnedHint", "Pin your favourite tools with the star icon to see them here.")
-        : tr("catEmptyHint", "Try a different keyword or clear the filter.");
+      const emptyHintText = tr("catEmptyHint", "Try a different keyword or clear the search.");
       listEl.innerHTML = `
         <div class="col-span-2 oneora-empty-state flex flex-col items-center gap-2 py-10">
           <div class="pastel-white-tile pastel-cat-glass-tile mb-1">
@@ -1313,13 +1448,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           </div>
           <p class="text-sm font-extrabold text-[#2B2236] dark:text-[#F5EEFF]">${escHtml(tr("catEmptyTitle", "No matching tools"))}</p>
           <p class="text-xs text-[#5C506B] dark:text-[#C5B9DA] text-center max-w-xs">${escHtml(emptyHintText)}</p>
-          ${activeCatFilter !== "all" || q ? `<button type="button" id="pastelCatResetFilterBtn" class="mt-2 px-4 py-2 rounded-full pastel-cat-accent-cta text-xs font-extrabold min-h-[44px]">${escHtml(tr("catClearFilterBtn", "Show all"))}</button>` : ""}
+          ${q ? `<button type="button" id="pastelCatResetFilterBtn" class="mt-2 px-4 py-2 rounded-full pastel-cat-accent-cta text-xs font-extrabold min-h-[44px]">${escHtml(tr("catClearFilterBtn", "Show all"))}</button>` : ""}
         </div>`;
       const resetBtn = document.getElementById("pastelCatResetFilterBtn");
       if (resetBtn) {
         resetBtn.addEventListener("click", () => {
           activeCatFilter = "all";
-          syncCatFilterChipsUi("all");
           const s = document.getElementById("pastelCatSearchInput");
           if (s) s.value = "";
           renderPastelCategoryList(cfg.key, "");
@@ -1327,13 +1461,81 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
       return;
     }
-    const sectionDefs = !q && activeCatFilter === "all" ? PASTEL_CATEGORY_SECTIONS[cfg.key] : null;
+    const sectionDefs = !q ? PASTEL_CATEGORY_SECTIONS[cfg.key] : null;
     if (Array.isArray(sectionDefs) && sectionDefs.length > 0) {
       const assignedKeys = new Set();
       const toolByKey = new Map();
       filtered.forEach((t) => toolByKey.set(getToolCatalogKey(t), t));
       const renderedSections = [];
       let staggerOffset = 0;
+
+      // Stage 3: Featured large FIRST card for Letters & Applications inside Bharat Desk
+      if (cfg.key === "india" && !q) {
+        const lettersTool = toolByKey.get("oneoraVoiceHelperTool:letter_drafts");
+        if (lettersTool) {
+          assignedKeys.add("oneoraVoiceHelperTool:letter_drafts");
+          const curLang = (global.OneoraI18n && typeof global.OneoraI18n.getLang === "function")
+            ? global.OneoraI18n.getLang()
+            : "en";
+          const fTitle = curLang === "bn" ? "চিঠি ও আবেদনপত্র"
+            : curLang === "hi" ? "पत्र एवं आवेदन"
+            : "Letters & Applications";
+          const fSub = curLang === "bn" ? "১০৮টি অফলাইন খসড়া · ইংরেজি, বাংলা ও হিন্দি · PDF ও DOCX"
+            : curLang === "hi" ? "108 ऑफ़लाइन प्रारूप · अंग्रेज़ी, बांग्ला व हिन्दी · PDF व DOCX"
+            : "108 offline drafts · English, Bengali & Hindi · PDF & DOCX";
+          const fCta = curLang === "bn" ? "লাইব্রেরি খুলুন"
+            : curLang === "hi" ? "लाइब्रेरी खोलें"
+            : "Open Library";
+          const fMeta = curLang === "bn" ? "প্রকল্প • সনদ • ব্যাংক • চাকরি • আইন • কৃষি"
+            : curLang === "hi" ? "योजना • प्रमाण पत्र • बैंक • नौकरी • कानून • किसान"
+            : "Schemes • Certificates • Banking • Job • Legal • Farmers";
+          renderedSections.push(`
+            <button type="button" id="oneoraFeaturedLettersCard" class="oneora-letters-featured-card">
+              <div class="oneora-letters-featured-top">
+                <div class="oneora-letters-featured-icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+                </div>
+                <div class="oneora-letters-featured-copy">
+                  <div class="oneora-letters-featured-title">${escHtml(fTitle)}</div>
+                  <div class="oneora-letters-featured-sub">${escHtml(fSub)}</div>
+                </div>
+              </div>
+              <div class="oneora-letters-featured-foot">
+                <span class="oneora-letters-featured-meta">${escHtml(fMeta)}</span>
+                <span class="oneora-letters-featured-cta">${escHtml(fCta)} →</span>
+              </div>
+            </button>`);
+        }
+      }
+
+      // Stage 5: Featured New Puzzle Games thumbnail showcase inside Play Zone
+      if (cfg.key === "games" && !q && global.OneoraGamesPlus && typeof global.OneoraGamesPlus.getCatalogMeta === "function") {
+        const plusItems = global.OneoraGamesPlus.getCatalogMeta();
+        const plusSecLabel = global.OneoraGamesPlus.getLabel("newGamesSec");
+        const newBadgeTxt = global.OneoraGamesPlus.getLabel("newBadge");
+        plusItems.forEach((m) => assignedKeys.add("oneoraGamesTool:" + m.id));
+        const thumbsHtml = plusItems.map((m) => `
+          <button type="button" class="ogp-pz-card" data-open-new-game="${escHtml(m.id)}">
+            <div class="ogp-pz-thumb">
+              ${global.OneoraGamesPlus.getThumbnailSvg(m.id)}
+              <span class="ogp-new-badge">${escHtml(newBadgeTxt)}</span>
+            </div>
+            <div class="ogp-pz-body">
+              <div class="ogp-pz-title">${escHtml(m.title)}</div>
+              <div class="ogp-pz-desc">${escHtml(m.desc)}</div>
+            </div>
+          </button>`).join("");
+        renderedSections.push(`
+          <div class="oneora-cat-purpose-section">
+            <div class="oneora-cat-section-head">
+              <span class="oneora-cat-accent-bar" aria-hidden="true"></span>
+              <h3 class="oneora-cat-section-title">${escHtml(plusSecLabel)}</h3>
+              <span class="oneora-cat-section-count tabular-nums">${plusItems.length}</span>
+            </div>
+            <div class="ogp-pz-grid">${thumbsHtml}</div>
+          </div>`);
+      }
+
       sectionDefs.forEach((sec) => {
         const secTools = [];
         sec.keys.forEach((k) => {
@@ -1389,6 +1591,28 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       listEl.classList.remove("pastel-cat-grid", "pastel-cat-list");
       listEl.classList.add("pastel-cat-sections-wrap");
       listEl.innerHTML = renderedSections.join("");
+      const featBtn = listEl.querySelector("#oneoraFeaturedLettersCard");
+      if (featBtn) {
+        featBtn.addEventListener("click", () => {
+          try { if (global.haptics && typeof global.haptics.light === "function") global.haptics.light(); } catch (e) {}
+          openSection("oneoraVoiceHelperTool", {
+            sub: "letter_drafts",
+            fromCat: "india",
+            originSection: "pastelCategoryScreen"
+          });
+        });
+      }
+      listEl.querySelectorAll("[data-open-new-game]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const gid = btn.getAttribute("data-open-new-game");
+          try { if (global.haptics && typeof global.haptics.light === "function") global.haptics.light(); } catch (e) {}
+          openSection("oneoraGamesTool", {
+            sub: gid,
+            fromCat: "games",
+            originSection: "pastelCategoryScreen"
+          });
+        });
+      });
       bindToolCards(listEl);
       return;
     }
@@ -1849,6 +2073,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     color: { grad: "linear-gradient(135deg, #EC4899 0%, #F59E0B 50%, #06B6D4 100%)", tone: "tone-violet", svg: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>' },
     motion: { grad: "linear-gradient(135deg, #E11D48 0%, #7C3AED 100%)", tone: "tone-rose", svg: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>' },
     oneoraGamesTool: { grad: "linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)", tone: "tone-violet", svg: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>' },
+    arrow_flow: { grad: "linear-gradient(135deg, #5B3FD0 0%, #0EA5E9 100%)", tone: "tone-violet", svg: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>' },
+    block_fit: { grad: "linear-gradient(135deg, #10B981 0%, #3B82F6 100%)", tone: "tone-emerald", svg: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>' },
+    math_grid: { grad: "linear-gradient(135deg, #F59E0B 0%, #EC4899 100%)", tone: "tone-amber", svg: '<path d="M5 8h6"/><path d="M8 5v6"/><path d="M13 16h6"/><path d="M13 12h6"/>' },
+    word_hunt: { grad: "linear-gradient(135deg, #EC4899 0%, #7C3AED 100%)", tone: "tone-rose", svg: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>' },
+    sudoku: { grad: "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)", tone: "tone-blue", svg: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/><path d="M3 9h18"/><path d="M3 15h18"/>' },
+    tile_merge: { grad: "linear-gradient(135deg, #06B6D4 0%, #F59E0B 100%)", tone: "tone-blue", svg: '<circle cx="9" cy="12" r="5"/><circle cx="16" cy="9" r="3.5"/><circle cx="15.5" cy="16" r="2.5"/>' },
     g2048: { grad: "linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)", tone: "tone-amber", svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
     tictactoe: { grad: "linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)", tone: "tone-violet", svg: '<path d="M9 3v18"/><path d="M15 3v18"/><path d="M3 9h18"/><path d="M3 15h18"/>' },
     rps: { grad: "linear-gradient(135deg, #EC4899 0%, #F43F5E 100%)", tone: "tone-rose", svg: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>' },
@@ -1941,20 +2171,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const showStar = opts.showStar !== false;
     const vis = getToolVisual(tool);
     const isOnline = Boolean(tool.needsInternet);
-    const badgeOfflineTxt = tr("badgeOffline", "Offline");
     const badgeOnlineTxt = tr("badgeOnline", "Needs internet");
-    const netBadgeHtml = isOnline
-      ? `<span class="oneora-net-badge is-online"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOnlineTxt)}</span>`
-      : `<span class="oneora-net-badge is-offline"><span class="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true"></span>${escHtml(badgeOfflineTxt)}</span>`;
+    const onlineCloudHtml = isOnline
+      ? `<span class="oneora-cloud-icon" title="${escHtml(badgeOnlineTxt)}" aria-label="${escHtml(badgeOnlineTxt)}"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span>`
+      : "";
     const tagBadges = [];
     if (tool.isNew) {
       tagBadges.push(`<span class="oneora-tool-tag-badge is-new">${escHtml(tr("badgeNew", "New"))}</span>`);
     } else if (tool.premium) {
       tagBadges.push(`<span class="oneora-tool-tag-badge is-premium">${escHtml(tr("badgePremium", "Premium"))}</span>`);
-    } else if (tool.popular) {
-      tagBadges.push(`<span class="oneora-tool-tag-badge is-popular">${escHtml(tr("badgePopular", "Popular"))}</span>`);
     }
-    const badgesRowHtml = `${netBadgeHtml}${tagBadges.join("")}`;
+    const badgesRowHtml = `${onlineCloudHtml}${tagBadges.join("")}`;
     const idx = typeof opts.index === "number" ? opts.index : 0;
     const staggerStyle = `--stagger-i:${Math.min(idx, 10)}`;
     const originAttr = opts.originSection ? ` data-sheet-origin="${escHtml(opts.originSection)}"` : "";
@@ -1991,19 +2218,20 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     return `
       <div class="pastel-tool-card pastel-stagger${carouselClass}" style="${staggerStyle}" data-pastel-cat="${resolvedCat}" data-cat-direct-open="1" data-sheet-tool="${tool.id}" data-sheet-sub="${tool.sub || ""}" data-sheet-cat="${resolvedCat}" data-longpress-fav="${key}"${originAttr}>
         <button type="button" class="pastel-row-open pastel-card-open focus:outline-none">
-          <div class="pastel-card-top w-full flex items-start justify-between mb-3 pr-9">
+          <div class="pastel-card-top w-full flex items-start justify-between mb-2.5 pr-9">
             <span class="pastel-grad-icon" style="--tool-grad:${vis.grad}">
               <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${vis.svg}</svg>
             </span>
           </div>
-          <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-between gap-2">
+          <div class="pastel-card-body w-full min-w-0 flex-1 flex flex-col justify-start gap-1.5">
             <div class="min-w-0">
-              <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2">${escHtml(tool.name)}</h3>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <h3 class="text-[14px] sm:text-[15px] font-extrabold text-[#2B2236] dark:text-[#F5EEFF] leading-snug line-clamp-2 min-w-0">${escHtml(tool.name)}</h3>
+                ${onlineCloudHtml}
+              </div>
               <p class="text-[11.5px] sm:text-xs text-[#5C506B] dark:text-[#C5B9DA] mt-1 leading-snug line-clamp-1">${escHtml(tool.desc)}</p>
             </div>
-            <div class="pt-1 flex flex-wrap items-center gap-1 min-h-[22px]">
-              ${badgesRowHtml}
-            </div>
+            ${tagBadges.length ? `<div class="pt-0.5 flex flex-wrap items-center gap-1">${tagBadges.join("")}</div>` : ""}
           </div>
         </button>
         ${starBtnCard}
@@ -4309,6 +4537,58 @@ ${msg}`;
             window.history.replaceState({}, document.title, window.location.pathname);
           } catch (_) {
           }
+          return;
+        }
+        const resolveDeepLinkTool = (rawSlug, rawToolId, rawSub) => {
+          const norm = (s) => String(s || "").trim().toLowerCase();
+          const slug = norm(rawSlug);
+          const slugUnder = slug.replace(/-/g, "_");
+          const dir = global.ONEORA_SEO_DIRECTORY && Array.isArray(global.ONEORA_SEO_DIRECTORY.tools) ? global.ONEORA_SEO_DIRECTORY.tools : [];
+          if (slug) {
+            const matchSeo = dir.find((t) => norm(t.slug) === slug);
+            if (matchSeo && matchSeo.toolId && document.getElementById(matchSeo.toolId)) {
+              return { id: matchSeo.toolId, sub: matchSeo.sub || "", cat: matchSeo.cat || "" };
+            }
+            const matchCat = TOOL_CATALOG.find((t) => {
+              const nameSlug = norm(t.name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+              return norm(t.sub) === slug || norm(t.sub) === slugUnder || norm(t.id) === slug || nameSlug === slug;
+            });
+            if (matchCat && document.getElementById(matchCat.id)) {
+              return { id: matchCat.id, sub: matchCat.sub || "", cat: matchCat.cat || "" };
+            }
+          }
+          if (rawToolId && document.getElementById(rawToolId)) {
+            return { id: rawToolId, sub: rawSub || "", cat: "" };
+          }
+          return null;
+        };
+        const applyHashOrQueryTool = () => {
+          const h = String(window.location.hash || "").replace(/^#/, "");
+          let slugParam = "";
+          let subParam = "";
+          let toolParam = "";
+          if (h) {
+            const hp = new URLSearchParams(h.indexOf("=") >= 0 ? h : ("tool=" + h));
+            slugParam = hp.get("tool") || "";
+            subParam = hp.get("sub") || "";
+          }
+          const qp = new URLSearchParams(window.location.search);
+          if (!slugParam && qp.get("tool")) {
+            toolParam = qp.get("tool") || "";
+            subParam = subParam || qp.get("sub") || "";
+            // Allow ?tool=<slug> as well
+            slugParam = toolParam;
+          }
+          if (!slugParam && !toolParam) return false;
+          const resolved = resolveDeepLinkTool(slugParam, toolParam, subParam);
+          if (!resolved) return false;
+          openSection(resolved.id, resolved.sub ? { sub: resolved.sub, fromCat: resolved.cat || undefined } : (resolved.cat ? { fromCat: resolved.cat } : {}));
+          return true;
+        };
+        global.addEventListener("hashchange", () => {
+          applyHashOrQueryTool();
+        });
+        if (applyHashOrQueryTool()) {
           return;
         }
         // Restore previous screen if Android recreated the Activity after camera, gallery, or Open With

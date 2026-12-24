@@ -1,4 +1,4 @@
-const APP_SHELL_CACHE = 'oneora-shell-v97';
+const APP_SHELL_CACHE = 'oneora-shell-v105';
 const RUNTIME_ASSETS_CACHE = 'oneora-runtime-v1';
 const VENDOR_CACHE = 'oneora-vendor-v3';
 const SHARE_TARGET_CACHE = 'oneora-share-target-v1';

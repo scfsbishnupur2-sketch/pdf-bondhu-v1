@@ -8,6 +8,7 @@
   var CRICKET_KEY = "oneora_game_cricket_v1";
 
   var GAME_IDS = [
+    "arrow_flow", "block_fit", "math_grid", "word_hunt", "sudoku", "tile_merge",
     "g2048", "tictactoe", "rps", "tower", "cricket",
     "coin", "dice", "math", "tug", "wheel", "bottle"
   ];
@@ -1187,7 +1188,7 @@
   // =========================================================================
   // SHELL & LIFECYCLE
   // =========================================================================
-  var GAME_TILES = [
+  var BASE_GAME_TILES = [
     { id: "g2048", title: "2048 Puzzle", desc: "Slide tiles to combine numbers up to 2048.", bg: "#EFEAFF", fg: "#5B3FD0", badge: "2048" },
     { id: "tictactoe", title: "Tic Tac Toe", desc: "Play 3×3 X-O offline vs friend or AI bot.", bg: "#D6E8FF", fg: "#1A4B8C", badge: "X·O" },
     { id: "rps", title: "Rock Paper Scissors", desc: "Quick 3-round duel against ONEORA bot.", bg: "#FFE7C2", fg: "#804800", badge: "RPS" },
@@ -1201,10 +1202,24 @@
     { id: "bottle", title: "Spin the Bottle", desc: "Tap the bottle to spin for group games.", bg: "#CFF3E2", fg: "#115E42", badge: "360°" }
   ];
 
+  function getAllGameTiles() {
+    var plus = (global.OneoraGamesPlus && typeof global.OneoraGamesPlus.getCatalogMeta === "function")
+      ? global.OneoraGamesPlus.getCatalogMeta().map(function (m) { m.isNew = true; return m; })
+      : [];
+    return plus.concat(BASE_GAME_TILES);
+  }
+
   function renderActiveGame() {
     runCleanups();
+    if (global.OneoraGamesPlus && typeof global.OneoraGamesPlus.stop === "function") {
+      global.OneoraGamesPlus.stop();
+    }
     var host = document.getElementById("oneoraGamePanel");
     if (!host) return;
+    if (global.OneoraGamesPlus && global.OneoraGamesPlus.isNewGame(activeGame)) {
+      global.OneoraGamesPlus.render(activeGame, host);
+      return;
+    }
     if (activeGame === "g2048") render2048(host);
     else if (activeGame === "tictactoe") renderTtt(host);
     else if (activeGame === "rps") renderRps(host);
@@ -1238,10 +1253,14 @@
             '<button type="button" id="oneoraGamesHapticBtn" class="min-h-[40px] px-3 rounded-xl border text-xs font-extrabold ' + (prefs.haptic ? 'bg-[#5B3FD0] text-white border-[#5B3FD0]' : 'border-[var(--oneora-border)]') + '">Haptic: ' + (prefs.haptic ? "ON" : "OFF") + '</button>' +
           '</div>' +
           '<div class="oneora-tile-hub-grid is-wide-desktop">' +
-            GAME_TILES.map(function(t) {
+            getAllGameTiles().map(function(t) {
+              var newTag = t.isNew && global.OneoraGamesPlus ? '<span class="ogp-new-badge">' + escHtml(global.OneoraGamesPlus.getLabel("newBadge")) + '</span>' : '';
+              var iconHtml = (t.isNew && global.OneoraGamesPlus)
+                ? '<div class="ogp-hub-thumb">' + global.OneoraGamesPlus.getThumbnailSvg(t.id) + newTag + '</div>'
+                : '<div class="oneora-tile-hub-icon text-sm font-black tracking-tight" style="background:' + t.bg + ';color:' + t.fg + '">' + escHtml(t.badge) + '</div>';
               return (
                 '<button type="button" data-game-tile="' + t.id + '" class="oneora-tile-hub-card">' +
-                  '<div class="oneora-tile-hub-icon text-sm font-black tracking-tight" style="background:' + t.bg + ';color:' + t.fg + '">' + escHtml(t.badge) + '</div>' +
+                  iconHtml +
                   '<div class="oneora-tile-hub-title">' + escHtml(t.title) + '</div>' +
                   '<div class="oneora-tile-hub-desc">' + escHtml(t.desc) + '</div>' +
                 '</button>'
@@ -1277,7 +1296,8 @@
       return;
     }
 
-    var meta = GAME_TILES.find(function(t) { return t.id === activeGame; }) || GAME_TILES[0];
+    var allTiles = getAllGameTiles();
+    var meta = allTiles.find(function(t) { return t.id === activeGame; }) || allTiles[0];
     root.innerHTML =
       '<div class="space-y-4 pb-6">' +
         '<div class="oneora-subscreen-bar">' +

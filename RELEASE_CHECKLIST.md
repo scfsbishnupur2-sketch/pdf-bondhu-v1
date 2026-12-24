@@ -157,3 +157,40 @@ Wait ~3–5 minutes for **GitHub Actions → `oneora-android-release`** and down
 
 - **Active Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM` *(with automatic inexact fallback)*, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `SET_ALARM`, `VIBRATE`, `USE_BIOMETRIC`, `WRITE_EXTERNAL_STORAGE` *(strictly `maxSdkVersion="28"`)*.
 - **Restricted Permissions Removed:** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `USE_EXACT_ALARM`, `requestLegacyExternalStorage`, and `allowBackup` (`false`).
+
+---
+
+## Stages 1–8 Upgrade & Final QA Summary (`oneora-shell-v105`)
+
+- **Stage 1 — Screen Transition Jitter & Ghosting (`oneora-shell-v98`):**
+  - Enforced single visible full screen at a time, solid scrims on sheets/overlays, `scrollTop = 0` on newly opened screens with scroll restoration on Back, `history.scrollRestoration = "manual"`, fixed-height compact sticky category header, and deferred heavy list rendering with skeleton state.
+- **Stage 2 — Clean Category Screens (`oneora-shell-v99`):**
+  - Removed filter chip rows and redundant `"Offline"` card badges; kept search, grid/list toggle, tool count, pin star, and a subtle cloud icon solely on tools that require internet; Popular row shown only when holding 3+ tools.
+- **Stage 3 — Letters & Applications Library (`oneora-shell-v100`):**
+  - Placed **Letters & Applications** as the featured first large card in Bharat Desk (`#oneoraFeaturedLettersCard`), opening straight into a searchable offline library of **108 templates** across 10 categories in **English, Bengali, and Hindi** (`public/data/letters-templates.json`, lazily fetched — not precached in SW).
+  - Includes form + live preview + direct edit, Voice-to-text, upcoming AI polish hook, Copy, multi-page A4 Unicode PDF export, UTF-8 OOXML `.docx` export, Share, Save to My Files, and draft-only disclaimer.
+- **Stage 4 — GPS Map Camera High Quality & Premium Stamp (`oneora-shell-v101`):**
+  - Stamping processes full camera photo up to **4000 px** (never below **2400 px** on long edge, JPEG `0.92`, graceful OOM downscale ladder `4000 → 3200 → 2400 → 1600`) and reports final pixel dimensions + file size.
+  - Removed all unconfigured map tiles & `"API KEY REQUIRED"` boxes; added premium vector **Location Card** (pin, village, coordinates) plus offline **Open Location Code (Plus Code)** encoder (`47.365562, 8.524813 → 8FVC9G8F+6W`).
+  - Added 4 stamp templates (`classic`, `compact`, `report`, `minimal`), 4 colour themes, 18 field toggles remembered per project, post-capture quick sheet with `"Keep same note for next photos"`, IndexedDB project Collections, multi-photo share, and A4 PDF report export.
+- **Stage 5 — 6 New Offline Pastel Games in Play Zone (`oneora-shell-v102`):**
+  - Added **Arrow Flow**, **Block Fit**, **Math Grid**, **Word Hunt (EN/BN/HI)**, **Sudoku (4 levels, notes & hints)**, and **Tile Merge (pastel orbs)** in `public/oneora-games-plus.js`.
+  - Features SVG preview thumbnails, `"New"` badges (no duplicate rows in Popular), first-launch tutorials, soft Web Audio SFX + haptic toggles, daily challenges, streaks, local top-5 leaderboards, auto-save/resume, 15-minute `"Take a break"` reminder, and `rewardedHintHook` (zero ads inside gameplay).
+- **Stage 6 — 10-Second Slow-Motion Feature Reel on Home (`oneora-shell-v103`):**
+  - Added **"See what ONEORA can do"** card (`public/oneora-feature-reel.js`) above the Home footer with 6 looping HTML/CSS/SVG mock-up scenes (Scan to PDF, GPS Map Camera, PDF Studio, Passport Photo, EMI Report, Play Zone), Ken Burns zoom, parallax drift, frosted glass captions in EN/BN/HI, `IntersectionObserver` visibility autoplay, tap-to-pause, clickable 6-segment progress bar, reduced-motion support, and unchanged ONEORA logo (`./icon.svg`).
+- **Stage 7 — Website Tool Deep Links (`oneora-shell-v104`):**
+  - Updated `src/oneora-seo-catalog.ts` and `public/landing.html` so **all 95 `/tools/<slug>` pages** and directory `"Open Tool →"` links point to **`/app#tool=<slug>`**.
+  - Added startup and `hashchange` deep-link routing in `public/india-vault.js` (and splash skip on `#tool=` in `index.html`) supporting SEO slugs, Stage 5 game slugs, and legacy `?tool=` links.
+- **Stage 8 — Final Automated QA Verification (`oneora-shell-v105`):**
+  - `node --check`: **0 syntax errors** across all modified/new scripts.
+  - `npm run build`: **Succeeded** (`50` minified JS files, `1` minified CSS file, `95` static SEO tool pages, OTA manifest `v4.7.0`, `109` files).
+  - Headless Chromium regression sweep (`360×800` Light & Dark mode against built `dist/`):
+    - Single visible screen (`visCount: 1`), `filterChips: 0`, `offlineBadges: 0`, `lettersFirst: true`, `tplCount: 108`.
+    - `OneoraGpsPro`: Plus Code verified (`8FVC9G8F+6W`), `apiKeyText: false`, `blockedTiles: 0`.
+    - Play Zone: `cards: 6`, `badges: 6`, `popularDupes: 0`.
+    - Feature Reel: `reelPresent: true`, `scenes: 6`, `logoUnchanged: true`.
+    - Website Deep Links: `95 / 95` `/tools/<slug>` pages use `/app#tool=<slug>`.
+    - **0** horizontal overflow (dark mode), **0** page errors, **0** console errors.
+  - **Pending Real-Device Checks before Play Store Launch:**
+    - Physical Android phone test of rapid category transitions, camera full-res EXIF stamping, GPS/compass/barometer sensors, offline Word Hunt (BN/HI), and Play Store `.aab` internal testing release with signing secrets.
+
