@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ONEORA Scanner Filter &amp; Crop Debug Lab</title>
+  <style>
+    :root {
+      --bg: #f6f4fa;
+      --card: #ffffff;
+      --ink: #1e1828;
+      --muted: #655b78;
+      --accent: #5b3fd0;
+      --accent-soft: #ede9fe;
+      --border: rgba(43, 34, 54, 0.12);
+      --ok: #047857;
+      --ok-bg: #d1fae5;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1420px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+    }
+    .title-group h1 { margin: 0; font-size: 20px; font-weight: 800; }
+    .title-group p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .sample-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .sample-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sample-head h2 { margin: 0; font-size: 15px; font-weight: 800; }
+    .sample-head .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1180px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 680px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .cell {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #f9f8fc;
+      display: flex;
+      flex-direction: column;
+    }
+    .cell-head {
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+    .cell-head span.ms { font-weight: 600; font-size: 11px; color: var(--muted); }
+    .cell-img-wrap {
+      background: repeating-conic-gradient(#eceaf3 0% 25%, #f8f7fb 0% 50%) 50% / 14px 14px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 210px;
+    }
+    .cell-img-wrap img {
+      max-width: 100%;
+      max-height: 250px;
+      object-fit: contain;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      background: #fff;
+    }
+    .cell-stats {
+      padding: 8px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+    }
+    .cell-stats b { color: var(--ink); }
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title-group">
+        <h1>ONEORA Scanner Filter &amp; Crop Debug Lab</h1>
+        <p>Runs the live <code>./scanner-worker.js</code> edge detector (720px) + perspective warp + all 5 filters on 6 realistic document samples with before/after metrics.</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="./index.html">&larr; Back to ONEORA</a>
+        <label class="btn" for="customPhotoInput">Test Your Photo&hellip;</label>
+        <input id="customPhotoInput" class="hidden-input" type="file" accept="image/*" />
+        <button id="rerunBtn" class="btn btn-primary" type="button">Re-run All 6 Samples</button>
+      </div>
+    </div>
+
+    <div id="summaryBar" class="summary-bar">
+      <span>Initializing scanner worker&hellip;</span>
+    </div>
+
+    <div id="resultsRoot"></div>
+  </div>
+
+  <script>
+    (function () {
+      var FILTERS = [
+        { key: "magic", label: "Auto Clean (Default)" },
+        { key: "color", label: "Colour" },
+        { key: "gray", label: "Grayscale" },
+        { key: "bw", label: "B&W" },
+        { key: "original", label: "Original" }
+      ];
+
+      var worker = new Worker("./scanner-worker.js");
+      var reqId = 0;
+      var pending = Object.create(null);
+
+      worker.onmessage = function (ev) {
+        var msg = ev.data || {};
+        var entry = pending[msg.id];
+        if (!entry) return;
+        delete pending[msg.id];
+        if (msg.ok) entry.resolve(msg.result || msg);
+        else entry.reject(new Error(msg.error || "Worker error"));
+      };
+
+      worker.onerror = function (err) {
+        console.error("Scanner debug worker error:", err);
+      };
+
+      function callWorker(type, payload, transfers) {
+        return new Promise(function (resolve, reject) {
+          var id = ++reqId;
+          pending[id] = { resolve: resolve, reject: reject };
+          worker.postMessage({ id: id, cmd: type, payload: payload }, transfers || []);
+        });
+      }
+
+      function drawDocumentContent(ctx, x, y, w, h, opts) {
+        var o = opts || {};
+        ctx.save();
+        ctx.fillStyle = o.paperColor || "#f4f1ea";
+        ctx.fillRect(x, y, w, h);
+
+        // Coloured header bar (blue, or bold dark navy-black header band)
+        ctx.fillStyle = o.headerColor || "#1d4ed8";
+        var hdrX = o.darkHeaderBand ? (x + w * 0.03) : (x + w * 0.07);
+        var hdrW = o.darkHeaderBand ? (w * 0.94) : (w * 0.86);
+        var hdrY = o.darkHeaderBand ? (y + h * 0.065) : (y + h * 0.06);
+        var hdrH = o.darkHeaderBand ? (h * 0.115) : (h * 0.07);
+        ctx.fillRect(hdrX, hdrY, hdrW, hdrH);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold " + Math.round(w * 0.044) + "px system-ui, sans-serif";
+        ctx.fillText(o.docTitle || "ONEORA OFFICIAL RECEIPT", hdrX + w * 0.04, hdrY + hdrH * 0.64);
+
+        // Dark charcoal body text (or bordered table structure)
+        ctx.fillStyle = "#1f2430";
+        ctx.font = "600 " + Math.round(w * 0.032) + "px system-ui, sans-serif";
+        var lines = [
+          "Invoice No: ONR-2026-8419   Date: 15 Dec 2026",
+          "Customer: Priya Sen · Kolkata, WB 700001",
+          "Item 1: A4 Laser Paper Pack (500 sheets)  Rs. 340",
+          "Item 2: Archival Ink Cartridge (Cyan/Mag) Rs. 890",
+          "Item 3: Binding & Lamination Service      Rs. 160",
+          "Total Payable (incl. GST 18%):          Rs. 1,390"
+        ];
+        var bodyStartPct = o.darkHeaderBand ? 0.24 : 0.20;
+        var lineGapPct = o.darkHeaderBand ? 0.056 : 0.065;
+        for (var i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], x + w * 0.08, y + h * (bodyStartPct + i * lineGapPct));
+        }
+
+        if (o.innerTable) {
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = Math.max(2, w * 0.005);
+          ctx.strokeRect(x + w * 0.06, y + h * 0.205, w * 0.88, h * 0.36);
+          for (var rowIdx = 1; rowIdx <= 4; rowIdx++) {
+            var ry = y + h * (0.205 + rowIdx * 0.072);
+            ctx.beginPath();
+            ctx.moveTo(x + w * 0.06, ry);
+            ctx.lineTo(x + w * 0.94, ry);
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.68, y + h * 0.205);
+          ctx.lineTo(x + w * 0.68, y + h * 0.565);
+          ctx.stroke();
+        }
+
+        // Yellow highlighter stripe over total
+        ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
+        ctx.fillRect(x + w * 0.07, y + h * 0.505, w * 0.84, h * 0.045);
+
+        // Green verified badge + checkboxes
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(x + w * 0.08, y + h * 0.60, w * 0.04, w * 0.04);
+        ctx.font = "700 " + Math.round(w * 0.031) + "px system-ui, sans-serif";
+        ctx.fillText("VERIFIED & PAID VIA UPI", x + w * 0.14, y + h * 0.628);
+
+        // Red circular official stamp
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = Math.max(2, w * 0.008);
+        ctx.beginPath();
+        ctx.arc(x + w * 0.76, y + h * 0.75, w * 0.11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#dc2626";
+        ctx.font = "800 " + Math.round(w * 0.028) + "px system-ui, sans-serif";
+        ctx.fillText("APPROVED", x + w * 0.675, y + h * 0.758);
+
+        // Blue ink handwritten signature curve
+        ctx.strokeStyle = "#1e40af";
+        ctx.lineWidth = Math.max(2, w * 0.009);
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.10, y + h * 0.80);
+        ctx.bezierCurveTo(x + w * 0.22, y + h * 0.70, x + w * 0.30, y + h * 0.88, x + w * 0.44, y + h * 0.76);
+        ctx.bezierCurveTo(x + w * 0.49, y + h * 0.72, x + w * 0.52, y + h * 0.82, x + w * 0.56, y + h * 0.78);
+        ctx.stroke();
+
+        // Thin rule lines
+        ctx.strokeStyle = "rgba(30, 36, 48, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.07, y + h * 0.57);
+        ctx.lineTo(x + w * 0.93, y + h * 0.57);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function makeSampleCanvas(spec) {
+        var W = 900;
+        var H = 1200;
+        var c = document.createElement("canvas");
+        c.width = W;
+        c.height = H;
+        var ctx = c.getContext("2d");
+
+        // Desk / background
+        if (spec.bg === "dark-desk") {
+          var g1 = ctx.createLinearGradient(0, 0, W, H);
+          g1.addColorStop(0, "#242733");
+          g1.addColorStop(1, "#161822");
+          ctx.fillStyle = g1;
+          ctx.fillRect(0, 0, W, H);
+        } else if (spec.bg === "wood") {
+          ctx.fillStyle = "#6c482d";
+          ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = "rgba(45, 26, 12, 0.35)";
+          ctx.lineWidth = 4;
+          for (var gy = 10; gy < H; gy += 22) {
+            ctx.beginPath();
+            ctx.moveTo(0, gy);
+            ctx.bezierCurveTo(W * 0.33, gy + 8, W * 0.66, gy - 8, W, gy);
+            ctx.stroke();
+          }
+        } else if (spec.bg === "ivory-cloth") {
+          ctx.fillStyle = "#ded8cd";
+          ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = "rgba(155, 145, 130, 0.25)";
+          ctx.lineWidth = 1;
+          for (var ix = 0; ix < W; ix += 12) {
+            ctx.beginPath(); ctx.moveTo(ix, 0); ctx.lineTo(ix, H); ctx.stroke();
+          }
+          for (var iy = 0; iy < H; iy += 12) {
+            ctx.beginPath(); ctx.moveTo(0, iy); ctx.lineTo(W, iy); ctx.stroke();
+          }
+        } else if (spec.bg === "red-patterned-table") {
+          ctx.fillStyle = "#8f1d2c";
+          ctx.fillRect(0, 0, W, H);
+          // Alternating woven dark maroon & bright crimson stripes + gold/cream diamond motifs
+          ctx.fillStyle = "rgba(185, 28, 44, 0.55)";
+          for (var rx = 0; rx < W; rx += 48) {
+            ctx.fillRect(rx, 0, 22, H);
+          }
+          ctx.fillStyle = "rgba(104, 15, 28, 0.50)";
+          for (var ry = 0; ry < H; ry += 48) {
+            ctx.fillRect(0, ry, W, 20);
+          }
+          ctx.strokeStyle = "rgba(253, 224, 178, 0.42)";
+          ctx.lineWidth = 2;
+          for (var py = 24; py < H; py += 48) {
+            for (var px = 24; px < W; px += 48) {
+              ctx.beginPath();
+              ctx.moveTo(px, py - 10);
+              ctx.lineTo(px + 10, py);
+              ctx.lineTo(px, py + 10);
+              ctx.lineTo(px - 10, py);
+              ctx.closePath();
+              ctx.stroke();
+            }
+          }
+        } else {
+          ctx.fillStyle = "#2d2a34";
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // Draw page (tilted or straight)
+        ctx.save();
+        if (spec.tilt) {
+          ctx.translate(W * 0.5, H * 0.5);
+          ctx.rotate(spec.tilt);
+          ctx.transform(1, 0.03, -0.045, 0.96, 0, 0);
+          ctx.translate(-W * 0.5, -H * 0.5);
+        }
+        // Subtle drop shadow under page
+        ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetX = 5;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = spec.paperColor || "#f3f1eb";
+        ctx.fillRect(W * 0.11, H * 0.09, W * 0.78, H * 0.82);
+        ctx.shadowColor = "transparent";
+
+        drawDocumentContent(ctx, W * 0.11, H * 0.09, W * 0.78, H * 0.82, {
+          paperColor: spec.paperColor,
+          headerColor: spec.headerColor,
+          darkHeaderBand: Boolean(spec.darkHeaderBand),
+          innerTable: Boolean(spec.innerTable),
+          docTitle: spec.docTitle
+        });
+        ctx.restore();
+
+        // Realistic lighting defects
+        if (spec.lighting === "diagonal-shadow") {
+          var sg = ctx.createLinearGradient(W * 0.2, H * 0.15, W * 0.92, H * 0.92);
+          sg.addColorStop(0, "rgba(0, 0, 0, 0)");
+          sg.addColorStop(0.45, "rgba(0, 0, 0, 0.04)");
+          sg.addColorStop(0.55, "rgba(18, 22, 34, 0.46)");
+          sg.addColorStop(1, "rgba(12, 16, 28, 0.58)");
+          ctx.fillStyle = sg;
+          ctx.fillRect(0, 0, W, H);
+        } else if (spec.lighting === "warm-tungsten") {
+          var wg = ctx.createRadialGradient(W * 0.25, H * 0.22, 40, W * 0.5, H * 0.5, W * 0.95);
+          wg.addColorStop(0, "rgba(255, 224, 150, 0.28)");
+          wg.addColorStop(0.6, "rgba(218, 168, 88, 0.32)");
+          wg.addColorStop(1, "rgba(110, 74, 34, 0.42)");
+          ctx.fillStyle = wg;
+          ctx.fillRect(0, 0, W, H);
+        } else if (spec.lighting === "dim-vignette") {
+          ctx.fillStyle = "rgba(18, 20, 28, 0.36)";
+          ctx.fillRect(0, 0, W, H);
+          var vg = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.15, W * 0.5, H * 0.5, W * 0.85);
+          vg.addColorStop(0, "rgba(0,0,0,0)");
+          vg.addColorStop(1, "rgba(0,0,0,0.42)");
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        return c;
+      }
+
+      var SAMPLES = [
+        {
+          id: "shadow",
+          name: "1. Heavy Diagonal Shadow",
+          desc: "Strong half-page hand/phone shadow across white sheet on dark desk",
+          bg: "dark-desk",
+          paperColor: "#f0eee9",
+          lighting: "diagonal-shadow",
+          tilt: 0.02,
+          docTitle: "SHADOW TEST · RECEIPT"
+        },
+        {
+          id: "tungsten",
+          name: "2. Warm Yellow Tungsten + Colour Stamps",
+          desc: "Yellow indoor bulb cast with blue signature, red stamp & green badge",
+          bg: "dark-desk",
+          paperColor: "#f4ebd6",
+          lighting: "warm-tungsten",
+          tilt: -0.025,
+          docTitle: "COLOUR INK & STAMP TEST"
+        },
+        {
+          id: "dim",
+          name: "3. Dim Low-Light Vignette",
+          desc: "Underexposed room lighting (~135 paper luma) with heavy dark edges",
+          bg: "dark-desk",
+          paperColor: "#e6e4de",
+          lighting: "dim-vignette",
+          tilt: 0.015,
+          docTitle: "LOW LIGHT EXPOSURE TEST"
+        },
+        {
+          id: "ivory",
+          name: "4. White Page on Light Ivory Cloth",
+          desc: "Low contrast paper-on-cloth background testing multi-strategy crop",
+          bg: "ivory-cloth",
+          paperColor: "#f8f7f4",
+          lighting: "none",
+          tilt: -0.03,
+          docTitle: "LOW CONTRAST EDGE TEST"
+        },
+        {
+          id: "tilted",
+          name: "5. Tilted Perspective Sheet on Wood",
+          desc: "Skewed trapezoid page on textured wooden desk",
+          bg: "wood",
+          paperColor: "#f2efe8",
+          lighting: "warm-tungsten",
+          tilt: 0.085,
+          docTitle: "PERSPECTIVE WARP TEST"
+        },
+        {
+          id: "dark-header-red-table",
+          name: "6. White Page + Dark Header Band on Red Patterned Table",
+          desc: "Regression sample: bold inner dark header band & table must not cause half-page crop",
+          bg: "red-patterned-table",
+          paperColor: "#f7f6f2",
+          headerColor: "#0f172a",
+          darkHeaderBand: true,
+          innerTable: true,
+          lighting: "none",
+          tilt: -0.02,
+          docTitle: "FULL PAGE HEADER BAND REGRESSION"
+        }
+      ];
+
+      function analyzeImageData(data) {
+        var total = data.length / 4;
+        var hist = new Uint32Array(256);
+        var whiteCount = 0;
+        var vividCount = 0;
+        var chromaSum = 0;
+        for (var i = 0; i < data.length; i += 4) {
+          var r = data[i], g = data[i + 1], b = data[i + 2];
+          var luma = (r * 77 + g * 150 + b * 29) >> 8;
+          hist[luma]++;
+          var maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          var minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          var ch = maxC - minC;
+          if (luma >= 230 && ch <= 18) whiteCount++;
+          if (ch >= 42) {
+            vividCount++;
+            chromaSum += ch;
+          }
+        }
+        // Top 25% brightest pixels = paper luminance
+        var topTarget = Math.max(1, Math.floor(total * 0.25));
+        var acc = 0, sum = 0;
+        for (var v = 255; v >= 0 && acc < topTarget; v--) {
+          var take = Math.min(hist[v], topTarget - acc);
+          sum += take * v;
+          acc += take;
+        }
+        var paperLuma = Math.round(sum / Math.max(1, acc));
+
+        // Bottom 3% darkest pixels = ink darkness
+        var darkTarget = Math.max(1, Math.floor(total * 0.03));
+        acc = 0; sum = 0;
+        for (var d = 0; d <= 255 && acc < darkTarget; d++) {
+          var takeD = Math.min(hist[d], darkTarget - acc);
+          sum += takeD * d;
+          acc += takeD;
+        }
+        var inkLuma = Math.round(sum / Math.max(1, acc));
+
+        return {
+          whitePct: Math.round((whiteCount / Math.max(1, total)) * 100),
+          paperLuma: paperLuma,
+          inkLuma: inkLuma,
+          avgVividChroma: vividCount > 10 ? Math.round(chromaSum / vividCount) : 0
+        };
+      }
+
+      function drawBeforeWithQuad(srcCanvas, corners) {
+        var c = document.createElement("canvas");
+        var scale = Math.min(1, 520 / Math.max(srcCanvas.width, srcCanvas.height));
+        c.width = Math.round(srcCanvas.width * scale);
+        c.height = Math.round(srcCanvas.height * scale);
+        var ctx = c.getContext("2d");
+        ctx.drawImage(srcCanvas, 0, 0, c.width, c.height);
+        if (corners && corners.length === 4) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(corners[0].x * c.width, corners[0].y * c.height);
+          for (var i = 1; i < 4; i++) ctx.lineTo(corners[i].x * c.width, corners[i].y * c.height);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+          ctx.fill();
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          for (var k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(corners[k].x * c.width, corners[k].y * c.height, 6, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            ctx.strokeStyle = "#5b3fd0";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        return c.toDataURL("image/jpeg", 0.88);
+      }
+
+      function imageDataToDataUrl(rgbaBuffer, width, height) {
+        var c = document.createElement("canvas");
+        c.width = width;
+        c.height = height;
+        var ctx = c.getContext("2d");
+        var imgData = new ImageData(new Uint8ClampedArray(rgbaBuffer), width, height);
+        ctx.putImageData(imgData, 0, 0);
+        return c.toDataURL("image/jpeg", 0.90);
+      }
+
+      async function runSample(name, desc, srcCanvas) {
+        // 1. Edge detection on ~720px copy
+        var detCanvas = document.createElement("canvas");
+        var dScale = Math.min(1, 720 / Math.max(srcCanvas.width, srcCanvas.height));
+        detCanvas.width = Math.max(64, Math.round(srcCanvas.width * dScale));
+        detCanvas.height = Math.max(64, Math.round(srcCanvas.height * dScale));
+        var dCtx = detCanvas.getContext("2d");
+        dCtx.drawImage(srcCanvas, 0, 0, detCanvas.width, detCanvas.height);
+        var detImg = dCtx.getImageData(0, 0, detCanvas.width, detCanvas.height);
+        var detBuf = detImg.data.buffer.slice(0);
+
+        var tDet0 = performance.now();
+        var detRes = await callWorker("detectEdges", {
+          width: detCanvas.width,
+          height: detCanvas.height,
+          rgba: detBuf,
+          fast: false
+        }, [detBuf]);
+        var detMs = Math.round(performance.now() - tDet0);
+
+        var corners = (detRes && detRes.corners && detRes.corners.length === 4)
+          ? detRes.corners
+          : [{ x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 }, { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 }];
+        var confPct = Math.round(((detRes && detRes.confidence) || 0) * 100);
+        var lowConf = Boolean(detRes && detRes.lowConfidence) || confPct < 50;
+        var beforeUrl = drawBeforeWithQuad(srcCanvas, corners);
+        var srcCtx = srcCanvas.getContext("2d");
+        var srcImgData = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+        var beforeStats = analyzeImageData(srcImgData.data);
+
+        var filterResults = [];
+        for (var fi = 0; fi < FILTERS.length; fi++) {
+          var fSpec = FILTERS[fi];
+          var copyBuf = srcImgData.data.buffer.slice(0);
+          var t0 = performance.now();
+          var res = await callWorker("warpAndEnhance", {
+            srcW: srcCanvas.width,
+            srcH: srcCanvas.height,
+            rgba: copyBuf,
+            corners: corners,
+            maxDim: 1100,
+            filter: fSpec.key,
+            brightness: 0,
+            contrast: 0,
+            sharpness: 0,
+            isFullPage: false,
+            scanMode: "document",
+            trimEdge: true,
+            autoRotate: false,
+            fastPreview: false,
+            returnWarped: false
+          }, [copyBuf]);
+          var ms = Math.round(performance.now() - t0);
+          var stats = analyzeImageData(new Uint8ClampedArray(res.rgba));
+          var url = imageDataToDataUrl(res.rgba, res.width, res.height);
+          filterResults.push({
+            key: fSpec.key,
+            label: fSpec.label,
+            ms: ms,
+            url: url,
+            stats: stats
+          });
+        }
+
+        return {
+          name: name,
+          desc: desc,
+          detMs: detMs,
+          confPct: confPct,
+          lowConf: lowConf,
+          strategy: (detRes && detRes.strategy) || "unknown",
+          beforeUrl: beforeUrl,
+          beforeStats: beforeStats,
+          filters: filterResults
+        };
+      }
+
+      function renderCard(result) {
+        var card = document.createElement("section");
+        card.className = "sample-card";
+
+        var head = document.createElement("div");
+        head.className = "sample-head";
+        var left = document.createElement("div");
+        var h2 = document.createElement("h2");
+        h2.textContent = result.name;
+        var p = document.createElement("div");
+        p.style.fontSize = "12px";
+        p.style.color = "#655b78";
+        p.textContent = result.desc;
+        left.appendChild(h2);
+        left.appendChild(p);
+
+        var meta = document.createElement("div");
+        meta.className = "meta";
+        var b1 = document.createElement("span");
+        b1.className = "badge " + (result.lowConf ? "warn" : "ok");
+        b1.textContent = (result.lowConf ? "Opens Crop Editor (" : "Auto-Crop Applied (") + result.confPct + "%)";
+        var b2 = document.createElement("span");
+        b2.className = "badge";
+        b2.textContent = "Strategy: " + result.strategy + " · " + result.detMs + "ms";
+        meta.appendChild(b1);
+        meta.appendChild(b2);
+        head.appendChild(left);
+        head.appendChild(meta);
+        card.appendChild(head);
+
+        var grid = document.createElement("div");
+        grid.className = "grid";
+
+        // Before cell
+        var beforeCell = document.createElement("div");
+        beforeCell.className = "cell";
+        beforeCell.innerHTML =
+          '<div class="cell-head"><span>Before (Detected Quad)</span><span class="ms">' + result.detMs + 'ms</span></div>' +
+          '<div class="cell-img-wrap"><img alt="Before" /></div>' +
+          '<div class="cell-stats">' +
+            '<span>White: <b>' + result.beforeStats.whitePct + '%</b></span>' +
+            '<span>Paper Luma: <b>' + result.beforeStats.paperLuma + '</b></span>' +
+            '<span>Ink Luma: <b>' + result.beforeStats.inkLuma + '</b></span>' +
+            '<span>Chroma: <b>' + result.beforeStats.avgVividChroma + '</b></span>' +
+          '</div>';
+        beforeCell.querySelector("img").src = result.beforeUrl;
+        grid.appendChild(beforeCell);
+
+        // All 5 filter cells
+        for (var i = 0; i < result.filters.length; i++) {
+          var f = result.filters[i];
+          var cell = document.createElement("div");
+          cell.className = "cell";
+          cell.innerHTML =
+            '<div class="cell-head"><span></span><span class="ms">' + f.ms + 'ms</span></div>' +
+            '<div class="cell-img-wrap"><img /></div>' +
+            '<div class="cell-stats">' +
+              '<span>White: <b>' + f.stats.whitePct + '%</b></span>' +
+              '<span>Paper Luma: <b>' + f.stats.paperLuma + '</b></span>' +
+              '<span>Ink Luma: <b>' + f.stats.inkLuma + '</b></span>' +
+              '<span>Chroma: <b>' + f.stats.avgVividChroma + '</b></span>' +
+            '</div>';
+          cell.querySelector(".cell-head span").textContent = f.label;
+          var imgEl = cell.querySelector("img");
+          imgEl.alt = f.label;
+          imgEl.src = f.url;
+          grid.appendChild(cell);
+        }
+
+        card.appendChild(grid);
+        return card;
+      }
+
+      var root = document.getElementById("resultsRoot");
+      var summaryBar = document.getElementById("summaryBar");
+      var rerunBtn = document.getElementById("rerunBtn");
+      var customInput = document.getElementById("customPhotoInput");
+
+      async function runAllSamples() {
+        rerunBtn.disabled = true;
+        root.innerHTML = "";
+        summaryBar.innerHTML = '<span class="badge">Running ' + SAMPLES.length + ' samples &times; 5 filters in Web Worker&hellip;</span>';
+        var tAll0 = performance.now();
+        var colourLumas = [];
+        var magicLumas = [];
+        try {
+          for (var i = 0; i < SAMPLES.length; i++) {
+            var spec = SAMPLES[i];
+            var canvas = makeSampleCanvas(spec);
+            var res = await runSample(spec.name, spec.desc, canvas);
+            root.appendChild(renderCard(res));
+            for (var k = 0; k < res.filters.length; k++) {
+              if (res.filters[k].key === "color") colourLumas.push(res.filters[k].stats.paperLuma);
+              if (res.filters[k].key === "magic") magicLumas.push(res.filters[k].stats.paperLuma);
+            }
+          }
+          var totalMs = Math.round(performance.now() - tAll0);
+          var avgColor = Math.round(colourLumas.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, colourLumas.length));
+          var avgMagic = Math.round(magicLumas.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, magicLumas.length));
+          summaryBar.innerHTML =
+            '<span class="badge ok">Completed ' + SAMPLES.length + ' samples &times; 5 filters in ' + totalMs + 'ms</span>' +
+            '<span class="badge">Auto Clean avg paper luma: ' + avgMagic + '/255</span>' +
+            '<span class="badge">Colour avg paper luma: ' + avgColor + '/255</span>';
+        } catch (err) {
+          summaryBar.innerHTML = '<span class="badge warn">Error: ' + String(err && err.message || err) + '</span>';
+        } finally {
+          rerunBtn.disabled = false;
+        }
+      }
+
+      rerunBtn.addEventListener("click", runAllSamples);
+
+      customInput.addEventListener("change", async function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        rerunBtn.disabled = true;
+        try {
+          var bmp = typeof createImageBitmap === "function"
+            ? await createImageBitmap(file, { imageOrientation: "from-image" })
+            : null;
+          var c = document.createElement("canvas");
+          if (bmp) {
+            var s = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+            c.width = Math.max(64, Math.round(bmp.width * s));
+            c.height = Math.max(64, Math.round(bmp.height * s));
+            c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+            if (typeof bmp.close === "function") bmp.close();
+          } else {
+            var url = URL.createObjectURL(file);
+            await new Promise(function (resolve, reject) {
+              var im = new Image();
+              im.onload = function () {
+                var s2 = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight));
+                c.width = Math.max(64, Math.round(im.naturalWidth * s2));
+                c.height = Math.max(64, Math.round(im.naturalHeight * s2));
+                c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+                URL.revokeObjectURL(url);
+                resolve();
+              };
+              im.onerror = reject;
+              im.src = url;
+            });
+          }
+          var res = await runSample("Custom Photo: " + file.name, "Uploaded photo tested with EXIF orientation & all 5 filters", c);
+          root.insertBefore(renderCard(res), root.firstChild);
+        } catch (err) {
+          console.error(err);
+        } finally {
+          customInput.value = "";
+          rerunBtn.disabled = false;
+        }
+      });
+
+      runAllSamples();
+    })();
+  </script>
+</body>
+</html>

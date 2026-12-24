@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — ONEORA</title>
+  <meta name="description" content="Read how ONEORA processes files on your device, handles camera, microphone and location permissions, uses AdMob/AdSense with consent, processes Play Billing, and lets you delete your data." />
+  <link rel="canonical" href="https://oneora.app/privacy.html" />
+  <meta name="theme-color" content="#FFF7EE" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ONEORA" />
+  <meta property="og:url" content="https://oneora.app/privacy.html" />
+  <meta property="og:title" content="Privacy Policy — ONEORA" />
+  <meta property="og:description" content="Read how ONEORA processes files on your device, handles camera, microphone and location permissions, uses AdMob/AdSense with consent, processes Play Billing, and lets you delete your data." />
+  <meta property="og:image" content="https://oneora.app/pwa-512x512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Privacy Policy — ONEORA" />
+  <meta name="twitter:description" content="Read how ONEORA processes files on your device, handles camera, microphone and location permissions, uses AdMob/AdSense with consent, processes Play Billing, and lets you delete your data." />
+  <meta name="twitter:image" content="https://oneora.app/pwa-512x512.png" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Privacy Policy — ONEORA","description":"Honest privacy policy explaining on-device file processing, camera/microphone/location permissions, AdMob and AdSense advertising cookies & identifiers, Google Play Billing, and data deletion in ONEORA.","url":"https://oneora.app/privacy.html"}</script>
+  <script>
+    (function(){
+      try {
+        var s = localStorage.getItem('oneora_site_theme') || localStorage.getItem('oneora_theme');
+        var dark = s ? s === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      } catch(e){}
+    })();
+  </script>
+  <style>
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('/fonts/plus-jakarta-sans-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('/fonts/plus-jakarta-sans-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('/fonts/plus-jakarta-sans-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'Plus Jakarta Sans'; src: url('/fonts/plus-jakarta-sans-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+    :root {
+      --bg: #FFF7EE; --surface: #FFFFFF; --surface-soft: #F9F2FF; --text: #2B2236; --muted: #5C506B;
+      --border: #E8DFEE; --accent: #5B3FD0; --accent-hover: #492EC0; --accent-soft: #EFEAFF;
+      --shadow: 0 12px 32px -16px rgba(43, 34, 54, 0.14);
+    }
+    html.dark {
+      --bg: #17131F; --surface: #221C2E; --surface-soft: #2A2239; --text: #F5EEFF; --muted: #C5B9DA;
+      --border: #362C4A; --accent: #8B72F8; --accent-hover: #7658F2; --accent-soft: #2F244D;
+      --shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.55);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.65; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .hidden { display: none !important; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    header.top {
+      position: sticky; top: 0; z-index: 40;
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .top-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.02em; }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; }
+    .nav { display: flex; align-items: center; gap: 18px; font-size: 0.88rem; font-weight: 600; color: var(--muted); }
+    .nav a:hover { color: var(--accent); }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 0 18px; border-radius: 14px; font-weight: 700; font-size: 0.9rem;
+      border: 1px solid transparent; cursor: pointer; transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-icon { width: 44px; padding: 0; }
+    main { padding: 38px 0 64px; }
+    .crumb { font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .crumb a:hover { color: var(--accent); text-decoration: underline; }
+    .hero-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 28px;
+      padding: clamp(24px, 4vw, 42px); box-shadow: var(--shadow); margin-bottom: 26px;
+    }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+    h1 { font-size: clamp(1.85rem, 3.6vw, 2.75rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.14; margin-bottom: 14px; }
+    .lead { font-size: 1.03rem; color: var(--muted); max-width: 760px; margin-bottom: 22px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .note-box {
+      margin-top: 20px; padding: 14px 16px; border-radius: 16px;
+      background: var(--accent-soft); border: 1px solid var(--border);
+      font-size: 0.88rem; color: var(--text);
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 26px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 22px;
+      padding: 24px; box-shadow: var(--shadow);
+    }
+    .card h2 { font-size: 1.22rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 12px; }
+    .card h3 { font-size: 1.02rem; font-weight: 800; margin: 14px 0 6px; }
+    .card p, .card li { color: var(--muted); font-size: 0.94rem; }
+    .card p + p { margin-top: 10px; }
+    .prose-stack { display: grid; gap: 18px; margin-bottom: 28px; }
+    .check-list { list-style: none; display: grid; gap: 10px; }
+    .check-list li { display: flex; align-items: baseline; gap: 10px; }
+    .check-list li::before { content: "✓"; color: var(--accent); font-weight: 800; }
+    .step-list { padding-left: 20px; display: grid; gap: 10px; color: var(--muted); font-size: 0.94rem; }
+    .step-list strong { color: var(--text); }
+    .faq-stack { display: grid; gap: 10px; }
+    details.faq { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; }
+    details.faq summary { cursor: pointer; font-weight: 700; font-size: 0.96rem; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    details.faq summary::-webkit-details-marker { display: none; }
+    details.faq summary::after { content: "+"; font-size: 1.2rem; color: var(--accent); font-weight: 800; }
+    details.faq[open] summary::after { content: "−"; }
+    details.faq p { margin-top: 10px; font-size: 0.92rem; color: var(--muted); }
+    .rel-card {
+      display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 18px;
+      background: var(--surface); border: 1px solid var(--border); transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .rel-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .rel-card strong { font-size: 0.96rem; color: var(--text); }
+    .rel-card span { font-size: 0.82rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .form-field label { font-size: 0.85rem; font-weight: 700; }
+    .form-field input, .form-field textarea {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font: inherit; font-size: 0.94rem;
+    }
+    .form-field input:focus, .form-field textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+    .oneora-ad-slot { margin: 26px 0; }
+    .oneora-ad-shell {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 12px 16px; min-height: 92px;
+    }
+    .oneora-ad-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.74rem; color: var(--muted); margin-bottom: 8px;
+    }
+    .oneora-ad-badge {
+      display: inline-flex; padding: 2px 8px; border-radius: 999px; font-weight: 800;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .oneora-ad-remove-link {
+      background: transparent; border: none; color: var(--accent); font-weight: 700;
+      cursor: pointer; font-size: 0.75rem;
+    }
+    .oneora-ad-placeholder-title { font-weight: 800; font-size: 0.86rem; color: var(--text); }
+    .oneora-ad-placeholder-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .oneora-cmp-banner {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 95;
+      width: calc(100% - 24px); max-width: 560px;
+    }
+    .oneora-cmp-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 22px;
+      padding: 18px 20px; box-shadow: 0 24px 48px -18px rgba(0,0,0,0.32);
+    }
+    .oneora-cmp-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 8px; }
+    .oneora-cmp-eyebrow { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: var(--accent); }
+    .oneora-cmp-title { font-size: 1rem; font-weight: 800; margin-top: 2px; }
+    .oneora-cmp-close { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 4px; }
+    .oneora-cmp-body { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .oneora-cmp-status { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; }
+    .oneora-cmp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .oneora-cmp-btn-primary, .oneora-cmp-btn-secondary, .oneora-cmp-btn-ghost {
+      min-height: 40px; padding: 0 14px; border-radius: 12px; font-weight: 700; font-size: 0.82rem; cursor: pointer;
+    }
+    .oneora-cmp-btn-primary { background: var(--accent); color: #fff; border: none; }
+    .oneora-cmp-btn-secondary { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); }
+    .oneora-cmp-btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    footer.foot { border-top: 1px solid var(--border); padding: 28px 0; font-size: 0.86rem; color: var(--muted); }
+    .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 16px; font-weight: 600; }
+    .foot-links a:hover { color: var(--accent); }
+    @media (max-width: 860px) {
+      .nav { display: none; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      header.top, footer.foot, .cta-row, .no-print, .oneora-ad-slot { display: none !important; }
+      body { background: #fff !important; color: #111 !important; }
+      .hero-card, .card, details.faq { box-shadow: none !important; border-color: #ddd !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a href="/app" class="brand" aria-label="ONEORA Web App">
+        <img src="/icon.svg" alt="ONEORA Logo" />
+        <span>ONEORA</span>
+      </a>
+      <nav class="nav" aria-label="Website Navigation">
+        <a href="/#all-tools">All Tools</a>
+        <a href="/about.html">About</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/disclaimer.html">Disclaimer</a>
+        <a href="/contact.html">Contact</a>
+      </nav>
+      <div class="actions">
+        <button type="button" id="seoThemeBtn" class="btn btn-secondary btn-icon" aria-label="Toggle Light or Dark Mode" title="Toggle Light / Dark Mode">◐</button>
+        <button type="button" id="seoInstallBtn" class="btn btn-secondary" style="display:none;">Install App</button>
+        <a href="/app" class="btn btn-primary">Open Web App</a>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="wrap">
+      
+        <section class="hero-card">
+          <div class="eyebrow">Privacy Policy · Last Updated: December 2026</div>
+          <h1>Honest, transparent privacy for your files and device.</h1>
+          <p class="lead">ONEORA is built as a local-first web application (PWA) and Android app. This Privacy Policy explains plainly what stays on your device, when permissions are used, how advertising and Google Play Billing work, and how you can delete your data at any time.</p>
+        </section>
+        <section class="prose-stack">
+          <div class="card">
+            <h2>1. Files &amp; Personal Records Are Processed on Your Device</h2>
+            <p>Your PDFs, scanned document photos, images, spreadsheets, text conversions, Khata/expense entries, daily planner tasks, and AES-256 encrypted Vault items are processed locally on your computer or phone. <strong>We do not upload your files to our servers</strong> for PDF merging, compression, scanning, image resizing, OCR, or vault encryption.</p>
+            <p>App data you choose to save (such as recent settings, Khata entries, planner notes, or vault records) is stored locally in your browser or Android WebView storage (<code>localStorage</code> and <code>IndexedDB</code>).</p>
+          </div>
+
+          <div class="card">
+            <h2>2. Camera, Microphone &amp; Location Permissions</h2>
+            <p>ONEORA requests sensitive device permissions <strong>only for the specific tools that require them</strong>, and never accesses them silently in the background:</p>
+            <ul class="check-list" style="margin-top:10px;">
+              <li><strong>Camera:</strong> Used only when you open Document Scanner, GPS Map Camera, Camera Magnifier, Pocket Mirror, Color Detector, Motion Cam, or QR Scanner. Captured photos remain on your device.</li>
+              <li><strong>Microphone:</strong> Used only when you open Sound Meter (dB) or Voice Typing. Audio is analyzed locally for decibel levels or speech recognition and is not recorded or uploaded to ONEORA servers.</li>
+              <li><strong>Location (GPS):</strong> Used only when you explicitly open GPS Map Camera to stamp latitude, longitude, altitude, and accuracy onto your photo. Optional street-address lookup and map preview tiles request network data only while online and can be skipped or used offline with raw coordinates.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h2>3. Advertising (Google AdMob &amp; Google AdSense)</h2>
+            <p>To keep ONEORA's core tools free, we may display ads in the Android app via <strong>Google AdMob</strong> and on the website (landing, tool guide pages, and result screens) via <strong>Google AdSense</strong>. Ads are never placed over tool action buttons and are never shown inside the camera, document scanner, or encrypted Vault.</p>
+            <p>When advertising is enabled, Google and its advertising partners may use <strong>advertising identifiers</strong> (such as the Android Advertising ID in the app) and <strong>browser cookies or local storage</strong> (on the website) to serve, personalize, cap, and measure ads, as well as to prevent fraud.</p>
+            <p><strong>Consent where required:</strong> Where required by law (including the EEA, UK, Switzerland, and other applicable regions), we request your consent before loading personalized or non-personalized ads via Google UMP (Android) or our web Consent Management Platform (CMP). You can choose non-personalized ads, withdraw consent anytime in ONEORA Settings, or reset/limit your device Advertising ID in Android System Settings. Your local documents, photos, and Vault contents are never shared with ad networks.</p>
+          </div>
+
+          <div class="card">
+            <h2>4. Google Play Billing (Optional Upgrades)</h2>
+            <p>Optional paid upgrades or ad-free plans on Android (such as ONEORA PLUS) are processed securely through <strong>Google Play Billing</strong>. Google Play handles all payment credentials, invoicing, renewals, and refunds under Google Play's terms and privacy policy. ONEORA never collects or stores your credit card, UPI, or bank account details—we receive only purchase confirmation tokens and subscription entitlement status needed to unlock your plan.</p>
+          </div>
+
+          <div class="card">
+            <h2>5. Optional Cloud Sync &amp; Feedback</h2>
+            <p>Signing in with Google for Cloud Sync is completely optional. If you choose to enable Cloud Sync, only your synced Planner and Money records are stored in your private, account-restricted cloud database so they can sync across your devices. If you submit a feedback or support message, only the details you type are sent.</p>
+          </div>
+
+          <div class="card">
+            <h2>6. Data Deletion &amp; Your Controls</h2>
+            <p>You remain in control of your data at all times:</p>
+            <ul class="check-list" style="margin-top:10px;">
+              <li><strong>Delete Local Data:</strong> Clear saved records anytime inside ONEORA Settings, or clear site data / app storage in your browser or Android Settings (uninstalling the Android app also removes local app data).</li>
+              <li><strong>Delete Cloud Sync Data:</strong> If you ever signed in for optional Cloud Sync, open <strong>Profile &amp; Settings → Delete Cloud Data</strong> inside ONEORA to permanently erase your cloud records, or email us to request manual deletion.</li>
+              <li><strong>Withdraw Ad Consent or Reset Ad ID:</strong> Update your ad preference anytime in ONEORA Settings, clear browser cookies, or reset/delete your Advertising ID in Android Settings → Google → Ads.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h2>7. Contact for Privacy &amp; Deletion Requests</h2>
+            <p>If you have questions about this Privacy Policy or want to request data deletion, contact us at:</p>
+            <p style="margin-top:10px;"><strong>Email:</strong> <a href="mailto:support@oneora.app" style="color:var(--accent);text-decoration:underline;font-weight:700;">support@oneora.app</a> <em>(replace with your live support email in <code>site.config.json</code> before public launch)</em><br />
+            <strong>Developer:</strong> ONEORA · <a href="/contact.html" style="color:var(--accent);text-decoration:underline;">Contact Page</a></p>
+          </div>
+        </section>
+      
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <div><strong>ONEORA</strong> · One App, More Possibilities · Made with care by ONEORA</div>
+      <div class="foot-links">
+        <a href="/app">Open Web App</a>
+        <a href="/">Home</a>
+        <a href="/#all-tools">All Tools</a>
+        <a href="/about.html">About</a>
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/disclaimer.html">Disclaimer</a>
+        <a href="/contact.html">Contact</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function(){
+      var root = document.documentElement;
+      var tBtn = document.getElementById('seoThemeBtn');
+      if (tBtn) {
+        tBtn.addEventListener('click', function(){
+          var next = !root.classList.contains('dark');
+          root.classList.toggle('dark', next);
+          try { localStorage.setItem('oneora_site_theme', next ? 'dark' : 'light'); } catch(e){}
+        });
+      }
+      var deferred = null;
+      var iBtns = document.querySelectorAll('#seoInstallBtn, [data-pwa-install]');
+      var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      if (!isStandalone) {
+        window.addEventListener('beforeinstallprompt', function(e){
+          e.preventDefault();
+          deferred = e;
+          iBtns.forEach(function(b){ b.style.display = 'inline-flex'; });
+        });
+        iBtns.forEach(function(b){
+          b.addEventListener('click', function(){
+            if (deferred) {
+              deferred.prompt();
+              deferred.userChoice.then(function(){ deferred = null; });
+            } else {
+              window.location.href = '/app?install=1';
+            }
+          });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

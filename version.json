@@ -1,0 +1,9 @@
+{
+  "version": "4.7.0",
+  "build": "6aeb1c365ce3",
+  "updatedAt": "2026-12-24",
+  "notes": "ONEORA v4.7.0 (Stage 8 QA & Audit) — 10/10 (100%) scanner crop pass rate including white-on-white cloth and partial clipped pages; 32x-109x faster pure-JS enhancement pipeline; 20-page 3 GB RAM canvas eviction (~44 MB total); idle battery pause for ambient orbs & hero shine; fixed Profile stats count-up reference; expanded Scanner Test Lab to all 10 scenarios",
+  "buildHash": "6aeb1c365ce3e7a918664ef8e9c96c8f7b65f38fdb6917188d78abf4ad882649",
+  "commitSha": "33e3e75c5ede",
+  "builtAt": "2026-12-24T08:29:46.875Z"
+}
